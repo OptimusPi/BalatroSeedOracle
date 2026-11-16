@@ -64,20 +64,7 @@ namespace BalatroSeedOracle.ViewModels
         /// cannot queue results faster than the UI drains them and fill memory.</summary>
         private const int MaxPendingLiveResults = 256;
 
-        private int _pendingLiveResults;
-
-        /// <summary>1 once the live grid has skipped a match in this search; the grid refills from the lake when the search ends.</summary>
-        private int _liveResultsSkipped;
-
-        /// <summary>Called on a worker thread. True when the UI thread has room for one more result.</summary>
-        private bool TryReserveLiveResult()
-        {
-            if (Interlocked.Increment(ref _pendingLiveResults) <= MaxPendingLiveResults)
-                return true;
-            Interlocked.Decrement(ref _pendingLiveResults);
-            Volatile.Write(ref _liveResultsSkipped, 1);
-            return false;
-        }
+        private readonly Helpers.LiveResultGate _liveResults = new(MaxPendingLiveResults);
 
         /// <summary>Seed lake files are named after the filter — strip anything path-hostile.</summary>
         private static string SanitizeFilterId(string filterId)
@@ -714,7 +701,7 @@ namespace BalatroSeedOracle.ViewModels
                     if (IsMinimized)
                         return;
 
-                    if (!TryReserveLiveResult())
+                    if (!_liveResults.TryEnter())
                         return;
 
                     var seed = tally.Seed;
@@ -722,7 +709,7 @@ namespace BalatroSeedOracle.ViewModels
                     var scores = tally.TallyValuesSpan.ToArray();
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        Interlocked.Decrement(ref _pendingLiveResults);
+                        _liveResults.Leave();
                         AddSearchResult(seed, score, scores);
                     });
                 });
@@ -736,12 +723,12 @@ namespace BalatroSeedOracle.ViewModels
                     if (IsMinimized)
                         return;
 
-                    if (!TryReserveLiveResult())
+                    if (!_liveResults.TryEnter())
                         return;
 
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
-                        Interlocked.Decrement(ref _pendingLiveResults);
+                        _liveResults.Leave();
                         AddSearchResult(seed, 0, null);
                     });
                 });
@@ -803,7 +790,7 @@ namespace BalatroSeedOracle.ViewModels
             IsSearching = false;
 
             // Rows the live grid skipped while the UI was behind are in the seed lake: show them now.
-            if (Interlocked.Exchange(ref _liveResultsSkipped, 0) != 0 && !IsMinimized)
+            if (_liveResults.TakeSkipped() && !IsMinimized)
                 FillLiveGridFromLake();
 
             if (stopped)
