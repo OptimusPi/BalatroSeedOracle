@@ -847,9 +847,9 @@ namespace BalatroSeedOracle.ViewModels
                 Stake = SelectedStake,
                 Seeds = loaded?.Seeds is { } loadedSeeds ? new List<string>(loadedSeeds) : new List<string>(),
                 Cutoff = loaded?.Cutoff,
-                Must = new List<IMotelyClause>(),
-                Should = new List<IMotelyClause>(),
-                MustNot = new List<IMotelyClause>(),
+                Must = new List<MotelyClause>(),
+                Should = new List<MotelyClause>(),
+                MustNot = new List<MotelyClause>(),
             };
 
             var visualBuilder = VisualBuilderTab as FilterTabs.VisualBuilderTabViewModel;
@@ -878,7 +878,7 @@ namespace BalatroSeedOracle.ViewModels
         // so they're skipped here and surfaced via AppendBannedItemsAsMustNot.
         private void AppendVisualClauses(
             IEnumerable<Models.FilterItem> source,
-            List<IMotelyClause> target
+            List<MotelyClause> target
         )
         {
             foreach (var filterItem in source)
@@ -911,7 +911,7 @@ namespace BalatroSeedOracle.ViewModels
         // unwrap their children into MustNot to match the JSON config schema.
         private void AppendBannedItemsAsMustNot(
             IEnumerable<Models.FilterItem> source,
-            List<IMotelyClause> mustNot
+            List<MotelyClause> mustNot
         )
         {
             foreach (var item in source)
@@ -928,7 +928,7 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        private IMotelyClause? ConvertFilterItemToClause(Models.FilterItem filterItem)
+        private MotelyClause? ConvertFilterItemToClause(Models.FilterItem filterItem)
         {
             // An item loaded from a filter emits the clause it was loaded from, so everything the
             // builder doesn't show (antes, sources, score, min/max, label, …) survives; only what
@@ -941,7 +941,7 @@ namespace BalatroSeedOracle.ViewModels
                 {
                     loadedLogic.Clauses = loadedOperator
                         .Children.Select(ConvertFilterItemToClause)
-                        .OfType<IMotelyClause>()
+                        .OfType<MotelyClause>()
                         .ToArray();
                 }
                 else
@@ -960,7 +960,7 @@ namespace BalatroSeedOracle.ViewModels
 
                 var isOr = operatorItem.OperatorType.Equals("Or", StringComparison.OrdinalIgnoreCase);
                 var logic = isOr ? (LogicClause)new OrClause() : new AndClause();
-                var children = new List<IMotelyClause>();
+                var children = new List<MotelyClause>();
                 foreach (var child in operatorItem.Children)
                 {
                     var childClause = ConvertFilterItemToClause(child);
@@ -1027,8 +1027,8 @@ namespace BalatroSeedOracle.ViewModels
         /// item and <see cref="LoadedConfig"/> keep it). Shallow is enough: the edits below replace
         /// values and arrays, never change them in place.
         /// </summary>
-        private static IMotelyClause ShallowCopy(IMotelyClause clause) =>
-            (IMotelyClause)MemberwiseCloneMethod.Invoke(clause, null)!;
+        private static MotelyClause ShallowCopy(MotelyClause clause) =>
+            (MotelyClause)MemberwiseCloneMethod.Invoke(clause, null)!;
 
         /// <summary>
         /// Apply to a loaded clause what the builder set on its item: an edition, stickers, seal,
@@ -1036,7 +1036,7 @@ namespace BalatroSeedOracle.ViewModels
         /// empty leaves the clause's own value alone (as for new items, the builder only adds
         /// decorations; and the ante checkboxes can't show ante 0, so "none ticked" isn't "none").
         /// </summary>
-        private static void ApplyBuilderEdits(IMotelyClause clause, Models.FilterItem item)
+        private static void ApplyBuilderEdits(MotelyClause clause, Models.FilterItem item)
         {
             static bool IsSet(string? value) =>
                 !string.IsNullOrEmpty(value) && !value.Equals("none", StringComparison.OrdinalIgnoreCase);
@@ -1116,7 +1116,7 @@ namespace BalatroSeedOracle.ViewModels
         // Each clause is registered in ItemConfigs under a freshly generated key,
         // and the key is appended to the appropriate selection collection.
         private void LoadClausesIntoSelection(
-            IEnumerable<IMotelyClause>? clauses,
+            IEnumerable<MotelyClause>? clauses,
             ObservableCollection<string> selection
         )
         {
@@ -1132,7 +1132,7 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         private ItemConfig ConvertClauseToItemConfig(
-            IMotelyClause clause,
+            MotelyClause clause,
             string itemKey
         )
         {

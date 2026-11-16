@@ -91,7 +91,7 @@ namespace BalatroSeedOracle.Models
         /// Null for items dragged in from the palette.
         /// </summary>
         [JsonIgnore]
-        public Motely.Filters.IMotelyClause? Clause { get; set; }
+        public Motely.Filters.MotelyClause? Clause { get; set; }
 
         public override string ToString()
         {

@@ -120,9 +120,9 @@ namespace BalatroSeedOracle.ViewModels
                 Author = _userProfileService?.GetAuthorName() ?? "Unknown",
                 Deck = Motely.Enums.MotelyDeck.Red,
                 Stake = Motely.Enums.MotelyStake.White,
-                Must = new System.Collections.Generic.List<IMotelyClause>(),
-                Should = new System.Collections.Generic.List<IMotelyClause>(),
-                MustNot = new System.Collections.Generic.List<IMotelyClause>(),
+                Must = new System.Collections.Generic.List<MotelyClause>(),
+                Should = new System.Collections.Generic.List<MotelyClause>(),
+                MustNot = new System.Collections.Generic.List<MotelyClause>(),
             };
 
             var yaml = JamlConfigText.ToJaml(emptyFilter);
@@ -262,7 +262,7 @@ namespace BalatroSeedOracle.ViewModels
         /// Extracts item names from filter clauses and groups them by category
         /// </summary>
         private FilterItemCollections ParseItemCollections(
-            System.Collections.Generic.IList<IMotelyClause> clauses,
+            System.Collections.Generic.IList<MotelyClause> clauses,
             int? scoreOverride = null
         )
         {
@@ -328,7 +328,7 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         private void AddItemToCollection(
             FilterItemCollections collections,
-            IMotelyClause clause,
+            MotelyClause clause,
             string itemValue,
             int? scoreOverride = null
         )
