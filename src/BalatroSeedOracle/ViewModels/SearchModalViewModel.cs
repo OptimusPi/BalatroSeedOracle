@@ -59,6 +59,26 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>Max rows kept in the live UI grid. The full set lives in the seed lake file.</summary>
         private const int MaxLiveResults = 5000;
 
+        /// <summary>Most results allowed to wait for the UI thread at once. Past this the live grid
+        /// skips a match (the seed lake still has it), so a filter that matches nearly every seed
+        /// cannot queue results faster than the UI drains them and fill memory.</summary>
+        private const int MaxPendingLiveResults = 256;
+
+        private int _pendingLiveResults;
+
+        /// <summary>1 once the live grid has skipped a match in this search; the grid refills from the lake when the search ends.</summary>
+        private int _liveResultsSkipped;
+
+        /// <summary>Called on a worker thread. True when the UI thread has room for one more result.</summary>
+        private bool TryReserveLiveResult()
+        {
+            if (Interlocked.Increment(ref _pendingLiveResults) <= MaxPendingLiveResults)
+                return true;
+            Interlocked.Decrement(ref _pendingLiveResults);
+            Volatile.Write(ref _liveResultsSkipped, 1);
+            return false;
+        }
+
         /// <summary>Seed lake files are named after the filter — strip anything path-hostile.</summary>
         private static string SanitizeFilterId(string filterId)
         {
@@ -694,12 +714,17 @@ namespace BalatroSeedOracle.ViewModels
                     if (IsMinimized)
                         return;
 
+                    if (!TryReserveLiveResult())
+                        return;
+
                     var seed = tally.Seed;
                     var score = tally.Score;
                     var scores = tally.TallyValuesSpan.ToArray();
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        AddSearchResult(seed, score, scores)
-                    );
+                    {
+                        Interlocked.Decrement(ref _pendingLiveResults);
+                        AddSearchResult(seed, score, scores);
+                    });
                 });
             }
             else
@@ -711,9 +736,14 @@ namespace BalatroSeedOracle.ViewModels
                     if (IsMinimized)
                         return;
 
+                    if (!TryReserveLiveResult())
+                        return;
+
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-                        AddSearchResult(seed, 0, null)
-                    );
+                    {
+                        Interlocked.Decrement(ref _pendingLiveResults);
+                        AddSearchResult(seed, 0, null);
+                    });
                 });
             }
 
@@ -771,6 +801,10 @@ namespace BalatroSeedOracle.ViewModels
         private void OnSearchFinished(bool stopped)
         {
             IsSearching = false;
+
+            // Rows the live grid skipped while the UI was behind are in the seed lake: show them now.
+            if (Interlocked.Exchange(ref _liveResultsSkipped, 0) != 0 && !IsMinimized)
+                FillLiveGridFromLake();
 
             if (stopped)
             {
@@ -892,21 +926,42 @@ namespace BalatroSeedOracle.ViewModels
         {
             IsMinimized = false;
 
-            if (string.IsNullOrWhiteSpace(_currentSearchId))
+            if (FillLiveGridFromLake() is not { } total)
                 return;
 
-            // Make sure everything found while minimized is on disk, then read it back.
+            PanelText = $"Reconnected — {total:N0} seeds in lake";
+            AddConsoleMessage($"Reconnected to search. {total:N0} seeds saved to lake.");
+        }
+
+        /// <summary>
+        /// Replaces the live grid with the newest <see cref="MaxLiveResults"/> seeds in the seed lake.
+        /// Returns how many seeds the lake holds, or null when there is no lake to read.
+        /// </summary>
+        private int? FillLiveGridFromLake()
+        {
+            if (string.IsNullOrWhiteSpace(_currentSearchId))
+                return null;
+
+            // Make sure everything found so far is on disk, then read it back.
             _resultSink?.Flush();
             var lakePath = Services.SeedLakeSink.SeedFilePath(null, _currentSearchId);
             if (!File.Exists(lakePath))
-                return;
+                return null;
 
             try
             {
-                var lines = File.ReadLines(lakePath)
-                    .Select(l => l.Trim())
-                    .Where(l => l.Length > 0)
-                    .ToList();
+                // The sink may still hold the file open for writing, so share it both ways.
+                var lines = new List<string>();
+                using (var stream = new FileStream(lakePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var reader = new StreamReader(stream))
+                {
+                    while (reader.ReadLine() is { } raw)
+                    {
+                        var line = raw.Trim();
+                        if (line.Length > 0)
+                            lines.Add(line);
+                    }
+                }
                 var total = lines.Count;
                 LastKnownResultCount = total;
 
@@ -928,15 +983,15 @@ namespace BalatroSeedOracle.ViewModels
 
                 OnPropertyChanged(nameof(ResultsCount));
                 OnPropertyChanged(nameof(FoundCount));
-                PanelText = $"Reconnected — {total:N0} seeds in lake";
-                AddConsoleMessage($"Reconnected to search. {total:N0} seeds saved to lake.");
+                return total;
             }
             catch (Exception ex)
             {
                 BsoLogger.LogError(
                     "SearchModalViewModel",
-                    $"Failed to reconnect from lake '{lakePath}': {ex.Message}"
+                    $"Failed to read the seed lake '{lakePath}': {ex.Message}"
                 );
+                return null;
             }
         }
 
