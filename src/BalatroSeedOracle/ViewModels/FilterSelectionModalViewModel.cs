@@ -248,13 +248,6 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            if (SelectedFilter.IsCreateNew)
-            {
-                // Cannot search with blank filter
-                DebugLogger.Log("FilterSelectionModal", "Cannot search with CREATE NEW filter");
-                throw new ArgumentException("Cannot search with CREATE NEW filter");
-            }
-
             Result = new FilterSelectionResult
             {
                 Cancelled = false,
@@ -278,8 +271,8 @@ namespace BalatroSeedOracle.ViewModels
             Result = new FilterSelectionResult
             {
                 Cancelled = false,
-                Action = SelectedFilter.IsCreateNew ? FilterAction.CreateNew : FilterAction.Edit,
-                FilterId = SelectedFilter.IsCreateNew ? null : SelectedFilter.FilterId,
+                Action = FilterAction.Edit,
+                FilterId = SelectedFilter.FilterId,
             };
 
             ModalCloseRequested?.Invoke(this, EventArgs.Empty);
@@ -311,7 +304,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand]
         private void Copy()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             Result = new FilterSelectionResult
@@ -327,7 +320,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand]
         private void Delete()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             // Request confirmation from View (code-behind will show dialog)
@@ -336,14 +329,14 @@ namespace BalatroSeedOracle.ViewModels
 
         /// <summary>
         /// Raised when the user asks to rename the selected filter. The View shows a
-        /// text-input dialog and calls <see cref="ConfirmRenameAsync"/> with the new name.
+        /// text-input dialog and calls <see cref="ConfirmRename"/> with the new name.
         /// </summary>
         public event EventHandler<string>? RenameRequested;
 
         [RelayCommand]
         private void Rename()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             RenameRequested?.Invoke(this, SelectedFilter.Name);
@@ -354,24 +347,24 @@ namespace BalatroSeedOracle.ViewModels
         /// existing delete flow (which operates on SelectedFilter) targets it. Issue #14.
         /// </summary>
         [RelayCommand]
-        private async Task DeleteFromContext(FilterBrowserItemViewModel? row)
+        private void DeleteFromContext(FilterBrowserItemViewModel? row)
         {
-            if (row?.FilterBrowserItem is null || row.FilterBrowserItem.IsCreateNew)
+            if (row is null)
                 return;
 
-            await FilterList.SelectFilterCommand.ExecuteAsync(row);
+            FilterList.SelectFilterCommand.Execute(row);
             SelectedFilter = FilterList.SelectedFilter;
             Delete();
         }
 
         /// <summary>Right-click → Rename on a specific list row. Issue #14/#15.</summary>
         [RelayCommand]
-        private async Task RenameFromContext(FilterBrowserItemViewModel? row)
+        private void RenameFromContext(FilterBrowserItemViewModel? row)
         {
-            if (row?.FilterBrowserItem is null || row.FilterBrowserItem.IsCreateNew)
+            if (row is null)
                 return;
 
-            await FilterList.SelectFilterCommand.ExecuteAsync(row);
+            FilterList.SelectFilterCommand.Execute(row);
             SelectedFilter = FilterList.SelectedFilter;
             Rename();
         }
@@ -380,19 +373,17 @@ namespace BalatroSeedOracle.ViewModels
         /// Called by View after the user enters a new name. Updates the filter's display
         /// name (YAMLConfig.Name) in place and refreshes the list. Issue #15.
         /// </summary>
-        public async Task ConfirmRenameAsync(string newName)
+        public void ConfirmRename(string newName)
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             newName = newName?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(newName) || newName == SelectedFilter.Name)
                 return;
 
-            var path = System.IO.Path.Combine(
-                Services.FilterFiles.Dir,
-                $"{SelectedFilter.FilterId}.yaml"
-            );
+            // The file it was loaded from: a filter may be .yml or .jaml, not only .yaml.
+            var path = SelectedFilter.FilePath;
 
             try
             {
@@ -407,7 +398,8 @@ namespace BalatroSeedOracle.ViewModels
                 }
 
                 config.Name = newName;
-                Services.FilterFiles.Save(config, path);
+                if (!Services.FilterFiles.Save(config, path))
+                    return;
 
                 DebugLogger.Log(
                     "FilterSelectionModalVM",
@@ -416,14 +408,8 @@ namespace BalatroSeedOracle.ViewModels
 
                 FilterList.RefreshFilters();
 
-                // Re-select the same file so the details panel shows the new name.
-                var match = FilterList.CurrentPageFilters.FirstOrDefault(
-                    f => f.FilterBrowserItem.FilterId == SelectedFilter.FilterId
-                );
-                if (match is not null)
-                {
-                    await FilterList.SelectFilterCommand.ExecuteAsync(match);
-                }
+                // Saving makes it the newest, so it may be on another page now.
+                FilterList.ShowFilter(path);
             }
             catch (Exception ex)
             {
@@ -435,9 +421,9 @@ namespace BalatroSeedOracle.ViewModels
         /// Called by View after user confirms delete.
         /// Performs the deletion and refreshes the UI without closing the modal.
         /// </summary>
-        public async Task ConfirmDeleteAsync()
+        public void ConfirmDelete()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             var filterIdToDelete = SelectedFilter.FilterId;
@@ -464,7 +450,7 @@ namespace BalatroSeedOracle.ViewModels
             // Auto-select the first filter if any remain, otherwise show placeholder
             if (FilterList.CurrentPageFilters.Count > 0)
             {
-                await FilterList.SelectFilterCommand.ExecuteAsync(FilterList.CurrentPageFilters[0]);
+                FilterList.SelectFilterCommand.Execute(FilterList.CurrentPageFilters[0]);
             }
 
             // Modal stays open so user can continue managing filters
@@ -475,13 +461,6 @@ namespace BalatroSeedOracle.ViewModels
         {
             if (SelectedFilter is null)
                 return;
-
-            if (SelectedFilter.IsCreateNew)
-            {
-                // Cannot analyze blank filter
-                DebugLogger.Log("FilterSelectionModal", "Cannot analyze CREATE NEW filter");
-                return;
-            }
 
             Result = new FilterSelectionResult
             {

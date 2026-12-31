@@ -326,7 +326,7 @@ namespace BalatroSeedOracle.Views.Modals
 
                 if (result == true && ViewModel != null)
                 {
-                    await ViewModel.ConfirmDeleteAsync();
+                    ViewModel.ConfirmDelete();
                 }
             }
             catch (Exception ex)
@@ -463,7 +463,7 @@ namespace BalatroSeedOracle.Views.Modals
 
                 if (confirmed && ViewModel != null)
                 {
-                    await ViewModel.ConfirmRenameAsync(input.Text ?? string.Empty);
+                    ViewModel.ConfirmRename(input.Text ?? string.Empty);
                 }
             }
             catch (Exception ex)

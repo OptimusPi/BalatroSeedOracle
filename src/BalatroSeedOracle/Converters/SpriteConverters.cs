@@ -215,8 +215,8 @@ namespace BalatroSeedOracle.Converters
             {
                 var spriteService = ServiceHelper.GetRequiredService<SpriteService>();
 
-                // The parameter can optionally specify the type category
-                string? typeHint = parameter as string;
+                // The parameter can name the type; an item knows its own ("Any" needs one)
+                string? typeHint = parameter as string ?? (value as ItemConfig)?.ItemType;
 
                 return spriteService.GetItemImage(itemName, typeHint);
             }

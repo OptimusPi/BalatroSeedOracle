@@ -17,118 +17,50 @@ namespace BalatroSeedOracle.ViewModels
     {
         private const int ITEMS_PER_PAGE = 10;
 
-        private readonly UserProfileService? _userProfileService;
         private readonly List<FilterBrowserItem> _allFilters = [];
+        private readonly Func<IEnumerable<string>> _listFilters;
 
         [ObservableProperty]
         private FilterBrowserItem? _selectedFilter;
 
         private int _currentPage = 0;
 
-        [ObservableProperty]
-        private string _mainButtonText = "Select";
-
-        [ObservableProperty]
-        private string _secondaryButtonText = "View";
-
-        [ObservableProperty]
-        private bool _showSecondaryButton = true;
-
-        [ObservableProperty]
-        private bool _showDeleteButton = true;
-
-        /// <summary>
-        /// Y position for the selection triangle (Canvas.Top) in the filter list.
-        /// </summary>
-        [ObservableProperty]
-        private double _selectedItemTriangleY;
-
         // Properties
         public ObservableCollection<FilterBrowserItemViewModel> CurrentPageFilters { get; } = new();
 
-        public bool HasSelectedFilter => SelectedFilter is not null;
-
         public string PageIndicatorText => $"Page {_currentPage + 1}/{TotalPages}";
-        public string StatusText => $"Total {_allFilters.Count} filters";
 
-        private int TotalPages => (int)Math.Ceiling((double)_allFilters.Count / ITEMS_PER_PAGE);
+        private int TotalPages => Math.Max(1, (int)Math.Ceiling((double)_allFilters.Count / ITEMS_PER_PAGE));
 
-        // Commands that parent ViewModels will set (using ICommand for Avalonia property compatibility)
-        public ICommand MainButtonCommand { get; set; } = null!;
-        public ICommand SecondaryButtonCommand { get; set; } = null!;
-        public ICommand DeleteCommand { get; set; } = null!;
-
-        // Events
-        public event EventHandler<FilterBrowserItem>? FilterSelected;
-
-        public PaginatedFilterBrowserViewModel(UserProfileService? userProfileService = null)
+        /// <param name="listFilters">Where the filter files are; tests pass their own folder.</param>
+        public PaginatedFilterBrowserViewModel(Func<IEnumerable<string>>? listFilters = null)
         {
-            _userProfileService = userProfileService;
+            _listFilters = listFilters ?? Services.FilterFiles.List;
             LoadFilters();
         }
 
         partial void OnSelectedFilterChanged(FilterBrowserItem? value)
         {
-            OnPropertyChanged(nameof(HasSelectedFilter));
             UpdateCurrentPageSelection();
         }
 
         [RelayCommand]
-        private async Task SelectFilter(FilterBrowserItemViewModel? filterViewModel)
+        private void SelectFilter(FilterBrowserItemViewModel? row)
         {
-            if (filterViewModel?.FilterBrowserItem is not null)
-            {
-                // Handle CREATE NEW FILTER specially
-                if (filterViewModel.FilterBrowserItem.IsCreateNew)
-                {
-                    try
-                    {
-                        var tempPath = await CreateTempFilter();
-                        var tempFilter = LoadFilterBrowserItem(tempPath);
-                        if (tempFilter is not null)
-                        {
-                            SelectedFilter = tempFilter;
-                            FilterSelected?.Invoke(this, tempFilter);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugLogger.LogError(
-                            "PaginatedFilterBrowserViewModel",
-                            $"Failed to create temp filter: {ex.Message}"
-                        );
-                    }
-                }
-                else
-                {
-                    SelectedFilter = filterViewModel.FilterBrowserItem;
-                    FilterSelected?.Invoke(this, filterViewModel.FilterBrowserItem);
-                }
-            }
+            if (row is not null)
+                SelectedFilter = row.FilterBrowserItem;
         }
 
-        private async System.Threading.Tasks.Task<string> CreateTempFilter()
+        /// <summary>Selects the filter loaded from this file and turns to the page it is on.</summary>
+        public void ShowFilter(string filePath)
         {
-            var tempPath = Path.Combine(Services.FilterFiles.Dir, "_UNSAVED_CREATION.yaml");
+            var index = _allFilters.FindIndex(f => f.FilePath == filePath);
+            if (index < 0)
+                return;
 
-            // Create basic empty filter structure
-            var emptyFilter = new JamlConfig
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = "New Filter",
-                Description = "Created with Filter Designer",
-                Author = _userProfileService?.GetAuthorName() ?? "Unknown",
-                Deck = Motely.Enums.MotelyDeck.Red,
-                Stake = Motely.Enums.MotelyStake.White,
-                Must = new System.Collections.Generic.List<MotelyClause>(),
-                Should = new System.Collections.Generic.List<MotelyClause>(),
-                MustNot = new System.Collections.Generic.List<MotelyClause>(),
-            };
-
-            var yaml = JamlConfigText.ToJaml(emptyFilter);
-            await File.WriteAllTextAsync(tempPath, yaml);
-
-            return tempPath;
+            _currentPage = index / ITEMS_PER_PAGE;
+            SelectedFilter = _allFilters[index];
+            UpdateCurrentPage();
         }
 
         [RelayCommand(CanExecute = nameof(CanPreviousPage))]
@@ -161,7 +93,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 _allFilters.Clear();
 
-                foreach (var path in Services.FilterFiles.List())
+                foreach (var path in _listFilters())
                 {
                     var filterItem = LoadFilterBrowserItem(path);
                     if (filterItem is not null)
@@ -176,6 +108,8 @@ namespace BalatroSeedOracle.ViewModels
                 foreach (var f in sorted)
                     _allFilters.Add(f);
 
+                // The page being shown may be gone when its last filter was deleted.
+                _currentPage = Math.Min(_currentPage, TotalPages - 1);
                 UpdateCurrentPage();
             }
             catch (Exception ex)
@@ -355,13 +289,16 @@ namespace BalatroSeedOracle.ViewModels
             switch (itemType)
             {
                 case "joker":
+                case "commonjoker":
+                case "uncommonjoker":
+                case "rarejoker":
                 case "souljoker":
                     collections.Jokers.Add(itemConfig);
                     break;
 
-                case "tarotcard":
-                case "planetcard":
-                case "spectralcard":
+                case "tarot":
+                case "planet":
+                case "spectral":
                     collections.Consumables.Add(itemConfig);
                     break;
 
@@ -410,7 +347,6 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             OnPropertyChanged(nameof(PageIndicatorText));
-            OnPropertyChanged(nameof(StatusText));
 
             // Update command states
             PreviousPageCommand.NotifyCanExecuteChanged();
@@ -442,7 +378,6 @@ namespace BalatroSeedOracle.ViewModels
         public int MustCount { get; set; }
         public int ShouldCount { get; set; }
         public int MustNotCount { get; set; }
-        public bool IsCreateNew { get; set; } = false;
 
         /// <summary>Why the file doesn't load, when it doesn't; such an item can be edited, not searched.</summary>
         public string? LoadError { get; set; }
@@ -457,17 +392,11 @@ namespace BalatroSeedOracle.ViewModels
         public FilterItemCollections Should { get; set; } = new();
         public FilterItemCollections MustNot { get; set; } = new();
 
-        // Visibility helpers
-        public bool HasJokers => Must.Jokers.Count > 0 || MustNot.Jokers.Count > 0;
-        public bool HasConsumables => Must.Consumables.Count > 0 || MustNot.Consumables.Count > 0;
-        public bool HasVouchers => Must.Vouchers.Count > 0 || MustNot.Vouchers.Count > 0;
-
         public string FilterId => Path.GetFileNameWithoutExtension(FilePath);
         public string AuthorText => IsBroken ? "⚠ doesn't load" : $"by {Author}";
         public string DateText => DateCreated.ToString("MMM dd, yyyy");
         public string StatsText =>
-            IsCreateNew ? "Start with a blank filter"
-            : IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
+            IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
             : $"Must: {MustCount}, Should: {ShouldCount}, Must Not: {MustNotCount}";
     }
 
@@ -484,7 +413,8 @@ namespace BalatroSeedOracle.ViewModels
         public List<ItemConfig> StandardCards { get; set; } = new();
 
         /// <summary>
-        /// All items combined for fanned card hand display
+        /// All items combined for fanned card hand display: one card per name, so a clause that
+        /// takes any of several ("Blueprint, Brainstorm") shows a card for each.
         /// </summary>
         public List<ItemConfig> AllItems =>
             Jokers
@@ -493,6 +423,13 @@ namespace BalatroSeedOracle.ViewModels
                 .Concat(Tags)
                 .Concat(Bosses)
                 .Concat(StandardCards)
+                .SelectMany(item => item.ItemName.Split(", ").Select(name => new ItemConfig
+                {
+                    ItemKey = name,
+                    ItemName = name,
+                    ItemType = item.ItemType,
+                    Edition = item.Edition,
+                }))
                 .ToList();
     }
 
@@ -503,8 +440,5 @@ namespace BalatroSeedOracle.ViewModels
 
         public FilterBrowserItem FilterBrowserItem { get; set; } = null!;
         public string DisplayText { get; set; } = "";
-
-        public string ItemClasses =>
-            FilterBrowserItem.IsCreateNew ? "filter-list-item create-new-item" : "filter-list-item";
     }
 }
