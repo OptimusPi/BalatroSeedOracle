@@ -338,9 +338,16 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(0, rowChanges);
             Assert.Equal(1201, grid.TotalResultCount);
 
-            // A new best seed does change the rows.
+            Assert.Equal("The best 1,000", grid.ResultsCountText);
+            Assert.Equal("Scores 1,200 to 2,199, average 1,699.5", grid.StatsText);
+
+            // A new best seed does change the rows, which leaves what was said about an export.
+            grid.SelectedItems.Add(grid.DisplayedResults[0]);
+            grid.Message = "Exported";
+            grid.SelectedItems.Clear();
             grid.AddResult(Found("BEST", 99999, 9, 9));
             Show(grid);
+            Assert.Equal("Exported", grid.Message);
             Assert.Equal("BEST", grid.DisplayedResults[0].Seed);
             return 0;
         });

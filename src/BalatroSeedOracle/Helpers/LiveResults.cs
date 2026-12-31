@@ -13,12 +13,17 @@ public static class LiveResults
     /// <summary>Add a result, in place of the oldest of the lowest scores when there are <paramref name="max"/>.</summary>
     public static void Add(IList<SearchResult> shown, SearchResult result, int max)
     {
+        var worst = 0;
+        for (var i = 0; i < shown.Count; i++)
+        {
+            // A continued search goes over a few batches again.
+            if (shown[i].Seed == result.Seed)
+                return;
+            if (shown[i].TotalScore < shown[worst].TotalScore)
+                worst = i;
+        }
         if (shown.Count >= max)
         {
-            var worst = 0;
-            for (var i = 1; i < shown.Count; i++)
-                if (shown[i].TotalScore < shown[worst].TotalScore)
-                    worst = i;
             if (result.TotalScore < shown[worst].TotalScore)
                 return;
             shown.RemoveAt(worst);

@@ -281,6 +281,44 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
         }
     }
 
+    [Fact]
+    public void AContinuedSearch_CountsAndExportsWhatWasFoundBefore()
+    {
+        const int before = 6000; // more than the grid keeps
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        var text = $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - joker: Blueprint\n    edition: Negative\n    antes: [1]\n";
+        File.WriteAllText(path, text);
+        var signature = Sign(JamlConfig.FromJaml(text));
+        Directory.CreateDirectory("SearchResults");
+        File.WriteAllLines(SeedLakeSink.SeedFilePath(null, $"{name}-{signature}"), Enumerable.Range(0, before).Select(n => $"S{n}"));
+        var profile = new UserProfileService();
+        profile.SaveSearchState(new SearchResumeState { ConfigPath = path, Signature = signature, LastCompletedBatch = 42, Deck = "Red", Stake = "White", MinScore = -1 });
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(profile);
+                var loading = vm.LoadFilterAsync(path);
+                Pump(() => loading.IsCompleted);
+                Assert.Equal("Resume Search", vm.CookButtonText);
+                vm.StartSearchCommand.Execute(null);
+                Pump(() => vm.LatestProgress is not null);
+                vm.StopSearchCommand.Execute(null);
+                Assert.InRange(vm.FoundCount, before, before + 100);
+                Assert.Equal(vm.FoundCount, vm.ResultsToExport().Count);
+                return 0;
+            });
+        }
+        finally
+        {
+            profile.ClearSearchState();
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

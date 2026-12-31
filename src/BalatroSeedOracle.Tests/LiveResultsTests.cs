@@ -23,6 +23,15 @@ public class LiveResultsTests
     }
 
     [Fact]
+    public void ASeedFoundAgain_IsListedOnce()
+    {
+        var shown = new List<SearchResult>();
+        foreach (var n in new[] { 1, 2, 1, 2, 3 })
+            LiveResults.Add(shown, Result(n, n), 10);
+        Assert.Equal("S1 S2 S3", Seeds(shown));
+    }
+
+    [Fact]
     public void EqualScores_KeepTheNewest()
     {
         var shown = new List<SearchResult>();

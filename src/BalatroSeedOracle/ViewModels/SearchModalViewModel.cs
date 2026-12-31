@@ -337,13 +337,13 @@ namespace BalatroSeedOracle.ViewModels
         /// Save every seed this search has found, with its score and one column per scored clause,
         /// to a file the user picks.
         /// </summary>
-        public async Task ExportSearchResultsAsync(TopLevel? topLevel)
+        /// <returns>How it went, or nothing when no file was picked.</returns>
+        public async Task<string> ExportSearchResultsAsync(TopLevel? topLevel)
         {
             var rows = ResultsToExport();
             if (topLevel is null || rows.Count == 0)
             {
-                AddConsoleMessage("Nothing to export yet.");
-                return;
+                return Say("Nothing to export yet.");
             }
 
             try
@@ -357,17 +357,23 @@ namespace BalatroSeedOracle.ViewModels
                     }
                 );
                 if (file is null)
-                    return;
+                    return "";
 
                 await using (var stream = await file.OpenWriteAsync())
                 await using (var writer = new StreamWriter(stream))
                     await writer.WriteAsync(ResultsAsText(rows, _tallyLabels));
-                AddConsoleMessage($"Exported {rows.Count:N0} seeds to {file.Name}");
+                return Say($"Exported {rows.Count:N0} seeds to {file.Name}");
             }
             catch (Exception ex)
             {
-                AddConsoleMessage($"Export failed: {ex.Message}");
                 BsoLogger.LogError("SearchModalViewModel", $"Export failed: {ex.Message}");
+                return Say($"Export failed: {ex.Message}");
+            }
+
+            string Say(string message)
+            {
+                AddConsoleMessage(message);
+                return message;
             }
         }
 
@@ -579,7 +585,19 @@ namespace BalatroSeedOracle.ViewModels
 
         /// <summary>Every match the running search has found. The live grid keeps only the
         /// best <see cref="MaxLiveResults"/>, so its count stops there; the engine's doesn't.</summary>
-        public long FoundCount => Math.Max(LatestProgress?.MatchingSeeds ?? 0, SearchResults.Count);
+        public long FoundCount => Math.Max(Math.Max(LatestProgress?.MatchingSeeds ?? 0, _savedInAll), SearchResults.Count);
+
+        /// <summary>For a continued search: every seed in its file, those from before it was stopped too.</summary>
+        private long _savedInAll;
+        private bool _isContinued;
+
+        private void CountSavedInAll()
+        {
+            if (!_isContinued || _resultSink is not { } sink)
+                return;
+            _savedInAll = sink.Count;
+            OnPropertyChanged(nameof(FoundCount));
+        }
 
         public string CurrentSearchId => _currentSearchId;
 
@@ -780,6 +798,8 @@ namespace BalatroSeedOracle.ViewModels
             _resultSink = new Services.SeedLakeSink(null, _lakeId);
             _saysSeedsAreNotSaved = false;
             WarnWhenSeedsAreNotSaved();
+            _isContinued = resumes;
+            CountSavedInAll();
             if (resumes && FillLiveGridFromLake() is > 0 and var before)
             {
                 AddConsoleMessage($"{before:N0} seeds were found before; they are in Results.");
@@ -859,6 +879,7 @@ namespace BalatroSeedOracle.ViewModels
         {
             BsoLogger.LogError("SearchModalViewModel", $"Search failed: {error}");
             AddConsoleMessage($"The search failed: {error.Message}");
+            CountSavedInAll();
 
             _searchCts?.Cancel();
             _search?.Dispose();
@@ -888,6 +909,7 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
+            CountSavedInAll();
             IsSearching = false;
 
             // Rows the live grid skipped while the UI was behind are in the seed lake: show them now.
@@ -937,6 +959,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand(CanExecute = nameof(CanStopSearch))]
         private void StopSearch()
         {
+            CountSavedInAll();
             AddConsoleMessage(SaveProgress() ? "Stopping search. Its progress is saved." : "Stopping search...");
 
             _searchCts?.Cancel();
@@ -1003,6 +1026,7 @@ namespace BalatroSeedOracle.ViewModels
             SearchResults.Clear();
             LastKnownResultCount = 0;
             LatestProgress = null;
+            _savedInAll = 0;
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
             BsoLogger.Log("SearchModalViewModel", "Results cleared");
@@ -1376,6 +1400,7 @@ namespace BalatroSeedOracle.ViewModels
         private void OnProgressUpdated(MotelyProgress e)
         {
             LatestProgress = e;
+            CountSavedInAll();
             WarnWhenSeedsAreNotSaved();
 
             // Log progress to console every 2 seconds so user knows search is working
@@ -1516,11 +1541,11 @@ namespace BalatroSeedOracle.ViewModels
                 var newSeedsCount = e.MatchingSeeds - LastKnownResultCount;
                 if (newSeedsCount == 1)
                 {
-                    AddConsoleMessage($"Found new seed! Total: {e.MatchingSeeds}");
+                    AddConsoleMessage($"Found new seed! Total: {FoundCount:N0}");
                 }
                 else
                 {
-                    AddConsoleMessage($"Found {newSeedsCount} new seeds! Total: {e.MatchingSeeds}");
+                    AddConsoleMessage($"Found {newSeedsCount:N0} new seeds! Total: {FoundCount:N0}");
                 }
                 LastKnownResultCount = (int)Math.Min(e.MatchingSeeds, int.MaxValue);
             }

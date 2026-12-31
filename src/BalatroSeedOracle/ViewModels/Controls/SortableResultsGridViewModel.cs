@@ -44,26 +44,13 @@ namespace BalatroSeedOracle.ViewModels.Controls
         private string _resultsCountText = "0 results";
 
         [ObservableProperty]
-        private string _statsText = "Ready to search";
+        private string _statsText = "";
 
-        // Sorting
+        /// <summary>How the last copy or export went.</summary>
         [ObservableProperty]
-        private string _currentSortProperty = "TotalScore";
-
-        [ObservableProperty]
-        private bool _sortDescending = true;
-
-        // Filtering
-        [ObservableProperty]
-        private string _quickFilterText = "";
-
-        [ObservableProperty]
-        private bool _hasFilter = false;
+        private string _message = "";
 
         // Selection
-        [ObservableProperty]
-        private SearchResult? _selectedItem;
-
         [ObservableProperty]
         private ObservableCollection<SearchResult> _selectedItems = new();
 
@@ -91,7 +78,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
         public IRelayCommand PopOutCommand { get; }
         public IRelayCommand AnalyzeSelectedCommand { get; }
         public IRelayCommand CopySelectedCommand { get; }
-        public IRelayCommand ClearFilterCommand { get; }
 
         // Events (some are subscribed externally via code-behind)
         public event EventHandler? PopOutRequested;
@@ -104,7 +90,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
             PopOutCommand = new RelayCommand(() => PopOutRequested?.Invoke(this, EventArgs.Empty));
             AnalyzeSelectedCommand = new RelayCommand(() => Analyze(SelectedItems.FirstOrDefault()), () => HasSelection);
             CopySelectedCommand = new AsyncRelayCommand(CopySelectedAsync, () => HasSelection);
-            ClearFilterCommand = new RelayCommand(() => QuickFilterText = "", () => HasFilter);
 
             // Listen to selection changes
             SelectedItems.CollectionChanged += (s, e) => UpdateSelectionStats();
@@ -256,81 +241,7 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
             lock (_lock)
             {
-                IEnumerable<SearchResult> filtered = _backingResults;
-
-                // Apply quick filter if set
-                if (!string.IsNullOrWhiteSpace(QuickFilterText))
-                {
-                    var filterLower = QuickFilterText.ToLowerInvariant();
-                    filtered = filtered.Where(r =>
-                        r.Seed.ToLowerInvariant().Contains(filterLower)
-                        || r.TotalScore.ToString().Contains(filterLower)
-                        || (
-                            r.Scores is not null
-                            && r.Scores.Any(s => s.ToString().Contains(filterLower))
-                        )
-                        || (
-                            r.Labels is not null
-                            && r.Labels.Any(l => l.ToLowerInvariant().Contains(filterLower))
-                        )
-                    );
-                }
-
-                IOrderedEnumerable<SearchResult> query;
-
-                // Handle sorting based on CurrentSortProperty
-                if (CurrentSortProperty == "Seed")
-                {
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.Seed)
-                        : filtered.OrderBy(r => r.Seed);
-                }
-                else if (CurrentSortProperty == "TotalScore")
-                {
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.TotalScore)
-                        : filtered.OrderBy(r => r.TotalScore);
-                }
-                else if (CurrentSortProperty.StartsWith("Scores["))
-                {
-                    // Extract index from "Scores[N]"
-                    try
-                    {
-                        int startIndex = CurrentSortProperty.IndexOf('[') + 1;
-                        int endIndex = CurrentSortProperty.IndexOf(']');
-                        int scoreIndex = int.Parse(
-                            CurrentSortProperty.Substring(startIndex, endIndex - startIndex)
-                        );
-
-                        query = SortDescending
-                            ? filtered.OrderByDescending(r =>
-                                (r.Scores is not null && scoreIndex < r.Scores.Length)
-                                    ? r.Scores[scoreIndex]
-                                    : 0
-                            )
-                            : filtered.OrderBy(r =>
-                                (r.Scores is not null && scoreIndex < r.Scores.Length)
-                                    ? r.Scores[scoreIndex]
-                                    : 0
-                            );
-                    }
-                    catch
-                    {
-                        // Fallback to TotalScore
-                        query = SortDescending
-                            ? filtered.OrderByDescending(r => r.TotalScore)
-                            : filtered.OrderBy(r => r.TotalScore);
-                    }
-                }
-                else
-                {
-                    // Default fallback
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.TotalScore)
-                        : filtered.OrderBy(r => r.TotalScore);
-                }
-
-                top1000 = query.Take(MaxDisplayResults).ToList();
+                top1000 = _backingResults.OrderByDescending(r => r.TotalScore).Take(MaxDisplayResults).ToList();
             }
 
             // Update UI on dispatcher thread
@@ -444,19 +355,12 @@ namespace BalatroSeedOracle.ViewModels.Controls
             );
         }
 
-        partial void OnCurrentSortPropertyChanged(string value) => RefreshDisplayedResults();
-
-        partial void OnSortDescendingChanged(bool value) => RefreshDisplayedResults();
-
-        partial void OnQuickFilterTextChanged(string value)
-        {
-            HasFilter = !string.IsNullOrWhiteSpace(value);
-            RefreshDisplayedResults();
-        }
-
         private void UpdateSelectionStats()
         {
             HasSelection = SelectedItems.Count > 0;
+            // Not when rows that arrive empty the selection: the message would be gone at once.
+            if (HasSelection)
+                Message = "";
             SelectedCountText = HasSelection ? $"({SelectedItems.Count} selected)" : "";
             CopySelectedCommand.NotifyCanExecuteChanged();
             AnalyzeSelectedCommand.NotifyCanExecuteChanged();
@@ -476,31 +380,26 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
             var seeds = string.Join("\n", SelectedItems.Select(r => r.Seed));
             var count = SelectedItems.Count;
-            SelectedCountText = await Helpers.ClipboardHelper.CopyAsync(seeds) is null ? $"({count} copied)" : "(not copied)";
+            Message = await Helpers.ClipboardHelper.CopyAsync(seeds) is { } error ? $"Not copied: {error}" : $"{count:N0} copied";
         }
 
+        /// <summary>What the rows on show are; how many were found is for the screen around the grid to say.</summary>
         private void UpdateStatsText()
         {
             ResultsCountText = TotalResultCount switch
             {
                 0 => "No results",
                 1 => "1 result",
+                > MaxDisplayResults => $"The best {MaxDisplayResults:N0}",
                 _ => $"{TotalResultCount:N0} results",
             };
 
-            if (DisplayedResults.Count == 0)
-            {
-                StatsText = "Ready to search";
-                return;
-            }
-
-            var highestScore = DisplayedResults.Max(r => r.TotalScore);
-            var averageScore = DisplayedResults.Average(r => r.TotalScore);
-            var showingText =
-                TotalResultCount > MaxDisplayResults ? $" (showing top {MaxDisplayResults})" : "";
-
+            var scores = DisplayedResults.Select(r => r.TotalScore).DefaultIfEmpty().ToList();
+            var (lowest, highest) = (scores.Min(), scores.Max());
             StatsText =
-                $"Best: {highestScore} • Avg: {averageScore:F1} • Count: {TotalResultCount}{showingText}";
+                highest == 0 && lowest == 0 ? ""
+                : lowest == highest ? $"Score {highest:N0}"
+                : $"Scores {lowest:N0} to {highest:N0}, average {scores.Average():N1}";
         }
 
         public IEnumerable<SearchResult> GetDisplayedResults()
