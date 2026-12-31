@@ -119,6 +119,15 @@ public sealed class CodeEditorTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void ThePreview_ShowsWhatTheFilterForbids() =>
+        Editing("must:\n  - joker: Blueprint\nmustNot:\n  - joker: Joker\n", (_, _, model) =>
+        {
+            Settle(800);
+            Assert.Equal(["Blueprint", "Joker"], model.PreviewItems.Select(i => i.Name));
+            Assert.Equal([false, true], model.PreviewItems.Select(i => i.DebuffedOverlayImage is not null));
+        });
+
+    [Fact]
     public void AnotherFiltersText_CannotComeBackWithUndo() =>
         Editing(Filter, (window, editor, model) =>
         {

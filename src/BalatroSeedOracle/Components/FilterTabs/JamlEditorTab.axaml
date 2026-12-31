@@ -139,10 +139,13 @@
                                                     CornerRadius="2">
                                                 <Border.Styles>
                                                     <Style Selector="Border">
-                                                        <Setter Property="Background" Value="{StaticResource BrightGold}"/>
+                                                        <Setter Property="Background" Value="{StaticResource Green}"/>
                                                     </Style>
                                                     <Style Selector="Border[Tag=Must]">
-                                                        <Setter Property="Background" Value="{StaticResource BrightGreenEditor}"/>
+                                                        <Setter Property="Background" Value="{StaticResource Blue}"/>
+                                                    </Style>
+                                                    <Style Selector="Border[Tag=MustNot]">
+                                                        <Setter Property="Background" Value="{StaticResource Red}"/>
                                                     </Style>
                                                 </Border.Styles>
                                                 <Border.Tag>

@@ -145,6 +145,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             AddPreview(config.Must, FilterItemStatus.MustHave, "Must");
             AddPreview(config.Should, FilterItemStatus.ShouldHave, "Should");
+            AddPreview(config.MustNot, FilterItemStatus.MustNotHave, "MustNot");
         }
 
         private void AddPreview(IEnumerable<MotelyClause> clauses, FilterItemStatus status, string category)
@@ -164,6 +165,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     DisplayName = CardFace.Name(clause),
                     ItemImage = CardFace.Art(clause),
                     Status = status,
+                    IsInBannedItemsTray = status == FilterItemStatus.MustNotHave,
                     Category = category,
                     Type = clause.GetTypeName() ?? "",
                     Edition = clause.GetEditionString(),

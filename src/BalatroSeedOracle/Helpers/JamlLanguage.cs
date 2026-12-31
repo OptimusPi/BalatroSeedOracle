@@ -412,7 +412,7 @@ public static class JamlLanguage
 
         // Otherwise: the region the scanner was inside, from the mark to the end of its line.
         var raw = lines[lineIndex];
-        var start = Math.Clamp(located.Column, 0, raw.Length);
+        var start = Math.Clamp(located.Column - 1, 0, raw.Length);
         if (start >= raw.TrimEnd().Length)
             start = CountIndent(raw);
         var end = Math.Max(raw.TrimEnd().Length, start + 1);

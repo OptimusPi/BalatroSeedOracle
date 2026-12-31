@@ -268,6 +268,13 @@ public class JamlDiagnosticsTests
     }
 
     [Fact]
+    public void AnUnknownClause_IsMarkedFromItsFirstLetter()
+    {
+        var d = Assert.Single(JamlLanguage.Diagnose("must:\n  - tarot: TheFool\n"));
+        Assert.Equal((2, 4, 18), (d.Line, d.StartColumn, d.EndColumn));
+    }
+
+    [Fact]
     public void ImpossibleBossAnte_IsAWarningOnTheBossLine()
     {
         const string text = "name: t\nmust:\n  - joker: Blueprint\n  - boss: TheEye\n    antes: [1]\n";
