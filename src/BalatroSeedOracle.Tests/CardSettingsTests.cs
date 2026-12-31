@@ -174,6 +174,38 @@ public sealed class CardSettingsTests(HeadlessAvaloniaFixture avalonia)
         Assert.Equal([MotelyJoker.Showman], clause.With.Jokers);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AGroup_TakesAScoreLabelAndMinimum(bool loaded)
+    {
+        var (clause, inside) = InBuilder(loaded ? "should:\n  - or:\n      - joker: Blueprint\n      - joker: Baron\n" : null, (parent, builder) =>
+        {
+            if (!loaded)
+            {
+                var made = new FilterOperatorItem("OR");
+                made.Children.Add(new FilterItem { Type = "Joker", Name = "Blueprint" });
+                made.Children.Add(new FilterItem { Type = "Joker", Name = "Baron" });
+                builder.SelectedShould.Add(made);
+            }
+            var group = (FilterOperatorItem)builder.SelectedShould.Single();
+            var panel = Panel(group, scored: true);
+            Assert.False(panel.HasAntes || panel.HasRolls || panel.HasSources || panel.HasEdition);
+            (panel.Score, panel.Label, panel.MinCount) = (40, "copies", 2);
+            panel.ApplyCommand.Execute(null);
+            Assert.Null(panel.Error);
+
+            var child = Panel(group.Children[0], scored: true);
+            child.Edition = "Negative";
+            child.ApplyCommand.Execute(null);
+            Assert.Null(child.Error);
+            var saved = (OrClause)Saved(parent).Should.Single();
+            return (saved, saved.Clauses);
+        });
+        Assert.Equal((40, "copies", 2), (clause.Score, clause.Label, clause.Min));
+        Assert.Equal([MotelyItemEdition.Negative, null], inside.Cast<JokerClause>().Select(joker => joker.Edition));
+    }
+
     [Fact]
     public void Cancel_ChangesNothing_AndABadSettingIsRefusedWithAReason()
     {
