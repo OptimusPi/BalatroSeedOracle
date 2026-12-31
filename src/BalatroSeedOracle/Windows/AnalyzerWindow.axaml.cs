@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using BalatroSeedOracle.Features.Analyzer;
@@ -30,30 +29,6 @@ namespace BalatroSeedOracle.Windows
             {
                 AnalyzerViewContent.DataContext = _viewModel;
             }
-        }
-
-        public AnalyzerWindow(AnalyzerViewModel viewModel, string seed)
-            : this(viewModel)
-        {
-            // Set the seed after initialization
-            SetSeedAndAnalyze(seed);
-        }
-
-        public AnalyzerWindow(AnalyzerViewModel viewModel, IEnumerable<string> seeds)
-            : this(viewModel)
-        {
-            // Set multiple seeds for navigation
-            _viewModel.SetSeeds(seeds);
-            Title = $"Balatro Seed Analyzer - {_viewModel.TotalResults} seeds";
-        }
-
-        /// <summary>
-        /// Set the seed and start analysis
-        /// </summary>
-        public void SetSeedAndAnalyze(string seed)
-        {
-            _viewModel.SetSeeds(new[] { seed });
-            Title = $"Balatro Seed Analyzer - {seed}";
         }
     }
 }

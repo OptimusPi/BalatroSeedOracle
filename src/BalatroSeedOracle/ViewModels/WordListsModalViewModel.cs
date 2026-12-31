@@ -53,7 +53,8 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            LoadFile(value);
+            if (!LoadFile(value))
+                SelectedFile = _currentFile;
         }
 
         partial void OnEditorTextChanged(string value)
@@ -80,13 +81,17 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        private void LoadFile(string fileName)
+        /// <summary>Show a list; false when it can't be read, and what was shown stays.</summary>
+        private bool LoadFile(string fileName)
         {
             try
             {
                 var filePath = Path.Combine(_wordListsPath, fileName);
                 if (!File.Exists(filePath))
-                    return;
+                {
+                    StatusMessage = $"{fileName} is no longer there";
+                    return false;
+                }
 
                 var fileInfo = new FileInfo(filePath);
                 _isLoadingFile = true;
@@ -117,18 +122,24 @@ namespace BalatroSeedOracle.ViewModels
 
                 _currentFile = fileName;
                 _hasUnsavedChanges = false;
+                return true;
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("WordListsModalViewModel", $"Error loading file: {ex.Message}");
                 StatusMessage = $"Error loading file: {ex.Message}";
+                return false;
             }
         }
 
         [RelayCommand]
         private void NewFile()
         {
-            var newFileName = $"custom_{DateTime.UtcNow:yyyyMMdd_HHmmss}.txt";
+            // What was typed goes in its own list first.
+            if (!SaveChanges())
+                return;
+
+            var newFileName = UnusedName();
             var newFilePath = Path.Combine(_wordListsPath, newFileName);
 
             try
@@ -152,6 +163,15 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
+        private string UnusedName()
+        {
+            var name = $"custom_{DateTime.Now:yyyyMMdd_HHmmss}";
+            var unused = name + ".txt";
+            for (var n = 2; File.Exists(Path.Combine(_wordListsPath, unused)); n++)
+                unused = $"{name}_{n}.txt";
+            return unused;
+        }
+
         [RelayCommand]
         private void Save()
         {
@@ -161,9 +181,9 @@ namespace BalatroSeedOracle.ViewModels
                 StatusMessage = "This list is too large to edit here";
                 return;
             }
-            if (string.IsNullOrEmpty(_currentFile))
+            if (_currentFile is null && string.IsNullOrWhiteSpace(EditorText))
             {
-                StatusMessage = "Make a new list first";
+                StatusMessage = "There is nothing to save yet";
                 return;
             }
             _hasUnsavedChanges = true;
@@ -173,14 +193,24 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>Write the edits not saved yet; false when they couldn't be written.</summary>
         public bool SaveChanges()
         {
-            if (!_hasUnsavedChanges || IsEditorReadOnly || string.IsNullOrEmpty(_currentFile))
+            if (!_hasUnsavedChanges || IsEditorReadOnly)
+                return true;
+            if (_currentFile is null && string.IsNullOrWhiteSpace(EditorText))
                 return true;
 
+            // Typed before there was any list: this is the first one.
+            var name = _currentFile ?? UnusedName();
             try
             {
-                JsonFileStore.WriteAllTextAtomic(Path.Combine(_wordListsPath, _currentFile), EditorText);
+                JsonFileStore.WriteAllTextAtomic(Path.Combine(_wordListsPath, name), EditorText);
                 _hasUnsavedChanges = false;
-                StatusMessage = $"Saved: {_currentFile}";
+                if (_currentFile is null)
+                {
+                    _currentFile = name;
+                    Files.Add(name);
+                    SelectedFile = name;
+                }
+                StatusMessage = $"Saved: {name}";
                 return true;
             }
             catch (Exception ex)
@@ -191,7 +221,7 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// Applies clipboard text pasted by the view (clipboard access is a view concern).
+        /// Adds clipboard text to the end of the list (the view reads the clipboard).
         /// </summary>
         public void PasteText(string text)
         {
@@ -200,9 +230,10 @@ namespace BalatroSeedOracle.ViewModels
                 StatusMessage = "This list is too large to edit here";
                 return;
             }
-            EditorText = text;
+            var list = EditorText.TrimEnd('\r', '\n');
+            EditorText = list.Length == 0 ? text : list + "\n" + text;
             _hasUnsavedChanges = true;
-            StatusMessage = "Pasted from clipboard - click Save to persist";
+            StatusMessage = "Pasted at the end - click Save to persist";
         }
 
         public void ReportStatus(string message)

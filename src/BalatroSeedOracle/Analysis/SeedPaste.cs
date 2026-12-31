@@ -21,6 +21,9 @@ public static class SeedPaste
 {
     public const int MaxSeedChars = 8;
 
+    /// <summary>What to say when a paste has nothing in it to load.</summary>
+    public const string NoSeeds = "No seeds in that. Paste seeds of up to 8 letters and numbers, or a share link.";
+
     private static readonly Regex SeedToken = new(
         @"^[A-Za-z0-9_-]{1,8}$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant
@@ -100,6 +103,7 @@ public static class SeedPaste
                     return tok.Length > 0 && SeedToken.IsMatch(tok) ? [tok] : [];
                 }
             }
+            return []; // a link without seeds, not a seed spelled "https"
         }
 
         var tokens = trimmed

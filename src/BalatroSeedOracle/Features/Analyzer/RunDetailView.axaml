@@ -27,7 +27,23 @@
 
         <!-- Detail Content -->
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="16" Margin="16">
+            <Panel>
+            <!-- Why there is nothing to show -->
+            <TextBlock Text="{Binding CurrentAnalysis.Error}"
+                       FontSize="18"
+                       Foreground="{StaticResource Red}"
+                       HorizontalAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="16"
+                       IsVisible="{Binding HasAnalysisError}"/>
+            <TextBlock Text="Paste a seed above to see what is in it"
+                       FontSize="18"
+                       Foreground="{StaticResource VeryLightGrey}"
+                       HorizontalAlignment="Center"
+                       TextWrapping="Wrap"
+                       Margin="16"
+                       IsVisible="{Binding CurrentAnalysis, Converter={x:Static ObjectConverters.IsNull}}"/>
+            <StackPanel Spacing="16" Margin="16" IsVisible="{Binding HasAntes}">
                 <!-- Boss Section -->
                 <Border Background="{StaticResource EditorDarkBg}"
                         BorderBrush="{StaticResource ModalBorder}"
@@ -155,14 +171,8 @@
                                    IsVisible="{Binding !BoosterPacks.Count}"/>
                     </StackPanel>
                 </Border>
-
-                <!-- Empty State -->
-                <TextBlock Text="Select an ante to view details"
-                           FontSize="14"
-                           Foreground="{StaticResource VeryLightGrey}"
-                           HorizontalAlignment="Center"
-                           IsVisible="{Binding !CurrentAnalysis}"/>
             </StackPanel>
+            </Panel>
         </ScrollViewer>
     </Grid>
 </UserControl>

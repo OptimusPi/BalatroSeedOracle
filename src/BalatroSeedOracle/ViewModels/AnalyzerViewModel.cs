@@ -51,6 +51,15 @@ public partial class AnalyzerViewModel : ObservableObject
     [ObservableProperty]
     private string _seedPasteText = string.Empty;
 
+    /// <summary>Why the pasted text wasn't loaded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSeedPasteError))]
+    private string _seedPasteError = string.Empty;
+
+    public bool HasSeedPasteError => SeedPasteError.Length > 0;
+
+    partial void OnSeedPasteTextChanged(string value) => SeedPasteError = string.Empty;
+
     [ObservableProperty]
     private string _loopWatchSummary = string.Empty;
 
@@ -68,7 +77,13 @@ public partial class AnalyzerViewModel : ObservableObject
     private int _shopDepthIndex = 0; // Deep
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnalysisError))]
+    [NotifyPropertyChangedFor(nameof(HasAntes))]
     private MotelyUnitTestAnalysis? _currentAnalysis;
+
+    public bool HasAnalysisError => !string.IsNullOrEmpty(CurrentAnalysis?.Error);
+
+    public bool HasAntes => CurrentAnalysis is { Antes.Count: > 0 };
 
     [ObservableProperty]
     private SeedAnalysisModel? _displayAnalysis;
@@ -236,7 +251,13 @@ public partial class AnalyzerViewModel : ObservableObject
     {
         var (seeds, extras) = SeedPaste.ParseWithMeta(SeedPasteText);
         if (seeds.Count == 0)
+        {
+            SeedPasteError = SeedPaste.NoSeeds;
             return;
+        }
+
+        // The deck, stake and depth belong to these seeds: nothing to work out until they are in.
+        _isLoadingSeeds = true;
 
         if (extras.MaxAnte is int ma)
         {
@@ -264,10 +285,7 @@ public partial class AnalyzerViewModel : ObservableObject
                 SelectedStakeIndex = si;
         }
 
-        SeedList = new ObservableCollection<string>(seeds);
-        var idx = extras.SeedIndex ?? 0;
-        CurrentIndex = Math.Clamp(idx, 0, SeedList.Count - 1);
-        LoadCurrentSeed();
+        SetSeeds(seeds, extras.SeedIndex ?? 0);
     }
 
     /// <summary>What the copy button says: what it does, or how the last copy went.</summary>
@@ -311,31 +329,24 @@ public partial class AnalyzerViewModel : ObservableObject
         CopyUrlText = await Helpers.ClipboardHelper.CopyAsync(url) is null ? "COPIED" : "NOT COPIED";
     }
 
+    private bool _isLoadingSeeds;
+
     public void SetSeeds(IEnumerable<string> seeds, int startIndex = 0)
     {
+        // Each of these alone would analyze: do it once, for the seed it ends on.
+        _isLoadingSeeds = true;
         SeedList = new ObservableCollection<string>(seeds);
         CurrentIndex = SeedList.Count == 0 ? 0 : Math.Clamp(startIndex, 0, SeedList.Count - 1);
-        if (SeedList.Count > 0)
-        {
-            LoadCurrentSeed();
-        }
-    }
-
-    public void AddSeed(string seed)
-    {
-        if (!string.IsNullOrWhiteSpace(seed) && !SeedList.Contains(seed))
-        {
-            SeedList.Add(seed);
-            if (SeedList.Count == 1)
-            {
-                CurrentIndex = 0;
-                LoadCurrentSeed();
-            }
-        }
+        _isLoadingSeeds = false;
+        UpdateResultCounter();
+        LoadCurrentSeed();
     }
 
     private async Task AnalyzeCurrentSeedAsync()
     {
+        if (_isLoadingSeeds)
+            return;
+
         if (string.IsNullOrWhiteSpace(CurrentSeed))
         {
             CurrentAnalysis = null;

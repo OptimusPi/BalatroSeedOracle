@@ -179,6 +179,11 @@
                             FontSize="16"
                             VerticalAlignment="Top"/>
                 </Grid>
+                <TextBlock Text="{Binding SeedPasteError}"
+                           FontSize="16"
+                           Foreground="{StaticResource Red}"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasSeedPasteError}"/>
                 <TextBlock Text="{Binding LoopWatchSummary}"
                            FontSize="16"
                            Foreground="{StaticResource VeryLightGrey}"

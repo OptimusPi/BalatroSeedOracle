@@ -91,7 +91,7 @@
                        FontSize="18"
                        Foreground="{StaticResource VeryLightGrey}"
                        HorizontalAlignment="Center"
-                       IsVisible="{Binding !DisplayAnalysis}"/>
+                       IsVisible="{Binding DisplayAnalysis, Converter={x:Static ObjectConverters.IsNull}}"/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

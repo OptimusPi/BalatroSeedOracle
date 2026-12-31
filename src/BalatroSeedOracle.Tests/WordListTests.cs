@@ -47,6 +47,39 @@ public sealed class WordListTests(HeadlessAvaloniaFixture avalonia) : IDisposabl
     }
 
     [Fact]
+    public void WhatIsTypedBeforeThereIsAList_BecomesOne()
+    {
+        var vm = new WordListsModalViewModel(_dir) { EditorText = "ALEEB" };
+        vm.NewFileCommand.Execute(null);
+
+        Assert.Equal(2, vm.Files.Count);
+        Assert.Contains(vm.Files, f => File.ReadAllText(Path.Combine(_dir, f)) == "ALEEB");
+        Assert.StartsWith("#", vm.EditorText);
+    }
+
+    [Fact]
+    public void Pasting_AddsToTheList()
+    {
+        var path = Put("a.txt", "ONE\n");
+        var vm = new WordListsModalViewModel(_dir);
+        vm.PasteText("TWO\nTHREE");
+        vm.SaveCommand.Execute(null);
+        Assert.Equal(["ONE", "TWO", "THREE"], File.ReadAllLines(path));
+    }
+
+    [Fact]
+    public void AListThatIsGone_LeavesTheOneBeingEdited()
+    {
+        var a = Put("a.txt", "ONE");
+        var b = Put("b.txt", "TWO");
+        var vm = new WordListsModalViewModel(_dir);
+        File.Delete(b);
+        vm.SelectedFile = "b.txt";
+        Assert.Equal("a.txt", vm.SelectedFile);
+        Assert.Contains("b.txt", vm.StatusMessage);
+    }
+
+    [Fact]
     public void ALargeListsPreview_IsNeverSavedOverTheList()
     {
         var text = string.Concat(Enumerable.Range(0, 150_000).Select(i => $"S{i:D6}\n"));

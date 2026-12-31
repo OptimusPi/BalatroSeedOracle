@@ -52,6 +52,15 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private string _seedPasteText = "";
 
+        /// <summary>Why the pasted text wasn't loaded.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(HasSeedPasteError))]
+        private string _seedPasteError = "";
+
+        public bool HasSeedPasteError => SeedPasteError.Length > 0;
+
+        partial void OnSeedPasteTextChanged(string value) => SeedPasteError = "";
+
         [ObservableProperty]
         private string _loopWatchSummary = "";
 
@@ -74,11 +83,8 @@ namespace BalatroSeedOracle.ViewModels
         private bool _isAnalyzing = false;
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(IsSettingsTabActive))]
-        [NotifyPropertyChangedFor(nameof(IsAnalyzerTabActive))]
         [NotifyPropertyChangedFor(nameof(SettingsTabVisible))]
         [NotifyPropertyChangedFor(nameof(AnalyzerTabVisible))]
-        [NotifyPropertyChangedFor(nameof(TriangleColumn))]
         private AnalyzeModalTab _activeTab = AnalyzeModalTab.Settings;
 
         [ObservableProperty]
@@ -95,6 +101,7 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasAnalysisResults))]
         [NotifyPropertyChangedFor(nameof(AnalysisHeader))]
+        [NotifyPropertyChangedFor(nameof(HasAnalysisError))]
         private SeedAnalysisModel? _currentAnalysis;
 
         public AnalyzeModalViewModel(
@@ -110,11 +117,8 @@ namespace BalatroSeedOracle.ViewModels
 
         #region Properties
 
-        public bool IsSettingsTabActive => ActiveTab == AnalyzeModalTab.Settings;
-        public bool IsAnalyzerTabActive => ActiveTab == AnalyzeModalTab.Analyzer;
         public bool SettingsTabVisible => ActiveTab == AnalyzeModalTab.Settings;
         public bool AnalyzerTabVisible => ActiveTab == AnalyzeModalTab.Analyzer;
-        public int TriangleColumn => ActiveTab == AnalyzeModalTab.Settings ? 0 : 1;
 
         // The pickers count positions; the enums are values. MotelyStake skips 5 (Blue = 4,
         // Purple = 6 … Gold = 8), so casting the position analyzed Gold as Orange and Purple as
@@ -127,15 +131,22 @@ namespace BalatroSeedOracle.ViewModels
 
         public bool HasAnalysisResults =>
             CurrentAnalysis is not null && string.IsNullOrEmpty(CurrentAnalysis.Error);
+        public bool HasAnalysisError => !string.IsNullOrEmpty(CurrentAnalysis?.Error);
         public string AnalysisHeader =>
             CurrentAnalysis is not null
                 ? $"Seed: {CurrentAnalysis.Seed} | Deck: {CurrentAnalysis.Deck} | Stake: {CurrentAnalysis.Stake}{SeedListPosition}"
                 : "";
 
         private string SeedListPosition =>
-            _seedList.Length > 1 ? $" | {_seedListIndex + 1} of {_seedList.Length} (Left/Right)" : "";
+            _seedList.Length > 1 && IsListsSeed(CurrentAnalysis?.Seed) ? $" | {_seedListIndex + 1} of {_seedList.Length} (Left/Right)" : "";
 
         public bool HasSeedList => _seedList.Length > 1;
+
+        /// <summary>Whether a seed is the list's current one, and not another typed since.</summary>
+        private bool IsListsSeed(string? seed) =>
+            seed is not null
+            && _seedListIndex < _seedList.Length
+            && MotelyGlobals.NormalizeSeed(_seedList[_seedListIndex]) == MotelyGlobals.NormalizeSeed(seed);
 
         public ObservableCollection<AnteAnalysisModel> Antes { get; }
 
@@ -201,7 +212,7 @@ namespace BalatroSeedOracle.ViewModels
                 CurrentAnalysis = null;
 
                 // Perform seed analysis
-                var seed = SeedInput.Trim();
+                var seed = MotelyGlobals.NormalizeSeed(SeedInput);
                 var deck = SelectedDeck;
                 var stake = SelectedStake;
 
@@ -356,24 +367,14 @@ namespace BalatroSeedOracle.ViewModels
             !string.IsNullOrWhiteSpace(SeedInput) && !string.IsNullOrWhiteSpace(FindInput) && !IsFinding;
 
         [RelayCommand]
-        private void ClearResults()
-        {
-            Antes.Clear();
-            LoopHits.Clear();
-            LoopWatchSummary = "";
-            OnPropertyChanged(nameof(HasLoopHits));
-            CurrentAnalysis = null;
-            SeedInput = "";
-            UpdatePlaceholderVisibility();
-            DebugLogger.Log("AnalyzeModalViewModel", "Results cleared");
-        }
-
-        [RelayCommand]
         private void ApplySeedPaste()
         {
             var (seeds, extras) = SeedPaste.ParseWithMeta(SeedPasteText);
             if (seeds.Count == 0)
+            {
+                SeedPasteError = SeedPaste.NoSeeds;
                 return;
+            }
 
             if (extras.MaxAnte is int ma)
                 AnalyzeMaxAnte = ma;
@@ -409,27 +410,8 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
-                var seed = SeedInput ?? "";
-                var analyzerViewModel = new AnalyzerViewModel { ShopSlots = AnalyzeShopSlots };
-                analyzerViewModel.SelectedDeckIndex = Array.IndexOf(analyzerViewModel.DeckDisplayValues, SelectedDeck.ToString());
-                analyzerViewModel.SelectedStakeIndex = Array.IndexOf(analyzerViewModel.StakeDisplayValues, SelectedStake.ToString());
-                var preset = Array.FindIndex(
-                    analyzerViewModel.MaxAntePresets,
-                    p => p >= AnalyzeMaxAnte
-                );
-                analyzerViewModel.MaxAntePresetIndex =
-                    preset >= 0 ? preset : analyzerViewModel.MaxAntePresets.Length - 1;
-                if (_seedList.Length > 1)
-                    analyzerViewModel.SetSeeds(_seedList, _seedListIndex);
-                else
-                    analyzerViewModel.AddSeed(seed);
-                var analyzerWindow = new Windows.AnalyzerWindow(analyzerViewModel);
-                analyzerWindow.Show();
-
-                DebugLogger.Log(
-                    "AnalyzeModalViewModel",
-                    $"Opened pop-out analyzer window for seed: {seed}"
-                );
+                new Windows.AnalyzerWindow(PopOut()).Show();
+                DebugLogger.Log("AnalyzeModalViewModel", $"Opened pop-out analyzer window for seed: {SeedInput}");
             }
             catch (Exception ex)
             {
@@ -438,6 +420,21 @@ namespace BalatroSeedOracle.ViewModels
                     $"Error opening pop-out analyzer: {ex.Message}"
                 );
             }
+        }
+
+        /// <summary>What the pop-out window starts with: this seed, or the list it is in, on the same deck and stake.</summary>
+        public AnalyzerViewModel PopOut()
+        {
+            var popOut = new AnalyzerViewModel { ShopSlots = AnalyzeShopSlots };
+            popOut.SelectedDeckIndex = Array.IndexOf(popOut.DeckDisplayValues, SelectedDeck.ToString());
+            popOut.SelectedStakeIndex = Array.IndexOf(popOut.StakeDisplayValues, SelectedStake.ToString());
+            var preset = Array.FindIndex(popOut.MaxAntePresets, p => p >= AnalyzeMaxAnte);
+            popOut.MaxAntePresetIndex = preset >= 0 ? preset : popOut.MaxAntePresets.Length - 1;
+            if (IsListsSeed(SeedInput))
+                popOut.SetSeeds(_seedList, _seedListIndex);
+            else if (!string.IsNullOrWhiteSpace(SeedInput))
+                popOut.SetSeeds([MotelyGlobals.NormalizeSeed(SeedInput)]);
+            return popOut;
         }
 
         #endregion
