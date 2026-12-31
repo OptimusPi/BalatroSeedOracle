@@ -6,7 +6,7 @@ using Motely.Analysis;
 
 namespace BalatroSeedOracle.Analysis;
 
-/// <summary>One Blueprint-loop landmark in a seed (0-based shop/pack slots).</summary>
+/// <summary>One Blueprint-loop landmark in a seed, its place counted from 1 and worded as <see cref="MotelySeedLocator"/> does.</summary>
 public sealed record LoopWatchHit(string Label, int Ante, string Location, string Kind)
 {
     public string Display => $"{Label} · A{Ante} · {Location}";
@@ -48,7 +48,7 @@ public static class SeedLoopWatch
                 new(
                     $"Soul → {FormatUtils.FormatDisplayName(leg.Joker.ToString())}",
                     leg.Ante,
-                    $"soul pack slot {leg.PackSlot}",
+                    $"pack {leg.PackSlot + 1}",
                     "soul"
                 )
             );
@@ -72,7 +72,7 @@ public static class SeedLoopWatch
                 var kind = ClassifyCard(name);
                 if (kind is null)
                     continue;
-                hits.Add(new(name, ante.Ante, $"shop slot {i}", kind));
+                hits.Add(new(name, ante.Ante, $"shop card #{i + 1}", kind));
             }
 
             for (int p = 0; p < ante.Packs.Count; p++)
@@ -87,22 +87,13 @@ public static class SeedLoopWatch
                     var kind = ClassifyCard(name);
                     if (kind is null)
                         continue;
-                    hits.Add(new(name, ante.Ante, $"pack slot {p} card {c}", kind));
+                    hits.Add(new(name, ante.Ante, $"{FormatUtils.FormatPackName(pack.Type)} (pack {p + 1}) card {c + 1}", kind));
                 }
             }
         }
 
-        hits.Sort(
-            (x, y) =>
-            {
-                int a = x.Ante.CompareTo(y.Ante);
-                if (a != 0)
-                    return a;
-                int l = string.Compare(x.Label, y.Label, StringComparison.Ordinal);
-                return l != 0 ? l : string.Compare(x.Location, y.Location, StringComparison.Ordinal);
-            }
-        );
-        return hits;
+        // By ante, then name; the places of one name stay in the order they come.
+        return hits.OrderBy(h => h.Ante).ThenBy(h => h.Label, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>Strip edition/sticker prefixes so "Negative Blueprint" still matches Blueprint.</summary>
