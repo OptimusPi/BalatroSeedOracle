@@ -153,6 +153,29 @@ public sealed class CardSettingsTests(HeadlessAvaloniaFixture avalonia)
         Assert.Equal(name, InBuilder($"must:\n  - {clause}\n", (_, builder) => builder.SelectedMust.Single().DisplayName));
 
     [Fact]
+    public void ABoosterPack_SaysWhichPacksItLooksAt_AndTakesMore()
+    {
+        var (before, error, saved) = InBuilder("must:\n  - boosterPack: Arcana\n    antes: [2, 3]\n", (parent, builder) =>
+        {
+            var card = Cards(builder.SelectedMust).Single();
+            var panel = Panel(card);
+            Assert.True(panel.HasPackOffers);
+            var was = panel.PackOffers;
+            panel.PackOffers = "";
+            panel.ApplyCommand.Execute(null);
+            var refused = panel.Error;
+            panel.PackOffers = "0-5";
+            panel.ApplyCommand.Execute(null);
+            return (was, refused, Assert.IsType<BoosterPackClause>(Saved(parent).Must.Single()));
+        });
+
+        Assert.Equal("0-1", before);
+        Assert.StartsWith("Which packs", error);
+        Assert.Equal([0, 1, 2, 3, 4, 5], saved.Rolls);
+        Assert.Equal([2, 3], saved.Antes);
+    }
+
+    [Fact]
     public void OneChange_KeepsTheRestOfTheClause()
     {
         const string text = "should:\n  - legendaryJoker: Perkeo\n    antes: [0, 12]\n    score: 7\n    sources:\n      boosterPacks: [0, 1]\n      arcanaPacks: [2]\n    with:\n      jokers: [Showman]\n";

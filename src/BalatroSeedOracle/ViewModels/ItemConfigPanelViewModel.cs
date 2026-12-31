@@ -78,6 +78,8 @@ namespace BalatroSeedOracle.ViewModels
 
             var numbers = clause.GetAntes();
             _rolls = NumberList.Format(numbers);
+            if (clause is BoosterPackClause offered)
+                _packOffers = NumberList.Format(offered.Rolls);
             Antes = HasAntes
                 ? Enumerable.Range(0, Math.Max(8, numbers.DefaultIfEmpty().Max()) + 1)
                     .Select(n => new NumberChoice(n, numbers.Contains(n)))
@@ -185,6 +187,12 @@ namespace BalatroSeedOracle.ViewModels
 
         [ObservableProperty]
         private string _rolls;
+
+        /// <summary>A booster pack clause looks at some of an ante's packs: the first two, when the filter doesn't say.</summary>
+        public bool HasPackOffers => _clause is BoosterPackClause;
+
+        [ObservableProperty]
+        private string _packOffers = "";
 
         public bool HasSources => _sourcesProperty is not null;
         public bool HasShopSlots => _sourcesProperty is not null && Slots(_sourcesProperty.PropertyType, "ShopItems") is not null;
@@ -358,6 +366,14 @@ namespace BalatroSeedOracle.ViewModels
                     return "Rolls: write numbers like 0-3, 5.";
                 if (!rolls.ToHashSet().SetEquals(_clause.GetAntes()))
                     clause.SetAntes(rolls);
+            }
+
+            if (clause is BoosterPackClause offered)
+            {
+                if (!NumberList.TryParse(PackOffers, out var packs) || packs.Length == 0)
+                    return "Which packs: write numbers like 0-3, 5.";
+                if (!packs.ToHashSet().SetEquals(offered.Rolls))
+                    offered.Rolls = packs;
             }
 
             return HasSources ? EditSources(clause) : null;

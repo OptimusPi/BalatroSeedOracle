@@ -137,6 +137,13 @@
                         <TextBlock Text="Counted from 0. Write numbers and ranges, like 0-3, 5." Classes="hint"/>
                     </StackPanel>
 
+                    <StackPanel Spacing="2" IsVisible="{Binding HasPackOffers}">
+                        <TextBlock Text="Which packs of the ante" Classes="setting"/>
+                        <TextBox x:Name="PackOffersBox" Text="{Binding PackOffers}"/>
+                        <TextBlock Text="An ante offers 6 packs, two in each shop, and ante 1 offers 4. Counted from 0: 0-1 is the first shop, 0-5 all of them."
+                                   Classes="hint" TextWrapping="Wrap"/>
+                    </StackPanel>
+
                     <StackPanel Spacing="4" IsVisible="{Binding HasSources}">
                         <TextBlock Text="Where to look" Classes="setting"/>
                         <CheckBox IsChecked="{Binding UsesUsualSources}">
