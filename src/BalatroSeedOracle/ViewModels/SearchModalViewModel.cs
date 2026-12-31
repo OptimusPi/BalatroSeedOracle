@@ -1318,6 +1318,14 @@ namespace BalatroSeedOracle.ViewModels
             LoadedConfig is not null
             && string.Equals(configPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase);
 
+        /// <summary>The filter's name as it is saved now, for a search that stays open while it is renamed.</summary>
+        public void TakeFilterName()
+        {
+            if (LoadedConfig is { } config && File.Exists(CurrentFilterPath)
+                && FilterFiles.Load(CurrentFilterPath, out _) is { } saved && saved.Name != config.Name)
+                LoadedConfig = config with { Name = saved.Name };
+        }
+
         private bool SearchesFor(string text)
         {
             static string Signature(Motely.Filters.JamlConfig config) =>

@@ -128,6 +128,10 @@ public static class FilterFiles
         }
     }
 
+    /// <summary>What a filter is called: its name, or its file's when it has none or doesn't load.</summary>
+    public static string NameOf(string path) =>
+        Load(path, out _)?.Name is { } name && !string.IsNullOrWhiteSpace(name) ? name : Path.GetFileNameWithoutExtension(path);
+
     /// <summary>Serialize and write a filter; true on success.</summary>
     public static bool Save(JamlConfig config, string filePath) =>
         SaveText(() => Helpers.JamlConfigText.ToJaml(config), filePath);

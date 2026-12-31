@@ -269,6 +269,10 @@ namespace BalatroSeedOracle.Views
                     }
                     await search.LoadFilterAsync(configPath);
                 }
+                else
+                {
+                    search.TakeFilterName();
+                }
 
                 var searchContent = new Modals.SearchModal(search);
                 search.MainMenu = this;
@@ -1181,6 +1185,7 @@ namespace BalatroSeedOracle.Views
             if (ViewModel != null)
             {
                 ViewModel.IsModalVisible = false;
+                ViewModel.TakeFilterNames();
             }
 
             // Clear content on background thread to avoid blocking audio

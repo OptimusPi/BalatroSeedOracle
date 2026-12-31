@@ -234,6 +234,59 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ARenamedFilter_HasItsNewNameOnItsIconAndItsSearch()
+    {
+        Directory.CreateDirectory(FilterFiles.Dir);
+        var id = "bso-test-" + Guid.NewGuid().ToString("N");
+        var (first, second) = (Path.Combine(FilterFiles.Dir, id + "a.yaml"), Path.Combine(FilterFiles.Dir, id + "b.yaml"));
+        // Something no seed has, so it runs until it is stopped.
+        File.WriteAllText(first, "name: Two Legends\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - legendaryJoker: Triboulet\n    edition: Negative\n    antes: [1]\n");
+        File.WriteAllText(second, "must:\n  - joker: Blueprint\n");
+        try
+        {
+            InMenu((menu, window) =>
+            {
+                var search = menu.ViewModel.SearchModalViewModel;
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                search.ThreadCount = 1;
+                search.IsSmartAutoMode = false;
+                search.StartSearchCommand.Execute(null);
+                Pump(5);
+                Assert.True(search.IsSearching, search.ConsoleText);
+                GoBack(window);
+                menu.ShowSearchDesktopIcon("another", second);
+                // A filter without a name goes by its file's.
+                Assert.Equal(["Two Legends", id + "b"], menu.ViewModel.ActiveSearchWidgets.Select(i => i.FilterName));
+
+                menu.ShowFiltersModal();
+                Pump(25);
+                var picker = (FilterSelectionModalViewModel)Shown<FilterSelectionModal>(window).DataContext!;
+                picker.FilterList.ShowFilter(first);
+                Assert.Null(picker.ConfirmRename("Renamed"));
+                menu.HideModalContent();
+                Pump(5);
+                Assert.Equal(["Renamed", id + "b"], menu.ViewModel.ActiveSearchWidgets.Select(i => i.FilterName));
+
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                Assert.True(search.IsSearching);
+                Assert.Equal("Renamed", search.LoadedConfig?.Name);
+                search.StopSearchCommand.Execute(null);
+                Pump(5);
+            });
+        }
+        finally
+        {
+            File.Delete(first);
+            File.Delete(second);
+            foreach (var dir in new[] { "SearchResults", Path.Combine(FilterFiles.Dir, ".history") }.Where(Directory.Exists))
+                foreach (var left in Directory.GetFiles(dir, id + "*"))
+                    File.Delete(left);
+        }
+    }
+
+    [Fact]
     public void AFilterRenamedOrDeletedWhileItSearches_StillLeadsBackToItsSearch()
     {
         Directory.CreateDirectory(FilterFiles.Dir);
@@ -280,6 +333,12 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
                 Assert.True(search.IsSearching);
                 Assert.Same(search, Shown<SearchModal>(window).DataContext);
                 Assert.Empty(icons);
+
+                // Closed again, the icon still says which one it is.
+                GoBack(window);
+                Assert.Equal(search.LoadedConfig!.Name, Assert.Single(icons).FilterName);
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
 
                 // Stopped, what it found can still be looked at.
                 search.StopSearchCommand.Execute(null);

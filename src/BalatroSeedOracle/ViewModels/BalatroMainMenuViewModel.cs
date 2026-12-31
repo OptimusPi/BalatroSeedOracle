@@ -535,6 +535,13 @@ namespace BalatroSeedOracle.ViewModels
                     configPath,
                     OnSearchWidgetIconClicked
                 );
+                // Its file is gone: only the search still knows the name.
+                if (
+                    configPath is not null
+                    && SearchModalViewModel.IsWhatIsLeftOf(configPath)
+                    && SearchModalViewModel.LoadedConfig?.Name is { Length: > 0 } name
+                )
+                    icon.FilterName = name;
                 if (
                     configPath is not null
                     && _userProfileService.GetSearchStates(configPath).FirstOrDefault() is { TotalBatches: > 0 } state
@@ -591,6 +598,13 @@ namespace BalatroSeedOracle.ViewModels
         {
             if (!SearchModalViewModel.IsSearchingWith(configPath))
                 RemoveSearchDesktopIconsFor(configPath);
+        }
+
+        /// <summary>Filters are renamed in the picker and the designer: called when one closes.</summary>
+        public void TakeFilterNames()
+        {
+            foreach (var icon in ActiveSearchWidgets)
+                icon.TakeFilterName();
         }
 
         public void RemoveSearchDesktopIconsFor(string configPath)
