@@ -154,7 +154,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             // The file that was opened, not a path built from the name: "The Waterbear" opened from
             // waterbear.yaml would otherwise be written beside it as a second filter.
             var filePath = _parentViewModel.SaveTarget();
-            if (!FilterFiles.Save(config, filePath))
+            if (!FilterFiles.SaveText(() => _parentViewModel.TextOf(config), filePath))
             {
                 UpdateStatus($"✗ Not saved: couldn't write {Path.GetFileName(filePath)}", true);
                 return false;
@@ -184,7 +184,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             string yaml;
             try
             {
-                yaml = JamlConfigText.ToJaml(BuildConfigFromCurrentState());
+                yaml = _parentViewModel.TextOf(BuildConfigFromCurrentState());
             }
             catch (Exception ex)
             {
@@ -231,7 +231,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             try
             {
                 config = BuildConfigFromCurrentState();
-                yaml = JamlConfigText.ToJaml(config);
+                yaml = _parentViewModel.TextOf(config);
             }
             catch (Exception ex)
             {

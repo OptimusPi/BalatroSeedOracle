@@ -291,9 +291,11 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
         File.WriteAllText(path, text);
         var signature = Sign(JamlConfig.FromJaml(text));
         Directory.CreateDirectory("SearchResults");
-        File.WriteAllLines(SeedLakeSink.SeedFilePath(null, $"{name}-{signature}"), Enumerable.Range(0, before).Select(n => $"S{n}"));
+        // The filter was renamed after it was stopped: its finds are under the name before.
+        var lakeId = $"{name}-before-{signature}";
+        File.WriteAllLines(SeedLakeSink.SeedFilePath(null, lakeId), Enumerable.Range(0, before).Select(n => $"S{n}"));
         var profile = new UserProfileService();
-        profile.SaveSearchState(new SearchResumeState { ConfigPath = path, Signature = signature, LastCompletedBatch = 42, Deck = "Red", Stake = "White", MinScore = -1 });
+        profile.SaveSearchState(new SearchResumeState { ConfigPath = path, Signature = signature, LakeId = lakeId, LastCompletedBatch = 42, Deck = "Red", Stake = "White", MinScore = -1 });
         try
         {
             avalonia.Run(() =>

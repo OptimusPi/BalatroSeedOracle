@@ -675,6 +675,7 @@ namespace BalatroSeedOracle.ViewModels
             _search = null;
 
             var resumes = false;
+            string? savedLake = null;
             _runningMode = SelectedSearchMode;
             WasStopped = false;
             _liveResults.ForgetBest();
@@ -719,6 +720,7 @@ namespace BalatroSeedOracle.ViewModels
                 else if (FindSavedProgress(_searchSignature) is { } saved)
                 {
                     resumes = true;
+                    savedLake = saved.LakeId;
                     settings = settings.WithStartBatchIndex((long)saved.LastCompletedBatch);
                     AddConsoleMessage($"Resuming from batch {saved.LastCompletedBatch:N0}.");
                 }
@@ -793,7 +795,7 @@ namespace BalatroSeedOracle.ViewModels
             // Open the search's seed lake. This is the source of truth: every
             // match hits disk (deduped) regardless of whether the UI is visible.
             // An edited filter, or another deck, stake or cutoff, has a lake of its own.
-            _lakeId = $"{_currentSearchId}-{_searchSignature}";
+            _lakeId = string.IsNullOrWhiteSpace(savedLake) ? $"{_currentSearchId}-{_searchSignature}" : savedLake;
             _resultSink?.Dispose();
             _resultSink = new Services.SeedLakeSink(null, _lakeId);
             _saysSeedsAreNotSaved = false;
@@ -1455,6 +1457,7 @@ namespace BalatroSeedOracle.ViewModels
                 {
                     ConfigPath = CurrentFilterPath,
                     Signature = _searchSignature,
+                    LakeId = _lakeId,
                     LastCompletedBatch = (ulong)Math.Max(0, resumeBatch),
                     EndBatch = ulong.MaxValue,
                     BatchSize = 3,

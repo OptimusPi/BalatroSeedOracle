@@ -99,13 +99,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        // Deck/Stake indices for DeckAndStakeSelector component
-        [ObservableProperty]
-        private int _selectedDeckIndex = 0;
-
-        [ObservableProperty]
-        private int _selectedStakeIndex = 0;
-
         // Item counts for preview
         public int MustHaveCount => SelectedFilter?.MustCount ?? 0;
         public int ShouldHaveCount => SelectedFilter?.ShouldCount ?? 0;
@@ -168,63 +161,6 @@ namespace BalatroSeedOracle.ViewModels
                 $"Configured: EnableSearch={EnableSearch}, EnableEdit={EnableEdit}, EnableCopy={EnableCopy}, EnableDelete={EnableDelete}, EnableAnalyze={EnableAnalyze}"
             );
         }
-
-        partial void OnSelectedFilterChanged(FilterBrowserItem? value)
-        {
-            // Dependent display properties are raised via [NotifyPropertyChangedFor]
-            // on _selectedFilter. This hook only maps the selection to the
-            // deck/stake indices the DeckAndStakeSelector component binds to.
-
-            // Update deck/stake indices for DeckSpinner display
-            if (value is not null)
-            {
-                // Map deck name to index
-                var decks = new[]
-                {
-                    "Red",
-                    "Blue",
-                    "Yellow",
-                    "Green",
-                    "Black",
-                    "Magic",
-                    "Nebula",
-                    "Ghost",
-                    "Abandoned",
-                    "Checkered",
-                    "Zodiac",
-                    "Painted",
-                    "Anaglyph",
-                    "Plasma",
-                    "Erratic",
-                };
-                SelectedDeckIndex = Array.FindIndex(
-                    decks,
-                    d => d.Equals(value.DeckName, StringComparison.OrdinalIgnoreCase)
-                );
-                if (SelectedDeckIndex < 0)
-                    SelectedDeckIndex = 0;
-
-                // Map stake name to index
-                var stakes = new[]
-                {
-                    "white",
-                    "red",
-                    "green",
-                    "black",
-                    "blue",
-                    "purple",
-                    "orange",
-                    "gold",
-                };
-                SelectedStakeIndex = Array.FindIndex(
-                    stakes,
-                    s => s.Equals(value.StakeName, StringComparison.OrdinalIgnoreCase)
-                );
-                if (SelectedStakeIndex < 0)
-                    SelectedStakeIndex = 0;
-            }
-        }
-
 
         [RelayCommand]
         private void Search()
@@ -385,8 +321,7 @@ namespace BalatroSeedOracle.ViewModels
             if (config is null)
                 return $"It doesn't load yet: {loadError}\n\nOpen it with Edit to fix it first.";
 
-            config.Name = newName;
-            if (!Services.FilterFiles.Save(config, path))
+            if (!Services.FilterFiles.SaveAs(path, config, newName, path))
                 return $"Couldn't write {System.IO.Path.GetFileName(path)}.";
 
             FilterList.RefreshFilters();
@@ -416,6 +351,7 @@ namespace BalatroSeedOracle.ViewModels
             var path = string.IsNullOrEmpty(SelectedFilter.FilePath)
                 ? Services.FilterFiles.Resolve(filterIdToDelete)
                 : SelectedFilter.FilePath;
+            Services.FilterFiles.KeepHistory(path);
             if (!Services.FilterFiles.Delete(path))
                 return $"Couldn't delete {System.IO.Path.GetFileName(path)}. Another program may have it open.";
 

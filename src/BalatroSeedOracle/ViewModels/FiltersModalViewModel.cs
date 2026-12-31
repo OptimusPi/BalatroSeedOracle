@@ -223,24 +223,6 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private object? _currentTabContent;
 
-        partial void OnSelectedDeckChanged(Motely.Enums.MotelyDeck value)
-        {
-            BsoLogger.Log("FiltersModalViewModel", $"Deck changed to: {value}");
-            if (YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
-            {
-                yamlVm.AutoGenerateFromVisual();
-            }
-        }
-
-        partial void OnSelectedStakeChanged(Motely.Enums.MotelyStake value)
-        {
-            BsoLogger.Log("FiltersModalViewModel", $"Stake changed to: {value}");
-            if (YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
-            {
-                yamlVm.AutoGenerateFromVisual();
-            }
-        }
-
         // ===== COMMANDS (using [RelayCommand] source generator) =====
 
         /// <summary>
@@ -270,7 +252,7 @@ namespace BalatroSeedOracle.ViewModels
             var originalPath = CurrentFilterPath;
             CurrentFilterPath = SaveTarget();
 
-            if (!FilterFiles.Save(config, CurrentFilterPath))
+            if (!FilterFiles.SaveText(() => TextOf(config), CurrentFilterPath))
             {
                 SaveError = $"Couldn't write {Path.GetFileName(CurrentFilterPath)}";
                 BsoLogger.LogError("FiltersModalViewModel", $"Filter not saved: {SaveError}");
@@ -315,6 +297,38 @@ namespace BalatroSeedOracle.ViewModels
 
         private bool CardsChanged => _savedText is not null && _savedText != CurrentText();
 
+        /// <summary>The filter's text as its author wrote it, comments and all, and the filter it stands for.</summary>
+        private (string Text, string Filter, string Name)? _written;
+
+        private static string Canonical(JamlConfig config) => JamlConfigText.ToJaml(config with { Id = "" });
+
+        /// <summary>The designer has just been filled from this text.</summary>
+        public void KeepAsWritten(string text)
+        {
+            _written = null;
+            if (UnreadableCode is null)
+                _written = (text, Canonical(BuildConfigFromCurrentState()), FilterName);
+        }
+
+        /// <summary>
+        /// The text to show and save for a filter built here: what its author wrote while that still
+        /// says the same (another name aside), else the filter written anew.
+        /// </summary>
+        public string TextOf(JamlConfig config)
+        {
+            if (_written is not { } written)
+                return JamlConfigText.ToJaml(config);
+            if (Canonical(config) == written.Filter)
+                return written.Text;
+            if (
+                Canonical(config with { Name = written.Name }) == written.Filter
+                && JamlConfigLoader.TryLoad(written.Text, out var loaded, out _)
+                && loaded is not null
+            )
+                return FilterFiles.WithName(written.Text, loaded, config.Name ?? "");
+            return JamlConfigText.ToJaml(config);
+        }
+
         private string CurrentText()
         {
             if (UnreadableCode is not null)
@@ -322,7 +336,7 @@ namespace BalatroSeedOracle.ViewModels
             try
             {
                 // A filter with no id gets a new one every time it is built.
-                return JamlConfigText.ToJaml(BuildConfigFromCurrentState() with { Id = "" });
+                return TextOf(BuildConfigFromCurrentState() with { Id = "" });
             }
             catch (Exception ex)
             {
@@ -344,25 +358,26 @@ namespace BalatroSeedOracle.ViewModels
                 $"Reloading visual from file: {CurrentFilterPath}"
             );
 
-            var config = FilterFiles.Load(CurrentFilterPath, out var loadError);
-            if (config is null)
+            var text = File.ReadAllText(CurrentFilterPath);
+            if (!JamlConfigLoader.TryLoad(text, out var config, out var loadError) || config is null)
             {
                 BsoLogger.LogError("FiltersModalViewModel", $"Filter does not load: {loadError}");
-                OpenUnreadable(File.ReadAllText(CurrentFilterPath), loadError);
+                OpenUnreadable(text, loadError);
                 MarkSaved();
                 return;
             }
 
             LoadConfigIntoState(config);
 
+            // Update Visual Builder with FilterItem objects
+            await UpdateVisualBuilderFromItemConfigs();
+            KeepAsWritten(text);
+
             // Update YAML editor with loaded content
             if (YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
             {
                 yamlVm.AutoGenerateFromVisual();
             }
-
-            // Update Visual Builder with FilterItem objects
-            await UpdateVisualBuilderFromItemConfigs();
             MarkSaved();
 
             BsoLogger.Log("FiltersModalViewModel", "Visual reloaded from saved file");
@@ -375,6 +390,7 @@ namespace BalatroSeedOracle.ViewModels
         private void OpenUnreadable(string text, string? error)
         {
             UnreadableCode = text;
+            _written = null;
             _unreadableCodeError = error;
             ClearAllSelections();
             LoadedConfig = null;
@@ -384,6 +400,7 @@ namespace BalatroSeedOracle.ViewModels
             SelectedStake = MotelyStake.White;
             (VisualBuilderTab as FilterTabs.VisualBuilderTabViewModel)?.LoadFromParentCollections();
             SelectedTabIndex = 2;
+            (YAMLEditorTab as FilterTabs.JamlEditorTabViewModel)?.AutoGenerateFromVisual();
         }
 
         // ===== TAB VISIBILITY MANAGEMENT (MVVM) =====
@@ -500,6 +517,7 @@ namespace BalatroSeedOracle.ViewModels
 
                 // Load config into parent state (updates SelectedMust/Should/MustNot, deck, stake, etc.)
                 LoadConfigIntoState(config);
+                KeepAsWritten(yamlVm.YamlContent);
 
                 BsoLogger.Log(
                     "FiltersModalViewModel",
@@ -974,6 +992,7 @@ namespace BalatroSeedOracle.ViewModels
             (YAMLEditorTab as FilterTabs.JamlEditorTabViewModel)?.Dispose();
             VisualBuilderTab = DeckStakeTab = YAMLEditorTab = null;
             UnreadableCode = null;
+            _written = null;
 
             TabItems.Clear();
 

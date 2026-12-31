@@ -158,6 +158,11 @@ namespace BalatroSeedOracle.Models
         public string? Signature { get; set; }
 
         /// <summary>
+        /// The seed lake its finds are in: named after the filter, which may be renamed since
+        /// </summary>
+        public string? LakeId { get; set; }
+
+        /// <summary>
         /// The last completed batch index
         /// </summary>
         public ulong LastCompletedBatch { get; set; }

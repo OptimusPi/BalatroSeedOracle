@@ -444,7 +444,8 @@ namespace BalatroSeedOracle.Views
         /// <summary>Save a copy of a filter under a new name and open the designer on the copy.</summary>
         private async Task CopyAndOpenFilterAsync(string filterId)
         {
-            var config = FilterFiles.Load(FilterFiles.Resolve(filterId), out var error);
+            var source = FilterFiles.Resolve(filterId);
+            var config = FilterFiles.Load(source, out var error);
             if (config is null)
             {
                 await ModalHelper.ShowMessageAsync("Can't copy this filter", $"It doesn't load yet: {error}\n\nOpen it with Edit to fix it first.");
@@ -455,12 +456,12 @@ namespace BalatroSeedOracle.Views
             if (string.IsNullOrWhiteSpace(name))
                 return;
 
-            config.Name = name.Trim();
-            var path = FilterFiles.ResolveNew(config.Name);
-            if (FilterFiles.Save(config, path))
+            name = name.Trim();
+            var path = FilterFiles.ResolveNew(name);
+            if (FilterFiles.SaveAs(source, config, name, path))
                 await ShowFiltersModalDirectAsync(System.IO.Path.GetFileName(path));
             else
-                await ModalHelper.ShowMessageAsync("Filter not copied", $"Couldn't write \"{config.Name}\" to the {FilterFiles.Dir} folder.");
+                await ModalHelper.ShowMessageAsync("Filter not copied", $"Couldn't write \"{name}\" to the {FilterFiles.Dir} folder.");
         }
 
         /// <summary>

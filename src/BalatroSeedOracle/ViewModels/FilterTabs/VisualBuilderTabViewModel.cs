@@ -2107,7 +2107,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     return;
                 }
 
-                var saved = FilterFiles.Save(_parentViewModel.BuildConfigFromCurrentState(), filePath);
+                var config = _parentViewModel.BuildConfigFromCurrentState();
+                var saved = FilterFiles.SaveText(() => _parentViewModel.TextOf(config), filePath);
                 ShowAutoSaveStatus(saved ? AutoSaved : $"Not saved: couldn't write {System.IO.Path.GetFileName(filePath)}");
                 if (!saved)
                     return;

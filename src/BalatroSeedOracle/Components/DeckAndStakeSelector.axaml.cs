@@ -157,28 +157,5 @@ public partial class DeckAndStakeSelector : UserControl
         private set => SetValue(StakeImageProperty, value);
     }
 
-    // Commands for navigation and selection (expose as ICommand for broader compatibility)
-    public System.Windows.Input.ICommand PreviousDeckCommand => _viewModel.PreviousDeckCommand;
-    public System.Windows.Input.ICommand NextDeckCommand => _viewModel.NextDeckCommand;
-    public System.Windows.Input.ICommand PreviousStakeCommand => _viewModel.PreviousStakeCommand;
-    public System.Windows.Input.ICommand NextStakeCommand => _viewModel.NextStakeCommand;
     public System.Windows.Input.ICommand SelectCommand => _viewModel.SelectCommand;
-
-    public void SetStake(string stakeName)
-    {
-        _viewModel?.SetStake(stakeName);
-    }
-
-    public void SetDeck(string deckName)
-    {
-        _viewModel?.SetDeck(deckName);
-    }
-
-    // Forward selected names
-    public string SelectedDeckName => _viewModel.SelectedDeckName;
-    public string SelectedStakeName => _viewModel.SelectedStakeName;
-
-    // Forward strongly-typed enum selections
-    public MotelyDeck SelectedDeck => _viewModel.SelectedDeck;
-    public MotelyStake SelectedStake => _viewModel.SelectedStake;
 }

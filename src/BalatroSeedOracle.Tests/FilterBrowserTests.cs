@@ -88,6 +88,52 @@ public sealed class FilterBrowserTests : IDisposable
         Assert.Equal("Brand New", Assert.Single(vm.FilterList.CurrentPageFilters, f => f.IsSelected).DisplayText);
     }
 
+    [Theory]
+    [InlineData("# mine\nname: Old  # for now\nmust:\n  # the good one\n  - joker: Blueprint\n", "# mine\nname: New\nmust:\n  # the good one\n  - joker: Blueprint\n")]
+    [InlineData("# no name yet\r\n\r\nmust:\r\n  - joker: Blueprint # yes\r\n", "# no name yet\r\n\r\nname: New\r\nmust:\r\n  - joker: Blueprint # yes\r\n")]
+    public void Renaming_changes_the_name_and_nothing_else(string before, string after)
+    {
+        var path = Write("mine.yaml", before);
+        var vm = Open();
+        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+
+        Assert.Null(vm.ConfirmRename("New"));
+
+        Assert.Equal(after.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+    }
+
+    [Theory]
+    [InlineData("Yes: \"no\" # 1", "name: Old\nmust:\n  - joker: Blueprint\n")]
+    [InlineData("007", "name: Old\nmust:\n  - joker: Blueprint\n")]
+    [InlineData("$1 'x'", "name: |\n  Over\n  lines\nmust:\n  - joker: Blueprint\n")]
+    public void Any_name_can_be_given_to_any_filter(string name, string text)
+    {
+        var path = Write("mine.yaml", text);
+        var vm = Open();
+        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+
+        Assert.Null(vm.ConfirmRename(name));
+
+        var config = Services.FilterFiles.Load(path, out var error);
+        Assert.True(config is not null, error);
+        Assert.Equal(name, config.Name);
+        Assert.Single(config.Must);
+    }
+
+    [Fact]
+    public void A_deleted_filter_leaves_a_copy()
+    {
+        var text = Filter("Mine") + "# a note\n";
+        Write("mine.yaml", text);
+        var vm = Open();
+        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+
+        Assert.Null(vm.ConfirmDelete());
+
+        Assert.Empty(Directory.GetFiles(_dir));
+        Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, ".history")))));
+    }
+
     [Fact]
     public void A_filter_that_cannot_be_deleted_stays_and_says_so()
     {

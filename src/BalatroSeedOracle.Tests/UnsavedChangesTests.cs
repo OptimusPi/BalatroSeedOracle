@@ -79,6 +79,67 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void AskedToKeepEditing_TheCodeEditorStillHasWhatWasTyped() =>
+        Opened(Text, (designer, _) =>
+        {
+            designer.SelectedTabIndex = 2;
+            var editor = (JamlEditorTabViewModel)designer.YAMLEditorTab!;
+            var typed = editor.YamlContent.Replace("deck: Red", "deck: Ghost").Replace("stake: White", "stake: Gold").Replace("Blueprint", "Brainstorm");
+            editor.YamlContent = typed;
+            Assert.True(designer.HasUnsavedChanges()); // asked when leaving
+            Assert.Equal(typed, editor.YamlContent);
+            return true;
+        });
+
+    private const string Annotated =
+        "# My best filter\nname: Mine\nmust:\n  # either is fine\n  - jokers: [Blueprint, Brainstorm]   # copy cats\n    antes: [1, 2]\n";
+
+    [Fact]
+    public void AHandWrittenFilter_IsShownAndSavedAsWritten() =>
+        Opened(Annotated, (designer, _) =>
+        {
+            string Saved()
+            {
+                designer.SaveCurrentFilterCommand.Execute(null);
+                Assert.Null(designer.SaveError);
+                Assert.False(designer.HasUnsavedChanges());
+                return File.ReadAllText(designer.CurrentFilterPath!);
+            }
+
+            Assert.Equal(Annotated, Saved());
+            designer.SelectedTabIndex = 2;
+            var editor = (JamlEditorTabViewModel)designer.YAMLEditorTab!;
+            Assert.Equal(Annotated, editor.YamlContent);
+
+            // A comment changes nothing about the search, but it is the author's work.
+            var more = Annotated + "# checked on the 31st\n";
+            editor.YamlContent = more;
+            Assert.True(designer.HasUnsavedChanges());
+            Assert.Equal(more, Saved());
+            designer.SelectedTabIndex = 0;
+            designer.SelectedTabIndex = 2;
+            Assert.Equal(more, editor.YamlContent);
+
+            designer.SelectedTabIndex = 0;
+            designer.FilterName = "Yours";
+            Assert.Equal(more.Replace("name: Mine", "name: Yours"), Saved());
+            return true;
+        });
+
+    [Fact]
+    public void AChangedCard_IsSaved_ThoughTheTextWasHandWritten() =>
+        Opened(Annotated, (designer, builder) =>
+        {
+            builder.SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
+            Assert.True(designer.HasUnsavedChanges());
+            designer.SaveCurrentFilterCommand.Execute(null);
+            var saved = File.ReadAllText(designer.CurrentFilterPath!);
+            Assert.Contains("Showman", saved);
+            Assert.Contains("Brainstorm", saved);
+            return true;
+        });
+
+    [Fact]
     public void ABrokenFile_CountsOnlyOnceItsTextIsChanged() =>
         Opened("name: Mine\nmust:\n  - joker: NotAJoker\n", (designer, _) =>
         {

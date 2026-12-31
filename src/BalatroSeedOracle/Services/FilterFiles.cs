@@ -129,15 +129,51 @@ public static class FilterFiles
     }
 
     /// <summary>Serialize and write a filter; true on success.</summary>
-    public static bool Save(JamlConfig config, string filePath)
+    public static bool Save(JamlConfig config, string filePath) =>
+        SaveText(() => Helpers.JamlConfigText.ToJaml(config), filePath);
+
+    /// <summary>
+    /// Write the filter in <paramref name="source"/> to <paramref name="target"/> (the same file, to
+    /// rename it) under another name. Only the name changes: comments and layout stay as written.
+    /// </summary>
+    public static bool SaveAs(string source, JamlConfig config, string name, string target) =>
+        SaveText(() => WithName(File.ReadAllText(source), config, name), target);
+
+    /// <summary>The filter's text with another name; <paramref name="config"/> is what the text loads as.</summary>
+    public static string WithName(string text, JamlConfig config, string name)
+    {
+        var wanted = Helpers.JamlConfigText.ToJaml(config with { Name = name });
+        // Written by the engine, so quoted where the name needs it.
+        var line = Helpers.JamlConfigText.ToJaml(new JamlConfig { Name = name })
+            .Split('\n').Select(l => l.TrimEnd('\r')).First(l => l.StartsWith("name:", StringComparison.Ordinal));
+
+        var old = System.Text.RegularExpressions.Regex.Match(text, @"^name[ \t]*:[^\r\n]*", System.Text.RegularExpressions.RegexOptions.Multiline);
+        // Without a name: before the first line that is neither a comment nor empty.
+        var first = System.Text.RegularExpressions.Regex.Match(text, @"^(?!---)[^\s#]", System.Text.RegularExpressions.RegexOptions.Multiline);
+        var renamed =
+            old.Success ? text[..old.Index] + line + text[(old.Index + old.Length)..]
+            : first.Success ? text[..first.Index] + line + Environment.NewLine + text[first.Index..]
+            : wanted;
+
+        // A name written some other way (over several lines, say): the whole filter is written anew.
+        return JamlConfigLoader.TryLoad(renamed, out var loaded, out _)
+            && loaded is not null
+            && Helpers.JamlConfigText.ToJaml(loaded) == wanted
+                ? renamed
+                : wanted;
+    }
+
+    /// <summary>Write a filter's text; true on success. The one it replaces goes to the history.</summary>
+    public static bool SaveText(Func<string> text, string filePath)
     {
         try
         {
             var directory = Path.GetDirectoryName(filePath);
             if (!string.IsNullOrEmpty(directory))
                 Directory.CreateDirectory(directory);
+            var contents = text();
             KeepHistory(filePath);
-            Helpers.JsonFileStore.WriteAllTextAtomic(filePath, Helpers.JamlConfigText.ToJaml(config));
+            Helpers.JsonFileStore.WriteAllTextAtomic(filePath, contents);
             return true;
         }
         catch (Exception ex)

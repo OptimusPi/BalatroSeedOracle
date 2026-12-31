@@ -349,14 +349,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             {
                 OnPropertyChanged(nameof(FilterFileName));
             }
-            else if (
-                e.PropertyName == nameof(FiltersModalViewModel.SelectedDeckIndex)
-                || e.PropertyName == nameof(FiltersModalViewModel.SelectedStakeIndex)
-                || e.PropertyName == nameof(FiltersModalViewModel.SelectedDeck)
-            )
-            {
-                AutoGenerateFromVisual();
-            }
         }
 
         public void Dispose()
@@ -395,6 +387,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
                 // Update the Visual Builder UI components
                 await _parentViewModel.UpdateVisualBuilderFromItemConfigs();
+                _parentViewModel.KeepAsWritten(YamlContent);
 
                 ValidationStatus = "✓ Synced to Visual Builder";
                 ValidationStatusColor = Brushes.LightGreen;
@@ -475,7 +468,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 var config = _parentViewModel.BuildConfigFromCurrentState();
 
                 // Convert to YAML (uses YAML serialization since YAML is YAML-based)
-                YamlContent = ConvertConfigToYAML(config);
+                YamlContent = _parentViewModel.TextOf(config);
 
                 // Validate the generated YAML immediately to catch errors
                 ValidateAndPreview();
@@ -520,25 +513,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         #endregion
 
         #region Helper Methods
-
-        /// <summary>
-        /// Convert config to YAML using the engine's canonical YAML serializer.
-        /// </summary>
-        private string ConvertConfigToYAML(JamlConfig config)
-        {
-            try
-            {
-                return JamlConfigText.ToJaml(config);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "YAMLEditorTab",
-                    $"Failed to convert config to YAML: {ex.Message}"
-                );
-                return GetDefaultYamlContent();
-            }
-        }
 
         private string GetDefaultYamlContent()
         {

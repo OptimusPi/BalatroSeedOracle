@@ -136,7 +136,7 @@ namespace BalatroSeedOracle.Views.Modals
 
         private async void OnDeleteConfirmationRequested(object? sender, string filterName)
         {
-            if (await ModalHelper.ShowConfirmationAsync("Delete filter?", $"Delete '{filterName}'? This can't be undone.", "Delete")
+            if (await ModalHelper.ShowConfirmationAsync("Delete filter?", $"Delete '{filterName}'? A copy stays in the .history folder beside your filters.", "Delete")
                 && ViewModel?.ConfirmDelete() is { } error)
                 await ModalHelper.ShowMessageAsync("Not deleted", error);
         }
