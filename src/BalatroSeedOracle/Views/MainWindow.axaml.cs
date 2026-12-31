@@ -144,13 +144,28 @@ public partial class MainWindow : Window
         uiScale.ScaleY = scale;
     }
 
+    /// <summary>How the process ends; a test puts something harmless here.</summary>
+    public Action EndProcess { get; init; } = () => Environment.Exit(0);
+
     private void CleanupAndExit()
     {
         try
         {
             DebugLogger.Log("MainWindow", "Starting cleanup");
 
-            // First ensure any running search state is saved
+            DebugLogger.Log("MainWindow", "Starting main menu disposal");
+
+            // This stops a running search and saves how far it got.
+            try
+            {
+                _mainMenu?.Dispose();
+                DebugLogger.Log("MainWindow", "Main menu disposed successfully");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.LogError("MainWindow", $"Error disposing main menu: {ex.Message}");
+            }
+
             var userProfileService =
                 ServiceHelper.GetService<BalatroSeedOracle.Services.UserProfileService>();
             if (userProfileService is not null)
@@ -160,20 +175,6 @@ public partial class MainWindow : Window
                     "Flushing user profile to save search state..."
                 );
                 userProfileService.FlushProfile();
-            }
-
-            DebugLogger.Log("MainWindow", "Starting main menu disposal");
-
-            // Dispose synchronously - Dispose() is synchronous by design
-            // If disposal takes too long, we'll timeout and force close anyway
-            try
-            {
-                _mainMenu?.Dispose();
-                DebugLogger.Log("MainWindow", "Main menu disposed successfully");
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("MainWindow", $"Error disposing main menu: {ex.Message}");
             }
 
             // Stop the music and close the audio device (Environment.Exit below skips the
@@ -196,7 +197,7 @@ public partial class MainWindow : Window
         finally
         {
             // Force close after cleanup completes
-            Environment.Exit(0);
+            EndProcess();
         }
     }
 }

@@ -1213,9 +1213,7 @@ namespace BalatroSeedOracle.ViewModels
         public void Dispose()
         {
             if (IsSearching)
-                SaveProgress();
-            _searchCts?.Cancel();
-            _search?.Dispose();
+                StopSearch();
             _resultSink?.Dispose();
             _resultSink = null;
         }

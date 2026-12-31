@@ -1311,7 +1311,8 @@ namespace BalatroSeedOracle.Views
 
         #region Cleanup
 
-        public void Dispose() { }
+        /// <summary>The app is closing: stop a running search and save how far it got.</summary>
+        public void Dispose() => ViewModel.SearchModalViewModel.Dispose();
 
         #endregion
 
@@ -1338,16 +1339,6 @@ namespace BalatroSeedOracle.Views
             }
         }
 
-        #endregion
-
-        #region Filter Management Helpers
-
-        /// <summary>
-        /// Clone a filter and return the new filter ID
-        /// </summary>
-        /// <summary>
-        /// Get filter name from filter ID
-        /// </summary>
         #endregion
 
         #region Author TextBox Handlers
