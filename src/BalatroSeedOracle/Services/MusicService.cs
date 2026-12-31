@@ -125,8 +125,10 @@ public sealed class StemLoopMixer : ISampleProvider
     /// <summary>RMS of one stem in the last block (0 when muted).</summary>
     public float GetLevel(int stem) => Volatile.Read(ref _levels[stem]);
 
-    public int Read(float[] buffer, int offset, int count)
+    public int Read(Span<float> buffer)
     {
+        const int offset = 0;
+        var count = buffer.Length;
         count -= count % Channels;
         if (count <= 0)
             return 0;
@@ -140,7 +142,7 @@ public sealed class StemLoopMixer : ISampleProvider
             AudibleChanged?.Invoke(audible);
         }
 
-        Array.Clear(buffer, offset, count);
+        buffer.Slice(offset, count).Clear();
         if (!audible)
         {
             for (var i = 0; i < _levels.Length; i++)
@@ -212,7 +214,7 @@ public sealed class StemLoopMixer : ISampleProvider
         var filled = 0;
         while (filled < samples)
         {
-            var read = provider.Read(scratch, filled, samples - filled);
+            var read = provider.Read(scratch.AsSpan(filled, samples - filled));
             if (read <= 0)
                 break;
             filled += read;
@@ -345,19 +347,6 @@ public sealed class MusicService : IDisposable
             if (_disposed)
                 return Task.FromResult(false);
             return _startTask ??= Task.Run(Start);
-        }
-    }
-
-    /// <summary>Re-read the stem mix (mixer preset and profile track volumes).</summary>
-    public void ReloadMix()
-    {
-        try
-        {
-            Mixer?.SetGains(_mixGains());
-        }
-        catch (Exception ex)
-        {
-            DebugLogger.LogError(nameof(MusicService), $"Cannot apply the stem mix: {ex.Message}");
         }
     }
 

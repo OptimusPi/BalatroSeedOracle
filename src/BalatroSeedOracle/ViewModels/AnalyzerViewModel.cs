@@ -15,8 +15,6 @@ namespace BalatroSeedOracle.ViewModels;
 
 public partial class AnalyzerViewModel : ObservableObject
 {
-    public event EventHandler<string>? CopyToClipboardRequested;
-
     /// <summary>Monotonic request id so a slow deep walk cannot overwrite a newer shallow one.</summary>
     private int _analyzeGeneration;
 
@@ -53,6 +51,15 @@ public partial class AnalyzerViewModel : ObservableObject
     [ObservableProperty]
     private string _seedPasteText = string.Empty;
 
+    /// <summary>Why the pasted text wasn't loaded.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSeedPasteError))]
+    private string _seedPasteError = string.Empty;
+
+    public bool HasSeedPasteError => SeedPasteError.Length > 0;
+
+    partial void OnSeedPasteTextChanged(string value) => SeedPasteError = string.Empty;
+
     [ObservableProperty]
     private string _loopWatchSummary = string.Empty;
 
@@ -61,7 +68,7 @@ public partial class AnalyzerViewModel : ObservableObject
     public string[] StakeDisplayValues { get; } = Enum.GetNames(typeof(MotelyStake));
     public int[] MaxAntePresets { get; } = [8, 16, 25, 39];
     public string[] MaxAnteDisplayValues { get; } = ["8", "16", "25", "39"];
-    public string[] ShopDepthDisplayValues { get; } = ["Deep (default)", "36", "50", "15"];
+    public string[] ShopDepthDisplayValues { get; } = ["Deep", "36", "50", "15"];
 
     [ObservableProperty]
     private int _maxAntePresetIndex = 1; // 16
@@ -70,7 +77,13 @@ public partial class AnalyzerViewModel : ObservableObject
     private int _shopDepthIndex = 0; // Deep
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAnalysisError))]
+    [NotifyPropertyChangedFor(nameof(HasAntes))]
     private MotelyUnitTestAnalysis? _currentAnalysis;
+
+    public bool HasAnalysisError => !string.IsNullOrEmpty(CurrentAnalysis?.Error);
+
+    public bool HasAntes => CurrentAnalysis is { Antes.Count: > 0 };
 
     [ObservableProperty]
     private SeedAnalysisModel? _displayAnalysis;
@@ -183,7 +196,7 @@ public partial class AnalyzerViewModel : ObservableObject
         if (CurrentIndex >= 0 && CurrentIndex < SeedList.Count)
         {
             CurrentSeed = SeedList[CurrentIndex];
-            CurrentAnteIndex = 0; // Reset to Ante 1 when changing seeds
+            _startsAtAnteOne = true;
             _ = AnalyzeCurrentSeedAsync();
         }
     }
@@ -238,7 +251,13 @@ public partial class AnalyzerViewModel : ObservableObject
     {
         var (seeds, extras) = SeedPaste.ParseWithMeta(SeedPasteText);
         if (seeds.Count == 0)
+        {
+            SeedPasteError = SeedPaste.NoSeeds;
             return;
+        }
+
+        // The deck, stake and depth belong to these seeds: nothing to work out until they are in.
+        _isLoadingSeeds = true;
 
         if (extras.MaxAnte is int ma)
         {
@@ -266,86 +285,68 @@ public partial class AnalyzerViewModel : ObservableObject
                 SelectedStakeIndex = si;
         }
 
-        SeedList = new ObservableCollection<string>(seeds);
-        var idx = extras.SeedIndex ?? 0;
-        CurrentIndex = Math.Clamp(idx, 0, SeedList.Count - 1);
-        LoadCurrentSeed();
+        SetSeeds(seeds, extras.SeedIndex ?? 0);
     }
+
+    /// <summary>What the copy button says: what it does, or how the last copy went.</summary>
+    [ObservableProperty]
+    private string _copyUrlText = CopyUrl;
+
+    private const string CopyUrl = "COPY URL";
+
+    partial void OnCurrentSeedChanged(string value) => CopyUrlText = CopyUrl;
 
     [RelayCommand]
-    private Task CopyBlueprintUrlAsync()
+    private async Task CopyBlueprintUrlAsync()
     {
         if (string.IsNullOrWhiteSpace(CurrentSeed))
-            return Task.CompletedTask;
+            return;
 
-        try
+        var deckName = SelectedDeck.ToString();
+        var stakeName = SelectedStake.ToString();
+        var maxAnte = MaxAnte;
+
+        string url;
+        if (SeedList.Count > 1)
         {
-            var deckName = SelectedDeck.ToString();
-            var stakeName = SelectedStake.ToString();
-            var maxAnte = MaxAnte;
-
-            string url;
-            if (SeedList.Count > 1)
-            {
-                var seeds = string.Join(",", SeedList);
-                url =
-                    $"https://optimuspi.github.io/Blueprint/?seeds={Uri.EscapeDataString(seeds)}"
-                    + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
-                    + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
-                    + $"&maxAnte={maxAnte}"
-                    + (CurrentIndex > 0 ? $"&seedIndex={CurrentIndex}" : "");
-            }
-            else
-            {
-                url =
-                    $"https://optimuspi.github.io/Blueprint/?seed={CurrentSeed}"
-                    + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
-                    + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
-                    + $"&maxAnte={maxAnte}";
-            }
-
-            CopyToClipboardRequested?.Invoke(this, url);
-            Helpers.DebugLogger.Log(
-                "AnalyzerViewModel",
-                $"Copied Blueprint URL to clipboard: {url}"
-            );
+            var seeds = string.Join(",", SeedList);
+            url =
+                $"https://optimuspi.github.io/Blueprint/?seeds={Uri.EscapeDataString(seeds)}"
+                + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
+                + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
+                + $"&maxAnte={maxAnte}"
+                + (CurrentIndex > 0 ? $"&seedIndex={CurrentIndex}" : "");
         }
-        catch (Exception ex)
+        else
         {
-            Helpers.DebugLogger.LogError(
-                "AnalyzerViewModel",
-                $"Error copying Blueprint URL: {ex.Message}"
-            );
+            url =
+                $"https://optimuspi.github.io/Blueprint/?seed={CurrentSeed}"
+                + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
+                + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
+                + $"&maxAnte={maxAnte}";
         }
 
-        return Task.CompletedTask;
+        CopyUrlText = await Helpers.ClipboardHelper.CopyAsync(url) is null ? "COPIED" : "NOT COPIED";
     }
+
+    private bool _isLoadingSeeds;
 
     public void SetSeeds(IEnumerable<string> seeds, int startIndex = 0)
     {
+        // Each of these alone would analyze: do it once, for the seed it ends on.
+        _isLoadingSeeds = true;
         SeedList = new ObservableCollection<string>(seeds);
         CurrentIndex = SeedList.Count == 0 ? 0 : Math.Clamp(startIndex, 0, SeedList.Count - 1);
-        if (SeedList.Count > 0)
-        {
-            LoadCurrentSeed();
-        }
-    }
-
-    public void AddSeed(string seed)
-    {
-        if (!string.IsNullOrWhiteSpace(seed) && !SeedList.Contains(seed))
-        {
-            SeedList.Add(seed);
-            if (SeedList.Count == 1)
-            {
-                CurrentIndex = 0;
-                LoadCurrentSeed();
-            }
-        }
+        _isLoadingSeeds = false;
+        UpdateResultCounter();
+        LoadCurrentSeed();
     }
 
     private async Task AnalyzeCurrentSeedAsync()
     {
+        if (_isLoadingSeeds)
+            return;
+
         if (string.IsNullOrWhiteSpace(CurrentSeed))
         {
             CurrentAnalysis = null;
@@ -390,8 +391,17 @@ public partial class AnalyzerViewModel : ObservableObject
         }
     }
 
+    private bool _startsAtAnteOne = true;
+
     private void PublishAnalysis(MotelyUnitTestAnalysis analysis)
     {
+        if (_startsAtAnteOne)
+        {
+            // The list begins with ante 0, which only Hieroglyph and Petroglyph lead to.
+            _startsAtAnteOne = false;
+            CurrentAnteIndex = Math.Max(0, analysis.Antes.ToList().FindIndex(a => a.Ante == 1));
+        }
+
         // Keep the selected ante in range when depth shrinks (e.g. ante 15 → max 8).
         if (analysis.Antes.Count == 0)
             CurrentAnteIndex = 0;
@@ -430,31 +440,9 @@ public partial class AnalyzerViewModel : ObservableObject
             ? $"== ANTE {CurrentAnalysis.Antes[CurrentAnteIndex].Ante} =="
             : "";
 
-    public string CurrentBossDisplay => GetCurrentAnte()?.Boss.ToString() ?? "";
+    public string CurrentBossDisplay => GetCurrentAnte() is { } ante ? FormatUtils.FormatBoss(ante.Boss) : "";
 
-    public MotelyBossBlind? CurrentBoss => GetCurrentAnte()?.Boss;
-
-    public string CurrentVoucherDisplay => GetCurrentAnte()?.Voucher.ToString() ?? "None";
-
-    public MotelyVoucher? CurrentVoucher => GetCurrentAnte()?.Voucher;
-
-    public string CurrentSmallTagDisplay => GetCurrentAnte()?.SmallBlindTag.ToString() ?? "";
-
-    public string CurrentBigTagDisplay => GetCurrentAnte()?.BigBlindTag.ToString() ?? "";
-
-    public List<string> CurrentShopItems
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-
-            return ante
-                .ShopQueue.Select((item, i) => $"{i + 1}) {FormatUtils.FormatItem(item)}")
-                .ToList();
-        }
-    }
+    public string CurrentVoucherDisplay => GetCurrentAnte() is { } ante ? FormatUtils.FormatVoucher(ante.Voucher) : "None";
 
     public ObservableCollection<ShopItemViewModel> ShopItems
     {
@@ -478,17 +466,6 @@ public partial class AnalyzerViewModel : ObservableObject
                 );
             }
             return items;
-        }
-    }
-
-    public List<MotelyItem> CurrentShopItemsRaw
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-            return ante.ShopQueue.Select(x => (MotelyItem)x).ToList();
         }
     }
 
@@ -538,44 +515,17 @@ public partial class AnalyzerViewModel : ObservableObject
         }
     }
 
-    public List<PackDisplayInfo> CurrentPacks
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-
-            return ante
-                .Packs.Select(pack => new PackDisplayInfo
-                {
-                    Name = FormatUtils.FormatPackName(pack.Type),
-                    Items = pack.Items.Select(item => FormatUtils.FormatItem(item)).ToList(),
-                    RawItems = pack.Items.Select(item => (MotelyItem)item).ToList(),
-                    PackType = pack.Type.GetPackType(),
-                })
-                .ToList();
-        }
-    }
-
     public string AnteNavigationDisplay =>
         CurrentAnalysis is not null && CurrentAnalysis.Antes.Count > 0
-            ? $"ANTE {(GetCurrentAnte()?.Ante ?? 1)} of {CurrentAnalysis.Antes.Count}"
-            : "ANTE 1 of 8";
+            ? $"ANTE {(GetCurrentAnte()?.Ante ?? 1)} of {CurrentAnalysis.Antes[^1].Ante}"
+            : "";
 
     partial void OnCurrentAnteIndexChanged(int value)
     {
         // Notify UI of all ante-related property changes
         OnPropertyChanged(nameof(CurrentAnteDisplay));
         OnPropertyChanged(nameof(CurrentBossDisplay));
-        OnPropertyChanged(nameof(CurrentBoss));
         OnPropertyChanged(nameof(CurrentVoucherDisplay));
-        OnPropertyChanged(nameof(CurrentVoucher));
-        OnPropertyChanged(nameof(CurrentSmallTagDisplay));
-        OnPropertyChanged(nameof(CurrentBigTagDisplay));
-        OnPropertyChanged(nameof(CurrentShopItems));
-        OnPropertyChanged(nameof(CurrentShopItemsRaw));
-        OnPropertyChanged(nameof(CurrentPacks));
         OnPropertyChanged(nameof(ShopItems));
         OnPropertyChanged(nameof(BoosterPacks));
         OnPropertyChanged(nameof(AnteNavigationDisplay));
@@ -586,14 +536,7 @@ public partial class AnalyzerViewModel : ObservableObject
         // Notify UI of all ante-related property changes when analysis updates
         OnPropertyChanged(nameof(CurrentAnteDisplay));
         OnPropertyChanged(nameof(CurrentBossDisplay));
-        OnPropertyChanged(nameof(CurrentBoss));
         OnPropertyChanged(nameof(CurrentVoucherDisplay));
-        OnPropertyChanged(nameof(CurrentVoucher));
-        OnPropertyChanged(nameof(CurrentSmallTagDisplay));
-        OnPropertyChanged(nameof(CurrentBigTagDisplay));
-        OnPropertyChanged(nameof(CurrentShopItems));
-        OnPropertyChanged(nameof(CurrentShopItemsRaw));
-        OnPropertyChanged(nameof(CurrentPacks));
         OnPropertyChanged(nameof(ShopItems));
         OnPropertyChanged(nameof(BoosterPacks));
         OnPropertyChanged(nameof(AnteNavigationDisplay));
@@ -620,44 +563,7 @@ public partial class AnalyzerViewModel : ObservableObject
 
         foreach (var ante in CurrentAnalysis.Antes)
         {
-            var anteModel = new AnteAnalysisModel
-            {
-                AnteNumber = ante.Ante,
-                Boss = ante.Boss,
-                Voucher = ante.Voucher,
-                SmallBlindTag = new TagModel
-                {
-                    BlindType = "Small Blind",
-                    Tag = ante.SmallBlindTag,
-                },
-                BigBlindTag = new TagModel { BlindType = "Big Blind", Tag = ante.BigBlindTag },
-            };
-
-            foreach (var item in ante.ShopQueue)
-            {
-                anteModel.ShopItems.Add(
-                    new ShopItemModel
-                    {
-                        TypeCategory = item.TypeCategory,
-                        ItemType = item.Type,
-                        Edition = item.Edition,
-                    }
-                );
-            }
-
-            foreach (var pack in ante.Packs)
-            {
-                var packModel = new BoosterPackModel { PackType = pack.Type.GetPackType() };
-
-                foreach (var packItem in pack.Items)
-                {
-                    packModel.Items.Add(FormatUtils.FormatItem(packItem.Item));
-                }
-
-                anteModel.BoosterPacks.Add(packModel);
-            }
-
-            mapped.Antes.Add(anteModel);
+            mapped.Antes.Add(AnteAnalysisModel.From(ante));
         }
 
         DisplayAnalysis = mapped;
@@ -680,21 +586,3 @@ public class PackViewModel
     public ObservableCollection<ShopItemViewModel> Items { get; set; } = [];
 }
 
-public class PackDisplayInfo
-{
-    public required string Name { get; init; }
-    public required List<string> Items { get; init; }
-    public required List<MotelyItem> RawItems { get; init; }
-    public required MotelyBoosterPackType PackType { get; init; }
-
-    public string PackColor =>
-        PackType switch
-        {
-            MotelyBoosterPackType.Arcana => "#9370DB",
-            MotelyBoosterPackType.Celestial => "#4169E1",
-            MotelyBoosterPackType.Spectral => "#20B2AA",
-            MotelyBoosterPackType.Buffoon => "#FF6347",
-            MotelyBoosterPackType.Standard => "#4682B4",
-            _ => "#FFFFFF",
-        };
-}

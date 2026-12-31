@@ -2,14 +2,9 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
              xmlns:controls="using:BalatroSeedOracle.Controls"
-             xmlns:conv="using:BalatroSeedOracle.Converters"
              xmlns:features="using:BalatroSeedOracle.Features.Analyzer"
              x:Class="BalatroSeedOracle.Features.Analyzer.AnalyzerView"
              x:DataType="vm:AnalyzerViewModel">
-
-    <UserControl.Resources>
-        <conv:ItemTypeToSpriteConverter x:Key="ItemTypeToSprite"/>
-    </UserControl.Resources>
 
     <Design.DataContext>
         <vm:AnalyzerViewModel/>
@@ -134,7 +129,7 @@
                             VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <Button Content="COPY URL"
+                <Button Content="{Binding CopyUrlText}"
                         Command="{Binding CopyBlueprintUrlCommand}"
                         Classes="btn-orange"
                         Padding="16,8"
@@ -184,6 +179,11 @@
                             FontSize="16"
                             VerticalAlignment="Top"/>
                 </Grid>
+                <TextBlock Text="{Binding SeedPasteError}"
+                           FontSize="16"
+                           Foreground="{StaticResource Red}"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding HasSeedPasteError}"/>
                 <TextBlock Text="{Binding LoopWatchSummary}"
                            FontSize="16"
                            Foreground="{StaticResource VeryLightGrey}"

@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:AvaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              xmlns:vm="using:BalatroSeedOracle.ViewModels.FilterTabs"
              xmlns:components="using:BalatroSeedOracle.Components"
@@ -42,7 +43,7 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="{Binding FilterFileName}"
-                                    Foreground="{StaticResource EditorTextGrey}"
+                                    Foreground="{StaticResource VeryLightGrey}"
                                     FontFamily="{StaticResource BalatroFont}"
                                     FontSize="18"
                                     VerticalAlignment="Center"/>
@@ -50,7 +51,7 @@
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                         <Button Content="Format"
-                                ToolTip.Tip="Auto-format JAML"
+                                ToolTip.Tip="Write it out in the standard layout, without comments. Ctrl+Z takes it back."
                                 Command="{Binding FormatYAMLCommand}"
                                 Height="24"
                                 Padding="8,4"
@@ -111,7 +112,7 @@
                 <Grid RowDefinitions="Auto,*">
                     <TextBlock Grid.Row="0" 
                                Text="PREVIEW" 
-                               Foreground="{StaticResource EditorTextGrey}"
+                               Foreground="{StaticResource VeryLightGrey}"
                                FontSize="18"
                                Margin="8,4"
                                HorizontalAlignment="Center"
@@ -138,10 +139,13 @@
                                                     CornerRadius="2">
                                                 <Border.Styles>
                                                     <Style Selector="Border">
-                                                        <Setter Property="Background" Value="{StaticResource BrightGold}"/>
+                                                        <Setter Property="Background" Value="{StaticResource Green}"/>
                                                     </Style>
                                                     <Style Selector="Border[Tag=Must]">
-                                                        <Setter Property="Background" Value="{StaticResource BrightGreenEditor}"/>
+                                                        <Setter Property="Background" Value="{StaticResource Blue}"/>
+                                                    </Style>
+                                                    <Style Selector="Border[Tag=MustNot]">
+                                                        <Setter Property="Background" Value="{StaticResource Red}"/>
                                                     </Style>
                                                 </Border.Styles>
                                                 <Border.Tag>
@@ -183,7 +187,7 @@
                                Foreground="{StaticResource Red}"
                                FontSize="18"
                                Margin="16,0"
-                               TextTrimming="CharacterEllipsis"
+                               TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                VerticalAlignment="Center"
                                IsVisible="{Binding HasError}"/>
                 </Grid>

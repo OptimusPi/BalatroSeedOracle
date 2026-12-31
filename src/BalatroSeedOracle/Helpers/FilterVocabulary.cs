@@ -107,9 +107,6 @@ public static class FilterVocabulary
     public static bool IsRootKey(string word) =>
         RootKeys.Any(k => k.Equals(word, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The type a discriminator key selects, or null when the word is not a clause key.</summary>
-    public static Type? TypeForDiscriminator(string key) => DiscriminatorTypes.GetValueOrDefault(key);
-
     /// <summary>
     /// CamelCase keys a clause of this discriminator accepts — aliases included:
     /// <c>joker</c>, <c>sources</c>, <c>min</c>, … Empty for a word that is not a clause key.
@@ -180,21 +177,6 @@ public static class FilterVocabulary
         return BlockEnumKeys.GetValueOrDefault(key);
     }
 
-    /// <summary>
-    /// Names under a vocabulary kind: a discriminator (<c>joker</c> → its value enum), a kind
-    /// label (<c>edition foil</c> → MotelyItemEdition), or an enum type name (<c>MotelyVoucher</c>).
-    /// <paramref name="query"/> filters case-insensitively. Unknown kinds throw
-    /// <see cref="ArgumentException"/> — callers treat that as "not found".
-    /// </summary>
-    public static IReadOnlyList<string> ListItems(string kind, string? query)
-    {
-        var type = ResolveKind(kind);
-        var names = Enum.GetNames(type);
-        if (string.IsNullOrWhiteSpace(query))
-            return names;
-        return names.Where(n => n.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-    }
-
     // ── Build ──────────────────────────────────────────────────────────────────────────
 
     private static IReadOnlyDictionary<string, Type> BuildBlockEnumKeys()
@@ -242,7 +224,7 @@ public static class FilterVocabulary
                 || candidate.IsPrimitive
                 || candidate.IsEnum
                 || ClauseTypes.Contains(candidate)
-                || typeof(IMotelyClause).IsAssignableFrom(candidate))
+                || typeof(MotelyClause).IsAssignableFrom(candidate))
                 continue;
             yield return candidate;
         }
@@ -255,24 +237,6 @@ public static class FilterVocabulary
             .Where(IsBindable)
             .OrderBy(p => Naming.Apply(p.Name), StringComparer.Ordinal),
     ];
-
-    private static Type ResolveKind(string kind)
-    {
-        var q = kind.Trim();
-        if (q.Length == 0)
-            throw new ArgumentException("empty vocabulary kind.", nameof(kind));
-
-        if (ValueEnumType(q) is { } fromDisc)
-            return fromDisc;
-
-        foreach (var (type, label) in ValueEnumKinds)
-            if (label.Equals(q, StringComparison.OrdinalIgnoreCase)
-                || type.Name.Equals(q, StringComparison.OrdinalIgnoreCase)
-                || type.Name.Equals($"Motely{q}", StringComparison.OrdinalIgnoreCase))
-                return type;
-
-        throw new ArgumentException($"unknown vocabulary kind '{kind}'.", nameof(kind));
-    }
 
     /// <summary>Friendly label for an enum type: MotelyJokerCommon → "common joker name".</summary>
     private static string KindLabel(Type t) => t.Name switch

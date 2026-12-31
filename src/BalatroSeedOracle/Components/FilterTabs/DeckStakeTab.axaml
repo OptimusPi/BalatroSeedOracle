@@ -4,9 +4,11 @@
              xmlns:components="using:BalatroSeedOracle.Components"
              x:Class="BalatroSeedOracle.Components.FilterTabs.DeckStakeTab"
              x:DataType="vm:DeckStakeTabViewModel">
-                <components:DeckAndStakeSelector
-                    x:Name="DeckAndStakeSelector"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Top"
-                    Margin="0,20,0,20"/>
+    <components:DeckAndStakeSelector x:Name="DeckAndStakeSelector"
+                                     DeckIndex="{Binding SelectedDeckIndex}"
+                                     StakeIndex="{Binding SelectedStakeIndex}"
+                                     DeckSelected="OnDeckSelected"
+                                     HorizontalAlignment="Center"
+                                     VerticalAlignment="Top"
+                                     Margin="0,20,0,20"/>
 </UserControl>

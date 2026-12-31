@@ -76,7 +76,7 @@ public class MusicServiceTests
             var read = 0;
             while (read < window.Length)
             {
-                var n = reader.Read(window, read, window.Length - read);
+                var n = reader.Read((window).AsSpan(read, window.Length - read));
                 Assert.True(n > 0);
                 read += n;
             }
@@ -93,16 +93,16 @@ public class MusicServiceTests
     {
         using var reader = new VorbisWaveReader(OpenStem("Chords1.ogg"));
         var first = new float[4096];
-        Assert.Equal(first.Length, reader.Read(first, 0, first.Length));
+        Assert.Equal(first.Length, reader.Read((first).AsSpan(0, first.Length)));
 
         // Play into the tail, as the loop does, then rewind.
         reader.Position = reader.Length - 1000L * reader.WaveFormat.BlockAlign;
         var tail = new float[4000];
-        Assert.Equal(2000, reader.Read(tail, 0, tail.Length)); // exactly 1000 frames left
+        Assert.Equal(2000, reader.Read((tail).AsSpan(0, tail.Length))); // exactly 1000 frames left
         reader.Position = 0;
 
         var again = new float[first.Length];
-        Assert.Equal(again.Length, reader.Read(again, 0, again.Length));
+        Assert.Equal(again.Length, reader.Read((again).AsSpan(0, again.Length)));
         Assert.Equal(first, again);
     }
 
@@ -129,7 +129,7 @@ public class MusicServiceTests
         {
             var size = Math.Min(blockSizes[i++ % blockSizes.Length], totalFrames * 2 - output.Count);
             var block = new float[size];
-            Assert.Equal(size, mixer.Read(block, 0, size));
+            Assert.Equal(size, mixer.Read((block).AsSpan(0, size)));
             output.AddRange(block);
         }
 
@@ -154,10 +154,10 @@ public class MusicServiceTests
         Assert.Equal(300, mixer.LoopFrames);
 
         var buffer = new float[700 * 2];
-        mixer.Read(buffer, 0, buffer.Length);
+        mixer.Read((buffer).AsSpan(0, buffer.Length));
         mixer.SetGains(new[] { 0f, 1f }); // now hear the long stem: it must be in step at frame 100
         var next = new float[2];
-        mixer.Read(next, 0, 2);
+        mixer.Read((next).AsSpan(0, 2));
         Assert.Equal(100f, next[0]);
     }
 
@@ -169,19 +169,19 @@ public class MusicServiceTests
         var mixer = new StemLoopMixer(new[] { ArrayStem(constant), ArrayStem(constant) }, new[] { 1f, 0.5f }, () => volume);
 
         var block = new float[40];
-        mixer.Read(block, 0, block.Length);
+        mixer.Read((block).AsSpan(0, block.Length));
         Assert.All(block, s => Assert.Equal((0.5f + 0.25f) * 0.5f, s, 5));
         Assert.Equal(20, mixer.PositionFrames);
 
         volume = 0f;
         Array.Fill(block, 9f);
-        Assert.Equal(block.Length, mixer.Read(block, 0, block.Length));
+        Assert.Equal(block.Length, mixer.Read((block).AsSpan(0, block.Length)));
         Assert.All(block, s => Assert.Equal(0f, s));
         Assert.Equal(20, mixer.PositionFrames); // muted: nothing decoded, nothing skipped
         Assert.Equal(0f, mixer.GetLevel(0));
 
         volume = 1f;
-        mixer.Read(block, 0, block.Length);
+        mixer.Read((block).AsSpan(0, block.Length));
         Assert.All(block, s => Assert.Equal(0.75f, s, 5));
         Assert.Equal(40, mixer.PositionFrames);
     }
@@ -199,7 +199,7 @@ public class MusicServiceTests
             () => 0.25f
         );
 
-        mixer.Read(new float[2000], 0, 2000); // exactly 10 sine periods
+        mixer.Read((new float[2000]).AsSpan(0, 2000)); // exactly 10 sine periods
         Assert.Equal(0.5f, mixer.GetLevel(0), 4);
         Assert.Equal(0.25f, mixer.GetLevel(1), 4);
         Assert.Equal(0.8f / MathF.Sqrt(2), mixer.GetLevel(2), 3);
@@ -228,7 +228,7 @@ public class MusicServiceTests
     public async Task Music_plays_through_the_sound_effect_mixer_and_follows_the_volume()
     {
         var volume = 1f;
-        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => volume, enableOutput: false);
+        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => volume);
         using var music = new MusicService(
             OpenStem,
             () => volume,
@@ -244,20 +244,20 @@ public class MusicServiceTests
 
         // 3 s in, the bass, chords and drums are all sounding (Bass1 starts at 0.3 s).
         var buffer = new float[44100 * 2 * 3];
-        Assert.Equal(buffer.Length, sfx.Mixer!.Read(buffer, 0, buffer.Length));
+        Assert.Equal(buffer.Length, sfx.Mixer!.Read((buffer).AsSpan(0, buffer.Length)));
         Assert.True(StemLoopMixer.Rms(buffer.AsSpan(^44100..)) > 0.01f);
         Assert.True(music.GetGroupLevel(MusicGroup.Bass) > 0f);
         Assert.True(music.GetGroupLevel(MusicGroup.Chords) > 0f);
         Assert.Equal(0f, music.GetLevel(MusicStem.Bass2)); // muted in the main-menu mix
 
         volume = 0f;
-        sfx.Mixer.Read(buffer, 0, 4410);
+        sfx.Mixer.Read((buffer).AsSpan(0, 4410));
         Assert.All(buffer.Take(4410), s => Assert.Equal(0f, s));
         Assert.Equal(0f, music.GetGroupLevel(MusicGroup.Bass));
 
         music.Dispose();
         volume = 1f;
-        sfx.Mixer.Read(buffer, 0, 4410);
+        sfx.Mixer.Read((buffer).AsSpan(0, 4410));
         Assert.All(buffer.Take(4410), s => Assert.Equal(0f, s)); // detached from the shared mixer
 
         var disposed = new MusicService(OpenStem, () => 1f, () => new float[8], sfx.AddInput, sfx.RemoveInput, () => false);
@@ -268,7 +268,7 @@ public class MusicServiceTests
     [Fact]
     public async Task Missing_stems_leave_the_app_running_silently()
     {
-        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => 1f, enableOutput: false);
+        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => 1f);
         using var music = new MusicService(
             _ => throw new FileNotFoundException("gone"),
             () => 1f,
@@ -340,10 +340,10 @@ public class MusicServiceTests
 
         public void Rewind() => _pos = 0;
 
-        public int Read(float[] buffer, int offset, int count)
+        public int Read(Span<float> buffer)
         {
-            var n = Math.Min(count, _data.Length - _pos);
-            Array.Copy(_data, _pos, buffer, offset, n);
+            var n = Math.Min(buffer.Length, _data.Length - _pos);
+            _data.AsSpan(_pos, n).CopyTo(buffer);
             _pos += n;
             return n;
         }

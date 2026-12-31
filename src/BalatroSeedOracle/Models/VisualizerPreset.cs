@@ -18,6 +18,10 @@ namespace BalatroSeedOracle.Models
         /// </summary>
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The file it was loaded from or saved to; null while it has none.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? FilePath { get; set; }
+
         /// <summary>
         /// Selected theme index (0=Default, 1=Wave Rider, etc., last=CUSTOMIZE)
         /// </summary>
@@ -47,6 +51,25 @@ namespace BalatroSeedOracle.Models
         /// Base animation speed (0-3, default 1.0)
         /// </summary>
         public float TimeSpeed { get; set; } = 1.0f;
+
+        /// <summary>What each effect follows (0=None, 1=Drums, 2=Bass, 3=Chords, 4=Melody);
+        /// null in files saved before presets carried it.</summary>
+        public int? SpinSource { get; set; }
+
+        /// <inheritdoc cref="SpinSource"/>
+        public int? ZoomThumpSource { get; set; }
+
+        /// <inheritdoc cref="SpinSource"/>
+        public int? ColorSaturationSource { get; set; }
+
+        /// <summary>Effect strength, 0-100; null in files saved before presets carried it.</summary>
+        public float? SpinIntensity { get; set; }
+
+        /// <inheritdoc cref="SpinIntensity"/>
+        public float? ZoomThumpIntensity { get; set; }
+
+        /// <inheritdoc cref="SpinIntensity"/>
+        public float? ColorSaturationIntensity { get; set; }
 
         /// <summary>
         /// Enable seed found audio event trigger

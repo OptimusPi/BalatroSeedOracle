@@ -39,6 +39,11 @@ namespace BalatroSeedOracle.Models
         public SearchResumeState? LastSearchState { get; set; }
 
         /// <summary>
+        /// Searches stopped part way before the last one, newest first: they can be continued too
+        /// </summary>
+        public List<SearchResumeState> EarlierSearchStates { get; set; } = new();
+
+        /// <summary>
         /// Audio visualizer settings
         /// </summary>
         public VisualizerSettings VisualizerSettings { get; set; } = new();
@@ -151,6 +156,16 @@ namespace BalatroSeedOracle.Models
         /// Path to the filter config file (always required)
         /// </summary>
         public string? ConfigPath { get; set; }
+
+        /// <summary>
+        /// What the search looked for; progress only holds for the same search
+        /// </summary>
+        public string? Signature { get; set; }
+
+        /// <summary>
+        /// The seed lake its finds are in: named after the filter, which may be renamed since
+        /// </summary>
+        public string? LakeId { get; set; }
 
         /// <summary>
         /// The last completed batch index

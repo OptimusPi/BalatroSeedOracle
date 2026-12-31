@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:models="using:BalatroSeedOracle.Models"
     xmlns:converters="using:BalatroSeedOracle.Converters"
+    xmlns:controls="using:BalatroSeedOracle.Controls"
     xmlns:components="using:BalatroSeedOracle.Components"
     x:DataType="models:FilterOperatorItem">
 
@@ -35,21 +36,6 @@
             <Setter Property="MinHeight" Value="100"/>
         </Style>
 
-        <!-- DISABLED: Expansion animation on hover causes glitches when dropped in zones -->
-        <!-- <Style Selector="Border.operator-card-container:pointerover">
-            <Setter Property="MinWidth" Value="240"/>
-            <Setter Property="MinHeight" Value="180"/>
-            <Setter Property="BorderThickness" Value="3"/>
-        </Style> -->
-
-        <!-- Balatro-style highlight when dragging over -->
-        <Style Selector="Border.operator-card-container.drag-over">
-            <Setter Property="BorderBrush" Value="{StaticResource White}"/>
-            <Setter Property="BorderThickness" Value="3"/>
-            <Setter Property="MinWidth" Value="240"/>
-            <Setter Property="MinHeight" Value="180"/>
-        </Style>
-
         <!-- Operator header style -->
         <Style Selector="Border.operator-header">
             <Setter Property="Background" Value="{StaticResource Blue}"/>
@@ -78,18 +64,16 @@
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
-        <!-- Semi-transparent overlay for drop zone feedback -->
-        <Style Selector="Border.operator-drop-zone.drag-active">
-            <Setter Property="Background">
-                <Setter.Value>
-                    <SolidColorBrush Color="{StaticResource ColorBlue}" Opacity="0.3"/>
-                </Setter.Value>
-            </Setter>
+        <!-- Cards of a hand: the one under the pointer comes to the front. -->
+        <Style Selector="ItemsControl.hand ContentPresenter:pointerover">
+            <Setter Property="ZIndex" Value="1"/>
+        </Style>
+        <Style Selector="Border.nameless components|FilterItemCard Viewbox">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
     </UserControl.Styles>
 
     <Border
-        x:Name="OperatorContainer"
         Classes="operator-card-container"
         Classes.or="{Binding OperatorType, Converter={x:Static converters:IsOrConverter.Instance}}"
         Classes.banned="{Binding OperatorType, Converter={x:Static converters:IsBannedItemsConverter.Instance}}"
@@ -105,7 +89,6 @@
         <Grid RowDefinitions="Auto,*">
             <!-- Header with OR/AND/Banned Items Label -->
             <Border
-                x:Name="OperatorHeader"
                 Grid.Row="0"
                 Classes="operator-header"
                 Classes.or="{Binding OperatorType, Converter={x:Static converters:IsOrConverter.Instance}}"
@@ -119,20 +102,16 @@
             <!-- Fanned Cards Container -->
             <Border
                 Grid.Row="1"
-                x:Name="ChildrenDropZone"
-                Classes="operator-drop-zone"
                 Padding="12,8"
                 Background="Transparent"
                 BorderThickness="0"
                 CornerRadius="0,0,6,6"
                 MinHeight="111"
-                ClipToBounds="False"
-                DragDrop.AllowDrop="True">
+                ClipToBounds="False">
 
                 <Grid>
                     <!-- Less than 5 cards: simple side-by-side layout -->
                     <ItemsControl ItemsSource="{Binding Children}"
-                                  x:Name="ChildrenItemsControl"
                                   IsVisible="{Binding Children.Count, Converter={x:Static converters:LessThanFiveConverter.Instance}}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -150,50 +129,27 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
 
-                    <!-- 5+ cards: fanned layout. The ItemsControl's Canvas panel takes no size
-                         from its children, so it sits as a point at the host's top centre and
-                         CalculateFannedPositions spreads the cards around that point. The host's
-                         minimum size holds a seven-card fan of full cards after their transforms:
-                         161 wide plus ~41 each side for the ±18° edge cards; ~133 tall plus the
-                         15 arc and the ~11 a rotated card's lower corner drops below its pivot. -->
-                    <Grid Name="FannedCardsHost"
-                          IsVisible="{Binding Children.Count, Converter={x:Static converters:GreaterThanFourConverter.Instance}}"
-                          MinWidth="250"
-                          MinHeight="160"
-                          ClipToBounds="False">
-                        <ItemsControl ItemsSource="{Binding Children}"
-                                      HorizontalAlignment="Center"
-                                      VerticalAlignment="Top"
-                                      ClipToBounds="False">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <Canvas/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <!-- Tag: CalculateFannedPositions finds these Borders and sets
-                                         their rotate/translate transforms. -->
-                                    <Border Background="Transparent"
-                                            Tag="fannedCard"
-                                            Width="71"
-                                            RenderTransformOrigin="0.5,1.0"
-                                            ToolTip.Tip="{Binding DisplayName}"
-                                            Cursor="Hand">
-                                        <Border.RenderTransform>
-                                            <TransformGroup>
-                                                <RotateTransform Angle="0"/>
-                                                <TranslateTransform X="0" Y="0"/>
-                                            </TransformGroup>
-                                        </Border.RenderTransform>
-
-                                        <components:FilterItemCard DataContext="{Binding}"/>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </Grid>
+                    <!-- 5+ cards: a fan, without the names, which would lie on top of each other -->
+                    <ItemsControl ItemsSource="{Binding Children}"
+                                  Classes="hand"
+                                  IsVisible="{Binding Children.Count, Converter={x:Static converters:GreaterThanFourConverter.Instance}}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <controls:HandPanel Fan="15" FanGap="-45"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="Transparent"
+                                        Classes="nameless"
+                                        Width="71"
+                                        ToolTip.Tip="{Binding DisplayName}"
+                                        Cursor="Hand">
+                                    <components:FilterItemCard DataContext="{Binding}"/>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </Grid>
             </Border>
         </Grid>

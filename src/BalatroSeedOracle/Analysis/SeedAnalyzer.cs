@@ -115,6 +115,9 @@ public static class MotelyUnitTestAnalyzer
     /// </summary>
     public static MotelyUnitTestAnalysis Analyze(MotelyUnitTestAnalysisConfig cfg)
     {
+        if (!CliSearchMode.TryNormalizeSeed(cfg.Seed, out var seed))
+            return new MotelyUnitTestAnalysis($"'{cfg.Seed}' is not a Balatro seed.", [], cfg.Deck);
+
         try
         {
             int maxAnte = Math.Clamp(cfg.MaxAnte, 0, MotelyGlobals.MaxAnte);
@@ -136,7 +139,7 @@ public static class MotelyUnitTestAnalyzer
                 var search = new MotelySearchSettings<MotelyJamlyzerFilterDesc.JamlyzerFilter>(desc)
                     .WithDeck(cfg.Deck)
                     .WithStake(cfg.Stake)
-                    .WithSeedList([MotelyGlobals.NormalizeSeed(cfg.Seed)])
+                    .WithSeedList([seed])
                     .WithThreadCount(1)
                     .CreateSearch()
             )

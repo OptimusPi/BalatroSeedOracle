@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -70,7 +71,7 @@ namespace BalatroSeedOracle.Controls
         public int Value
         {
             get => GetValue(ValueProperty);
-            set => SetValue(ValueProperty, Math.Max(Minimum, Math.Min(Maximum, value)));
+            set => SetValue(ValueProperty, Math.Max(Minimum, Math.Min(Top, value)));
         }
 
         public int Minimum
@@ -84,6 +85,9 @@ namespace BalatroSeedOracle.Controls
             get => GetValue(MaximumProperty);
             set => SetValue(MaximumProperty, value);
         }
+
+        /// <summary>The highest value it goes to: <see cref="Maximum"/>, but never past the last name.</summary>
+        private int Top => DisplayValues is { Length: > 0 } names ? Math.Min(Maximum, names.Length - 1) : Maximum;
 
         public int Increment
         {
@@ -115,8 +119,6 @@ namespace BalatroSeedOracle.Controls
             set => SetValue(AllowAutoProperty, value);
         }
 
-        public event EventHandler<int>? ValueChanged;
-
         public bool IsEditing
         {
             get => GetValue(IsEditingProperty);
@@ -138,210 +140,79 @@ namespace BalatroSeedOracle.Controls
         {
             base.OnApplyTemplate(e);
 
-            // Badge text is now bound via SpinnerDisplayConverter (no imperative assignment).
-
-            // Hide label if empty - direct field access from x:Name
-            if (LabelText != null)
-            {
-                LabelText.IsVisible = !string.IsNullOrWhiteSpace(Label);
-            }
-
-            // Update button states - direct field access from x:Name
-
-            // In circular stake mode, arrows should always be enabled if we have multiple values
-            bool circularStake = IsCircularStakeSpinner();
-
-            if (DecrementButton != null)
-                DecrementButton.IsEnabled = circularStake
-                    ? HasMultipleValuesForCircular()
-                    : Value > Minimum;
-
-            if (IncrementButton != null)
-                IncrementButton.IsEnabled = circularStake
-                    ? HasMultipleValuesForCircular()
-                    : Value < Maximum;
+            LabelText.IsVisible = !string.IsNullOrWhiteSpace(Label);
+            UpdateArrows();
         }
 
+        /// <summary>The stakes go round, so their arrows always work.</summary>
+        private bool GoesRound => SpinnerType == "stake" && Top > Minimum;
+
+        private void UpdateArrows()
+        {
+            DecrementButton.IsEnabled = GoesRound || Value > Minimum;
+            IncrementButton.IsEnabled = GoesRound || Value < Top;
+        }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
             base.OnPropertyChanged(change);
 
+            if (change.Property == LabelProperty)
+                LabelText.IsVisible = !string.IsNullOrWhiteSpace(Label);
+
             if (
                 change.Property == ValueProperty
-                || change.Property == LabelProperty
-                || change.Property == SpinnerTypeProperty
+                || change.Property == MinimumProperty
+                || change.Property == MaximumProperty
                 || change.Property == DisplayValuesProperty
-                || change.Property == AllowAutoProperty
+                || change.Property == SpinnerTypeProperty
             )
-            {
-                // Badge text is bound via SpinnerDisplayConverter; nothing to push here.
-
-                // Update label visibility if label changed - direct field access from x:Name
-                if (change.Property == LabelProperty)
-                {
-                    if (LabelText != null)
-                    {
-                        LabelText.IsVisible = !string.IsNullOrWhiteSpace(Label);
-                    }
-                }
-
-                if (change.Property == ValueProperty)
-                {
-                    var newValue = (int)change.NewValue!;
-                    var oldValue = (int)change.OldValue!;
-
-                    if (newValue != oldValue)
-                    {
-                        ValueChanged?.Invoke(this, newValue);
-                    }
-
-                    // Update button states - direct field access from x:Name
-                    bool circularStake = IsCircularStakeSpinner();
-
-                    if (DecrementButton != null)
-                        DecrementButton.IsEnabled = circularStake
-                            ? HasMultipleValuesForCircular()
-                            : newValue > Minimum;
-
-                    if (IncrementButton != null)
-                        IncrementButton.IsEnabled = circularStake
-                            ? HasMultipleValuesForCircular()
-                            : newValue < Maximum;
-                }
-            }
+                UpdateArrows();
         }
 
-        // view-only: OK — increment/decrement/edit handlers operate on this reusable
-        // control's own StyledProperties (Value/Minimum/Maximum), not on a ViewModel
-        private void OnDecrementClick(object? sender, RoutedEventArgs e)
-        {
-            if (IsCircularStakeSpinner())
-            {
-                // Wrap to end when at minimum
-                if (Value > Minimum)
-                {
-                    Value = Value - Increment;
-                }
-                else
-                {
-                    Value = Maximum;
-                }
-            }
-            else
-            {
-                Value = Math.Max(Minimum, Value - Increment);
-            }
-        }
+        private void OnDecrementClick(object? sender, RoutedEventArgs e) =>
+            Value = GoesRound && Value <= Minimum ? Top : Value - Increment;
 
-        private void OnIncrementClick(object? sender, RoutedEventArgs e)
-        {
-            if (IsCircularStakeSpinner())
-            {
-                // Wrap to start when at maximum
-                if (Value < Maximum)
-                {
-                    Value = Value + Increment;
-                }
-                else
-                {
-                    Value = Minimum;
-                }
-            }
-            else
-            {
-                Value = Math.Min(Maximum, Value + Increment);
-            }
-        }
+        private void OnIncrementClick(object? sender, RoutedEventArgs e) =>
+            Value = GoesRound && Value >= Top ? Minimum : Value + Increment;
 
         private void OnValueButtonClick(object? sender, RoutedEventArgs e)
         {
-            // Don't allow editing if ReadOnly is true (for enum spinners like stake)
+            // A list of names, such as the stakes, is only stepped through.
             if (ReadOnly)
                 return;
 
+            ValueEdit.Text = ValueText.Text;
             IsEditing = true;
-
-            // Focus and select text in the edit box - direct field access from x:Name
-            if (ValueEdit != null)
-            {
-                ValueEdit.Focus();
-                ValueEdit.SelectAll();
-            }
+            ValueEdit.Focus();
+            ValueEdit.SelectAll();
         }
 
-        private void OnValueEditLostFocus(object? sender, RoutedEventArgs e)
-        {
-            SaveEditValue();
-        }
+        private void OnValueEditLostFocus(object? sender, RoutedEventArgs e) => TakeTypedValue();
 
         private void OnValueEditKeyDown(object? sender, KeyEventArgs e)
         {
+            if (e.Key is not (Key.Enter or Key.Escape))
+                return;
+
             if (e.Key == Key.Enter)
-            {
-                SaveEditValue();
-                e.Handled = true;
-            }
-            else if (e.Key == Key.Escape)
-            {
-                IsEditing = false;
-                e.Handled = true;
-            }
+                TakeTypedValue();
+            IsEditing = false;
+            e.Handled = true;
         }
 
-        private void SaveEditValue()
+        /// <summary>Anything but a number, or "Auto" where that is allowed, leaves the value as it was.</summary>
+        private void TakeTypedValue()
         {
-            // Direct field access from x:Name
-            if (ValueEdit != null && IsEditing)
-            {
-                var inputText = ValueEdit.Text?.Trim();
+            if (!IsEditing)
+                return;
 
-                if (!string.IsNullOrEmpty(inputText))
-                {
-                    // Try to parse as integer
-                    if (int.TryParse(inputText, out int newValue))
-                    {
-                        // Validate and set the value
-                        Value = Math.Max(Minimum, Math.Min(Maximum, newValue));
-                    }
-                    // Check for "Auto" if allowed
-                    else if (
-                        AllowAuto && inputText.Equals("Auto", StringComparison.OrdinalIgnoreCase)
-                    )
-                    {
-                        Value = -1; // Auto value (-1 so that 0 can be a valid explicit value)
-                    }
-                    // Try to find in display values if available
-                    else if (DisplayValues != null)
-                    {
-                        var index = Array.FindIndex(
-                            DisplayValues,
-                            v => v.Equals(inputText, StringComparison.OrdinalIgnoreCase)
-                        );
-                        if (index >= 0)
-                        {
-                            Value = index;
-                        }
-                    }
-                }
-
-                IsEditing = false;
-            }
-        }
-
-        // Helpers for detecting circular navigation mode
-        private bool IsCircularStakeSpinner()
-        {
-            var type = SpinnerType ?? string.Empty;
-            return string.Equals(type, "stake", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private bool HasMultipleValuesForCircular()
-        {
-            // Prefer DisplayValues length if provided; otherwise use range check
-            if (DisplayValues != null)
-                return DisplayValues.Length > 1;
-            return Maximum > Minimum;
+            var typed = ValueEdit.Text?.Trim();
+            if (AllowAuto && string.Equals(typed, "Auto", StringComparison.OrdinalIgnoreCase))
+                Value = -1;
+            else if (long.TryParse(typed, NumberStyles.Integer | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out var number))
+                Value = (int)Math.Clamp(number, Minimum, Top);
+            IsEditing = false;
         }
     }
 }

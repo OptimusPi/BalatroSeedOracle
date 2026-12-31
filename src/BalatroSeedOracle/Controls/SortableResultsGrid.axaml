@@ -22,7 +22,7 @@
                                Foreground="{StaticResource Gold}"/>
                     <TextBlock Text="{Binding StatsText}" 
                                FontSize="18"
-                               Foreground="{StaticResource LightGrey}"
+                               Foreground="{StaticResource VeryLightGrey}"
                                VerticalAlignment="Center"
                                Margin="0,2,0,0"/>
                     <TextBlock Text="{Binding SelectedCountText}" 
@@ -31,6 +31,11 @@
                                VerticalAlignment="Center"
                                Margin="8,2,0,0"
                                IsVisible="{Binding HasSelection}"/>
+                    <TextBlock Text="{Binding Message}"
+                               FontSize="18"
+                               Foreground="{StaticResource BrightGreenEditor}"
+                               VerticalAlignment="Center"
+                               Margin="0,2,0,0"/>
                 </StackPanel>
 
                 <!-- Actions -->
@@ -43,6 +48,13 @@
                             IsEnabled="{Binding HasSelection}">
                         <PathIcon Data="{StaticResource ContentCopyIconData}" Width="14" Height="14"/>
                     </Button>
+                    <Button Command="{Binding AnalyzeSelectedCommand}"
+                            ToolTip.Tip="Analyze the selected seed (or double-click it)"
+                            AutomationProperties.Name="Analyze selected seed"
+                            Classes="btn-orange"
+                            Padding="8,4">
+                        <PathIcon Data="{StaticResource MagnifyIconData}" Width="14" Height="14"/>
+                    </Button>
                     <Button Command="{Binding PopOutCommand}"
                             ToolTip.Tip="Open in new window"
                             AutomationProperties.Name="Open in new window"
@@ -51,7 +63,7 @@
                         <PathIcon Data="{StaticResource OpenInNewIconData}" Width="14" Height="14"/>
                     </Button>
                     <Button Command="{Binding ExportAllCommand}"
-                            ToolTip.Tip="Export all results"
+                            ToolTip.Tip="Export every seed found, with its scores"
                             AutomationProperties.Name="Export all results"
                             Classes="btn-green"
                             Padding="8,4">

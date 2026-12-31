@@ -77,7 +77,7 @@ internal static class JamlShorthand
     /// One shorthand clause read: the clause, and whether the line stated its antes and its score
     /// (a key the line leaves out is the mapping twin's omitted key: the clause default).
     /// </summary>
-    internal readonly record struct Reading(IMotelyClause Clause, bool StatesAntes, bool StatesScore);
+    internal readonly record struct Reading(MotelyClause Clause, bool StatesAntes, bool StatesScore);
 
     /// <summary>Reads one shorthand clause. A <see cref="FormatException"/> carries the one-line correction.</summary>
     public static Reading Parse(string text) => Parse(text, EngineIndex);
@@ -226,9 +226,6 @@ internal static class JamlShorthand
             throw new FormatException("an empty name: write a joker, boss, voucher, tag, tarot, planet or spectral card name, as in `Perkeo`.");
         return Resolve(trimmed, EngineIndex);
     }
-
-    /// <summary>Every engine name <paramref name="name"/> may mean, across the families; null when none.</summary>
-    internal static Entry[]? Lookup(string name) => Find(name, EngineIndex);
 
     /// <summary>What an entry is ("uncommon joker", "boss" …) and the clause keys that take it, most specific first.</summary>
     internal static (string Kind, string[] Keys) Kind(Entry entry)
@@ -419,9 +416,9 @@ internal static class JamlShorthand
     // ── Clause ───────────────────────────────────────────────────────────────────────────
 
     /// <summary>The clause, with <paramref name="antes"/> and <paramref name="score"/> where the line states them and its own defaults elsewhere.</summary>
-    private static IMotelyClause Build(Entry entry, MotelyItemEdition? edition, int[]? antes, int? score)
+    private static MotelyClause Build(Entry entry, MotelyItemEdition? edition, int[]? antes, int? score)
     {
-        IMotelyClause clause = entry.Family switch
+        MotelyClause clause = entry.Family switch
         {
             Family.Joker when IsLegendary((MotelyJoker)entry.Value) =>
                 new LegendaryJokerClause { Jokers = [(MotelyJoker)entry.Value], Edition = edition },

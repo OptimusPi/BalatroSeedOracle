@@ -1,7 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="BalatroSeedOracle.App"
-             xmlns:local="using:BalatroSeedOracle"
              RequestedThemeVariant="Dark">
     
     <Application.Resources>
@@ -15,7 +14,6 @@
         <Color x:Key="ColorBlack">#000000</Color>
         <Color x:Key="ColorRed">#ff4c40</Color>
         <Color x:Key="ColorDarkRed">#a02721</Color>
-        <Color x:Key="ColorDarkestRed">#70150f</Color>
         <Color x:Key="ColorBlue">#0093ff</Color>
         <Color x:Key="ColorDarkBlue">#0057a1</Color>
         <Color x:Key="ColorOrange">#ff9800</Color>
@@ -32,7 +30,6 @@
 
         <!-- Modal/Panel Colors -->
         <Color x:Key="ColorGrey">#3a5055</Color>
-        <Color x:Key="ColorMediumGrey">#33464b</Color>
         <Color x:Key="ColorDarkGrey">#1e2b2d</Color>
         <Color x:Key="ColorBrightSilver">#b9c2d2</Color>
         <Color x:Key="ColorLightGrey">#777e89</Color>
@@ -40,19 +37,7 @@
 
         <!-- Shadow Colors -->
         <Color x:Key="ColorMediumShadow">#1e2e32</Color>
-        <Color x:Key="ColorDarkShadow">#0b1415</Color>
         <Color x:Key="ColorTranslucentBlack33">#55000000</Color>
-
-        <!-- Disabled Control Colors -->
-        <Color x:Key="ColorDarkDullGrey">#2d2d2d</Color>
-        <Color x:Key="ColorDullGrey">#5c5c5c</Color>
-        <Color x:Key="ColorLightDullGrey">#6b6b6b</Color>
-        <Color x:Key="ColorLightDullWashGrey">#545454</Color>
-
-        <!-- Other UI Colors -->
-        <Color x:Key="ColorBurntRed">#8f3b36</Color>
-        <Color x:Key="ColorLightSilver">#a3acb9</Color>
-        <Color x:Key="ColorGreySilver">#686e78</Color>
 
         <!-- Additional Purple Colors for Card Flip Animations -->
         <Color x:Key="ColorPurpleViolet">#9B7EDE</Color>
@@ -79,20 +64,11 @@
         <SolidColorBrush x:Key="Green" Color="{StaticResource ColorGreen}"/>
         <SolidColorBrush x:Key="GreenHover" Color="{StaticResource ColorDarkGreen}"/>
         <SolidColorBrush x:Key="Purple" Color="{StaticResource ColorPurple}"/>
-        <SolidColorBrush x:Key="PurpleHover" Color="{StaticResource ColorDarkPurple}"/>
-
-        <!-- Badge/Button Semantic Names -->
-        <SolidColorBrush x:Key="RedBadgeFace" Color="{StaticResource ColorRed}"/>
-        <SolidColorBrush x:Key="RedBadgeEdge" Color="{StaticResource ColorDarkRed}"/>
-        <SolidColorBrush x:Key="RedBadgeFaceHover" Color="{StaticResource ColorDarkRed}"/>
-        <SolidColorBrush x:Key="RedBadgeEdgeHover" Color="{StaticResource ColorDarkestRed}"/>
 
         <!-- Text Brushes -->
-        <SolidColorBrush x:Key="GoldFont" Color="{StaticResource ColorBrightGold}"/>
         <SolidColorBrush x:Key="BrightGold" Color="{StaticResource ColorBrightGold}"/>
         <SolidColorBrush x:Key="Gold" Color="{StaticResource ColorBrightGold}"/>
         <SolidColorBrush x:Key="GoldHover" Color="{StaticResource ColorDarkGold}"/>
-        <SolidColorBrush x:Key="GreenFont" Color="{StaticResource ColorBrightGreen}"/>
         <SolidColorBrush x:Key="SpecialGreenText" Color="{StaticResource ColorBrightGreen}"/>
         <SolidColorBrush x:Key="AccentGreen" Color="{StaticResource ColorBrightGreen}"/>
 
@@ -103,22 +79,17 @@
         <SolidColorBrush x:Key="DarkBackground" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="PureBlack" Color="{StaticResource ColorBlack}"/>
         <SolidColorBrush x:Key="TerminalBackground" Color="{StaticResource ColorDarkGrey}"/>
-        <SolidColorBrush x:Key="ModalEdgeBorder" Color="{StaticResource ColorBrightSilver}"/>
         <SolidColorBrush x:Key="ModalBorder" Color="{StaticResource ColorBrightSilver}"/>
         <SolidColorBrush x:Key="Border" Color="{StaticResource ColorBrightSilver}"/>
-        <SolidColorBrush x:Key="ModalSouthEdge" Color="{StaticResource ColorLightGrey}"/>
         <SolidColorBrush x:Key="LightGrey" Color="{StaticResource ColorLightGrey}"/>
-        <SolidColorBrush x:Key="DisabledControlText" Color="{StaticResource ColorFadedGrey}"/>
 
         <!-- Border Brushes (consolidated to use DarkGrey) -->
         <SolidColorBrush x:Key="DarkBorder" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="DarkTealGrey" Color="{StaticResource ColorDarkGrey}"/>
 
         <!-- Grey Scale Brushes -->
-        <SolidColorBrush x:Key="MediumGrey" Color="{StaticResource ColorMediumGrey}"/>
         <SolidColorBrush x:Key="VeryLightGrey" Color="{StaticResource ColorBrightSilver}"/>
         <SolidColorBrush x:Key="LightTextGrey" Color="{StaticResource ColorLightGrey}"/>
-        <SolidColorBrush x:Key="TextInactive" Color="{StaticResource ColorFadedGrey}"/>
         <SolidColorBrush x:Key="VeryDarkGrey2" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="DarkGrey2" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="LightCream" Color="{StaticResource ColorBrightSilver}"/>
@@ -126,25 +97,11 @@
         <!-- Shadow Brushes -->
         <SolidColorBrush x:Key="ButtonShadow" Color="{StaticResource ColorMediumShadow}"/>
         <SolidColorBrush x:Key="HoverShadow" Color="{StaticResource ColorMediumShadow}"/>
-        <SolidColorBrush x:Key="InnerModalPanelShadow" Color="{StaticResource ColorDarkShadow}"/>
-        <SolidColorBrush x:Key="DarkShadow" Color="{StaticResource ColorDarkShadow}"/>
-
-        <!-- Disabled Control Brushes -->
-        <SolidColorBrush x:Key="DisabledButtonFaceHover" Color="{StaticResource ColorDarkDullGrey}"/>
-        <SolidColorBrush x:Key="DisabledButtonTextHover" Color="{StaticResource ColorDullGrey}"/>
-        <SolidColorBrush x:Key="DisabledButtonText" Color="{StaticResource ColorLightDullGrey}"/>
-        <SolidColorBrush x:Key="DisabledButtonFace" Color="{StaticResource ColorLightDullWashGrey}"/>
-
-        <!-- Other Semantic Brushes -->
-        <SolidColorBrush x:Key="ProgressBarRed" Color="{StaticResource ColorBurntRed}"/>
-        <SolidColorBrush x:Key="ValueDisplayContainer" Color="{StaticResource ColorLightSilver}"/>
-        <SolidColorBrush x:Key="ValueDisplayContainerSouthEdge" Color="{StaticResource ColorGreySilver}"/>
 
         <!-- JSON Editor Semantic Brushes -->
         <SolidColorBrush x:Key="EditorDarkBg" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="EditorHeaderBg" Color="{StaticResource ColorGrey}"/>
         <SolidColorBrush x:Key="EditorBorderBg" Color="{StaticResource ColorBrightSilver}"/>
-        <SolidColorBrush x:Key="EditorTextGrey" Color="{StaticResource ColorLightGrey}"/>
         <SolidColorBrush x:Key="EditorButtonBg" Color="{StaticResource ColorDarkGrey}"/>
         <SolidColorBrush x:Key="BrightGreenEditor" Color="{StaticResource ColorBrightGreen}"/>
         <SolidColorBrush x:Key="EditorLineNumbers" Color="{StaticResource ColorFadedGrey}"/>
@@ -155,7 +112,6 @@
              The animated background shows through as a muted grey-green, not just darkened. -->
         <SolidColorBrush x:Key="BalatroModalDim" Color="#B35F7377"/>
         <SolidColorBrush x:Key="SemiTransparentDarkBackground" Color="#66000000"/>
-        <SolidColorBrush x:Key="TransparentDark1" Color="{StaticResource ColorTranslucentBlack33}"/>
         <SolidColorBrush x:Key="TransparentDark3" Color="#33000000"/>
 
         <!-- Popup/Flyout Brushes -->
@@ -166,7 +122,6 @@
         <SolidColorBrush x:Key="SliderEmpty" Color="{StaticResource ColorDarkRed}"/>
 
         <!-- Card Flip Animation Brushes -->
-        <SolidColorBrush x:Key="PurpleViolet" Color="{StaticResource ColorPurpleViolet}"/>
         <SolidColorBrush x:Key="DarkPurple" Color="{StaticResource ColorDarkPurple}"/>
         <SolidColorBrush x:Key="PurpleMuted" Color="{StaticResource ColorPurpleMuted}"/>
 
@@ -184,21 +139,13 @@
         <BoxShadows x:Key="WidgetWindowShadow">0 6 16 0 #55000000</BoxShadows>
         <BoxShadows x:Key="WidgetContentShadow">0 2 8 0 #22000000</BoxShadows>
         <BoxShadows x:Key="InsetInputShadow">inset 0 2 4 #00000040</BoxShadows>
-        <BoxShadows x:Key="SmallDropShadow">0 2 4 #00000040</BoxShadows>
-        <BoxShadows x:Key="CardShadow">0 2 6 0 #30000000, 0 0 0 1 #20000000</BoxShadows>
-        <BoxShadows x:Key="CardShadowHover">0 4 10 0 #40000000, 0 0 0 1 #20000000</BoxShadows>
-        <BoxShadows x:Key="CardShadowSmall">0 1 4 0 #25000000, 0 0 0 1 #20000000</BoxShadows>
         <BoxShadows x:Key="TextBoxShadow">0 2 8 0 #22222222</BoxShadows>
         <!-- Shared Vector Geometries -->
         <StreamGeometry x:Key="PlayIconData">M8 5v14l11-7z</StreamGeometry>
         <StreamGeometry x:Key="PauseIconData">M6 19h4V5H6v14zm8-14v14h4V5h-4z</StreamGeometry>
         <StreamGeometry x:Key="VolumeHighIconData">M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z</StreamGeometry>
         <StreamGeometry x:Key="VolumeOffIconData">M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.21.05-.42.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z</StreamGeometry>
-        <StreamGeometry x:Key="WidgetsIconData">M13 13v8h8v-8h-8zM3 21h8v-8H3v8zM3 3v8h8V3H3zm10 0v8h8V3h-8z</StreamGeometry>
-        <StreamGeometry x:Key="WidgetsOutlineIconData">M19 5v2h-2V5h2m-12 8v2H5v-2h2m0-8v2H5V5h2m10 8v2h-2v-2h2m2-10h-6v6h6V3zm-10 0H3v6h6V3zm10 10h-6v6h6v-6zm-10 0H3v6h6v-6z</StreamGeometry>
         <StreamGeometry x:Key="MagnifyIconData">M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z</StreamGeometry>
-        <StreamGeometry x:Key="MagnifyPlusIconData">M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14zm2.5-5h-2V7H9v2H7v1h2v2h1v-2h2V9z</StreamGeometry>
-        <StreamGeometry x:Key="GridIconData">M4 4h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 10h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4zM4 16h4v4H4zm6 0h4v4h-4zm6 0h4v4h-4z</StreamGeometry>
     </Application.Resources>
 
     <Application.Styles>
@@ -220,12 +167,12 @@
         <Style>
             <Style.Resources>
                 <!-- Centralized tab button font size so it can be scaled easily -->
-                <x:Double x:Key="TabButtonFontSize">72</x:Double>
             </Style.Resources>
         </Style>
 
         <!-- ErrorBoundary default template (control + styles in Controls/ErrorBoundaryStyles.axaml) -->
         <StyleInclude Source="avares://BalatroSeedOracle/Controls/ErrorBoundaryStyles.axaml" />
+        <StyleInclude Source="/Controls/BalatroTabControl.axaml"/>
 
         <!-- =============================================
              DEFAULT BUTTON STYLES - Applied automatically
@@ -434,6 +381,7 @@
         </Style>
 
         <Style Selector="TextBox">
+            <Setter Property="PlaceholderForeground" Value="{StaticResource White}" />
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}" />
             <Setter Property="Background" Value="{StaticResource DarkBackground}" />
             <Setter Property="Foreground" Value="{StaticResource White}" />
@@ -444,6 +392,11 @@
             <Setter Property="FontSize" Value="18" />
             <Setter Property="SelectionBrush" Value="{StaticResource Blue}" />
             <Setter Property="CaretBrush" Value="{StaticResource White}" />
+        </Style>
+        <!-- The theme fades hints to half strength, too faint on the dark panels. A template's own
+             values beat a plain style, so this one needs the condition. -->
+        <Style Selector="TextBox:not(:disabled) /template/ TextBlock#PART_Placeholder">
+            <Setter Property="Opacity" Value="0.75" />
         </Style>
         <!-- Single-line boxes get no internal scrollbars: sub-pixel text overflow
              otherwise summons the 12px red scrollbar pill inside the box, which
@@ -466,7 +419,16 @@
             <Setter Property="FontSize" Value="18" />
         </Style>
 
-        <Style Selector="CheckBox /template/ Border#NormalRectangle">
+        <!-- Off limits: the same, dimmed. The theme's own colors are for light backgrounds. -->
+        <Style Selector="CheckBox:disabled">
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="CheckBox:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource White}" />
+        </Style>
+
+        <!-- Both states by name: a rule with no state in it loses to the theme's own. -->
+        <Style Selector="CheckBox:not(:disabled) /template/ Border#NormalRectangle, CheckBox:disabled /template/ Border#NormalRectangle">
             <Setter Property="Background" Value="{StaticResource DarkBackground}" />
             <Setter Property="BorderBrush" Value="{StaticResource ModalBorder}" />
             <Setter Property="BorderThickness" Value="2" />
@@ -1035,7 +997,7 @@
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}" />
-            <Setter Property="Foreground" Value="{StaticResource LightGrey}" />
+            <Setter Property="Foreground" Value="{StaticResource VeryLightGrey}" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>

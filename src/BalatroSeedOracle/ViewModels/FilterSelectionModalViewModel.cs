@@ -99,13 +99,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        // Deck/Stake indices for DeckAndStakeSelector component
-        [ObservableProperty]
-        private int _selectedDeckIndex = 0;
-
-        [ObservableProperty]
-        private int _selectedStakeIndex = 0;
-
         // Item counts for preview
         public int MustHaveCount => SelectedFilter?.MustCount ?? 0;
         public int ShouldHaveCount => SelectedFilter?.ShouldCount ?? 0;
@@ -123,6 +116,9 @@ namespace BalatroSeedOracle.ViewModels
         // Events
         public event EventHandler? ModalCloseRequested;
         public event EventHandler<string>? DeleteConfirmationRequested;
+
+        /// <summary>Raised with the file's path once a filter has been deleted.</summary>
+        public event EventHandler<string>? FilterDeleted;
 
         public FilterSelectionModalViewModel(PaginatedFilterBrowserViewModel filterList)
         {
@@ -169,63 +165,6 @@ namespace BalatroSeedOracle.ViewModels
             );
         }
 
-        partial void OnSelectedFilterChanged(FilterBrowserItem? value)
-        {
-            // Dependent display properties are raised via [NotifyPropertyChangedFor]
-            // on _selectedFilter. This hook only maps the selection to the
-            // deck/stake indices the DeckAndStakeSelector component binds to.
-
-            // Update deck/stake indices for DeckSpinner display
-            if (value is not null)
-            {
-                // Map deck name to index
-                var decks = new[]
-                {
-                    "Red",
-                    "Blue",
-                    "Yellow",
-                    "Green",
-                    "Black",
-                    "Magic",
-                    "Nebula",
-                    "Ghost",
-                    "Abandoned",
-                    "Checkered",
-                    "Zodiac",
-                    "Painted",
-                    "Anaglyph",
-                    "Plasma",
-                    "Erratic",
-                };
-                SelectedDeckIndex = Array.FindIndex(
-                    decks,
-                    d => d.Equals(value.DeckName, StringComparison.OrdinalIgnoreCase)
-                );
-                if (SelectedDeckIndex < 0)
-                    SelectedDeckIndex = 0;
-
-                // Map stake name to index
-                var stakes = new[]
-                {
-                    "white",
-                    "red",
-                    "green",
-                    "black",
-                    "blue",
-                    "purple",
-                    "orange",
-                    "gold",
-                };
-                SelectedStakeIndex = Array.FindIndex(
-                    stakes,
-                    s => s.Equals(value.StakeName, StringComparison.OrdinalIgnoreCase)
-                );
-                if (SelectedStakeIndex < 0)
-                    SelectedStakeIndex = 0;
-            }
-        }
-
-
         [RelayCommand]
         private void Search()
         {
@@ -246,13 +185,6 @@ namespace BalatroSeedOracle.ViewModels
             {
                 DebugLogger.Log("FilterSelectionModal", $"Search refused: {SelectedFilter.Name} doesn't load");
                 return;
-            }
-
-            if (SelectedFilter.IsCreateNew)
-            {
-                // Cannot search with blank filter
-                DebugLogger.Log("FilterSelectionModal", "Cannot search with CREATE NEW filter");
-                throw new ArgumentException("Cannot search with CREATE NEW filter");
             }
 
             Result = new FilterSelectionResult
@@ -278,8 +210,8 @@ namespace BalatroSeedOracle.ViewModels
             Result = new FilterSelectionResult
             {
                 Cancelled = false,
-                Action = SelectedFilter.IsCreateNew ? FilterAction.CreateNew : FilterAction.Edit,
-                FilterId = SelectedFilter.IsCreateNew ? null : SelectedFilter.FilterId,
+                Action = FilterAction.Edit,
+                FilterId = SelectedFilter.FilterId,
             };
 
             ModalCloseRequested?.Invoke(this, EventArgs.Empty);
@@ -311,7 +243,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand]
         private void Copy()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             Result = new FilterSelectionResult
@@ -327,7 +259,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand]
         private void Delete()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             // Request confirmation from View (code-behind will show dialog)
@@ -336,14 +268,14 @@ namespace BalatroSeedOracle.ViewModels
 
         /// <summary>
         /// Raised when the user asks to rename the selected filter. The View shows a
-        /// text-input dialog and calls <see cref="ConfirmRenameAsync"/> with the new name.
+        /// text-input dialog and calls <see cref="ConfirmRename"/> with the new name.
         /// </summary>
         public event EventHandler<string>? RenameRequested;
 
         [RelayCommand]
         private void Rename()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
+            if (SelectedFilter is null)
                 return;
 
             RenameRequested?.Invoke(this, SelectedFilter.Name);
@@ -354,91 +286,62 @@ namespace BalatroSeedOracle.ViewModels
         /// existing delete flow (which operates on SelectedFilter) targets it. Issue #14.
         /// </summary>
         [RelayCommand]
-        private async Task DeleteFromContext(FilterBrowserItemViewModel? row)
+        private void DeleteFromContext(FilterBrowserItemViewModel? row)
         {
-            if (row?.FilterBrowserItem is null || row.FilterBrowserItem.IsCreateNew)
+            if (row is null)
                 return;
 
-            await FilterList.SelectFilterCommand.ExecuteAsync(row);
+            FilterList.SelectFilterCommand.Execute(row);
             SelectedFilter = FilterList.SelectedFilter;
             Delete();
         }
 
         /// <summary>Right-click → Rename on a specific list row. Issue #14/#15.</summary>
         [RelayCommand]
-        private async Task RenameFromContext(FilterBrowserItemViewModel? row)
+        private void RenameFromContext(FilterBrowserItemViewModel? row)
         {
-            if (row?.FilterBrowserItem is null || row.FilterBrowserItem.IsCreateNew)
+            if (row is null)
                 return;
 
-            await FilterList.SelectFilterCommand.ExecuteAsync(row);
+            FilterList.SelectFilterCommand.Execute(row);
             SelectedFilter = FilterList.SelectedFilter;
             Rename();
         }
 
-        /// <summary>
-        /// Called by View after the user enters a new name. Updates the filter's display
-        /// name (YAMLConfig.Name) in place and refreshes the list. Issue #15.
-        /// </summary>
-        public async Task ConfirmRenameAsync(string newName)
+        /// <summary>Give the selected filter another name. Returns why it couldn't, or null.</summary>
+        public string? ConfirmRename(string newName)
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
-                return;
+            if (SelectedFilter is null)
+                return null;
 
             newName = newName?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(newName) || newName == SelectedFilter.Name)
-                return;
+                return null;
 
-            var path = System.IO.Path.Combine(
-                Services.FilterFiles.Dir,
-                $"{SelectedFilter.FilterId}.yaml"
-            );
+            // The file it was loaded from: a filter may be .yml or .jaml, not only .yaml.
+            var path = SelectedFilter.FilePath;
+            var config = Services.FilterFiles.Load(path, out var loadError);
+            if (config is null)
+                return $"It doesn't load yet: {loadError}\n\nOpen it with Edit to fix it first.";
 
-            try
-            {
-                var config = Services.FilterFiles.Load(path, out var loadError);
-                if (config is null)
-                {
-                    DebugLogger.LogError(
-                        "FilterSelectionModalVM",
-                        $"Rename failed to load '{path}': {loadError}"
-                    );
-                    return;
-                }
+            if (!Services.FilterFiles.SaveAs(path, config, newName, path))
+                return $"Couldn't write {System.IO.Path.GetFileName(path)}.";
 
-                config.Name = newName;
-                Services.FilterFiles.Save(config, path);
+            FilterList.RefreshFilters();
 
-                DebugLogger.Log(
-                    "FilterSelectionModalVM",
-                    $"Renamed filter {SelectedFilter.FilterId} -> '{newName}'"
-                );
-
-                FilterList.RefreshFilters();
-
-                // Re-select the same file so the details panel shows the new name.
-                var match = FilterList.CurrentPageFilters.FirstOrDefault(
-                    f => f.FilterBrowserItem.FilterId == SelectedFilter.FilterId
-                );
-                if (match is not null)
-                {
-                    await FilterList.SelectFilterCommand.ExecuteAsync(match);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("FilterSelectionModalVM", $"Rename error: {ex.Message}");
-            }
+            // Saving makes it the newest, so it may be on another page now.
+            FilterList.ShowFilter(path);
+            return null;
         }
 
         /// <summary>
-        /// Called by View after user confirms delete.
-        /// Performs the deletion and refreshes the UI without closing the modal.
+        /// Delete the selected filter, once the person has confirmed it. Returns why it couldn't,
+        /// or null.
         /// </summary>
-        public async Task ConfirmDeleteAsync()
+        public string? ConfirmDelete()
         {
-            if (SelectedFilter is null || SelectedFilter.IsCreateNew)
-                return;
+            if (SelectedFilter is null)
+                return null;
 
             var filterIdToDelete = SelectedFilter.FilterId;
 
@@ -448,11 +351,13 @@ namespace BalatroSeedOracle.ViewModels
             );
 
             // The file the list loaded it from: a filter may be .yml or .jaml, not only .yaml.
-            Services.FilterFiles.Delete(
-                string.IsNullOrEmpty(SelectedFilter.FilePath)
-                    ? Services.FilterFiles.Resolve(filterIdToDelete)
-                    : SelectedFilter.FilePath
-            );
+            var path = string.IsNullOrEmpty(SelectedFilter.FilePath)
+                ? Services.FilterFiles.Resolve(filterIdToDelete)
+                : SelectedFilter.FilePath;
+            Services.FilterFiles.KeepHistory(path);
+            if (!Services.FilterFiles.Delete(path))
+                return $"Couldn't delete {System.IO.Path.GetFileName(path)}. Another program may have it open.";
+            FilterDeleted?.Invoke(this, path);
 
             // CRITICAL: Clear the selected filter FIRST to avoid showing stale data
             SelectedFilter = null;
@@ -464,10 +369,11 @@ namespace BalatroSeedOracle.ViewModels
             // Auto-select the first filter if any remain, otherwise show placeholder
             if (FilterList.CurrentPageFilters.Count > 0)
             {
-                await FilterList.SelectFilterCommand.ExecuteAsync(FilterList.CurrentPageFilters[0]);
+                FilterList.SelectFilterCommand.Execute(FilterList.CurrentPageFilters[0]);
             }
 
             // Modal stays open so user can continue managing filters
+            return null;
         }
 
         [RelayCommand]
@@ -475,13 +381,6 @@ namespace BalatroSeedOracle.ViewModels
         {
             if (SelectedFilter is null)
                 return;
-
-            if (SelectedFilter.IsCreateNew)
-            {
-                // Cannot analyze blank filter
-                DebugLogger.Log("FilterSelectionModal", "Cannot analyze CREATE NEW filter");
-                return;
-            }
 
             Result = new FilterSelectionResult
             {

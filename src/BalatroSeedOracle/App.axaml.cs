@@ -58,15 +58,13 @@ public partial class App : Application
             profile,
             () => new ViewModels.FilterTabs.ValidateFilterTabViewModel(filtersVM)
         );
-        var searchVM = new SearchModalViewModel(profile, analyzeFactory);
+        var searchVM = new SearchModalViewModel(profile);
         var menuVM = new BalatroMainMenuViewModel(profile, searchVM, filtersVM, analyzeFactory);
         var mainMenu = new Views.BalatroMainMenu(menuVM);
         Register(filtersVM);
         Register(searchVM);
         Register(menuVM);
         Register(mainMenu);
-        Register(new FilterListViewModel(SpriteService.Instance));
-        Register(new PaginatedFilterBrowserViewModel(profile));
         Register(new Views.Modals.ToolsModal(new ToolsModalViewModel()));
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
@@ -76,9 +74,10 @@ public partial class App : Application
             var mainWindow = new Views.MainWindow(new MainWindowViewModel(profile), mainMenu);
             Register(mainWindow);
             desktop.MainWindow = mainWindow;
+            // Results and analyzer windows need the main one: without it nobody could get back in.
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();
 
-            mainMenu.ApplyShaderParameters(ShaderPresetHelper.Load("normal"));
             _ = SpriteService.Instance.PreloadAllSpritesAsync(null);
 
             // Background music: stems are opened on a worker thread and played through the

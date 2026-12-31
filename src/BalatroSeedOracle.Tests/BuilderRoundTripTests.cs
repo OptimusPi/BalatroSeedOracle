@@ -76,6 +76,33 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
 
     private T OnUi<T>(Func<T> action) => avalonia.Run(action);
 
+    [Fact]
+    public void EveryCardOfABigFilter_IsShown()
+    {
+        var path = Path.Combine(TestDataRoot.NewDir(), "big.yaml");
+        var jokers = Enum.GetNames<Motely.Enums.MotelyJokerCommon>().Take(30).ToArray();
+        File.WriteAllText(path, "name: Big\nshould:\n" + string.Concat(jokers.Select(j => $"  - joker: {j}\n")));
+
+        var shown = OnUi(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var designer = Open(path);
+            var tab = new Components.FilterTabs.VisualBuilderTab { DataContext = designer.Visual };
+            var window = new Avalonia.Controls.Window { Width = 1400, Height = 900, Content = tab };
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var zone = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tab)
+                .OfType<Avalonia.Controls.ItemsControl>()
+                .Single(c => ReferenceEquals(c.ItemsSource, designer.Visual.SelectedShould));
+            var count = zone.GetRealizedContainers().Count();
+            window.Close();
+            return count;
+        });
+
+        Assert.Equal(jokers.Length, shown);
+    }
+
     // ── equivalence, through the engine ──
 
     /// <summary>
@@ -598,6 +625,46 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
         Assert.Equal(0, navigated);
         Assert.Contains("'NotAJoker' is not a joker name", saveError);
         Assert.Null(pathAfter); // not moved to a file name for a save that didn't happen
+    }
+
+    [Fact]
+    public void SavingANewFilter_NeverReplacesAnotherOfTheSameName_AndSavesToOneFile()
+    {
+        var name = "Same name " + Guid.NewGuid().ToString("N");
+        var dir = Services.FilterFiles.Dir;
+        var madeDir = !Directory.Exists(dir);
+        Directory.CreateDirectory(dir);
+        var other = Path.Combine(Services.FilterFiles.Dir, name + ".yaml");
+        File.WriteAllText(other, "name: someone else's\n");
+        try
+        {
+            var saved = OnUi(() =>
+            {
+                var vm = new FiltersModalViewModel();
+                var visual = new VisualBuilderTabViewModel(vm);
+                vm.VisualBuilderTab = visual;
+                vm.FilterName = name;
+                visual.SelectedMust.Add(Card("Joker", "Blueprint"));
+                var validate = new ValidateFilterTabViewModel(vm);
+                validate.SaveCurrentFilterCommand.Execute(null);
+                var first = vm.CurrentFilterPath;
+                validate.SaveCurrentFilterCommand.Execute(null);
+                Assert.Equal(first, vm.CurrentFilterPath);
+                return first;
+            });
+
+            Assert.Equal("name: someone else's\n", File.ReadAllText(other));
+            Assert.NotEqual(Path.GetFullPath(other), Path.GetFullPath(saved!));
+            Assert.Contains("Blueprint", File.ReadAllText(saved!));
+            Assert.Equal(2, Directory.GetFiles(Services.FilterFiles.Dir, name + "*").Length);
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(dir, name + "*", SearchOption.AllDirectories))
+                File.Delete(file);
+            if (madeDir)
+                Directory.Delete(dir, recursive: true);
+        }
     }
 
     [Fact]

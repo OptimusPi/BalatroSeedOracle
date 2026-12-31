@@ -3,7 +3,8 @@
              xmlns:modals="using:BalatroSeedOracle.Views.Modals"
              x:Class="BalatroSeedOracle.Views.Modals.StandardModal"
              x:DataType="modals:StandardModal"
-             Classes.squeeze="{Binding Squeeze, RelativeSource={RelativeSource Mode=Self}}">
+             Classes.squeeze="{Binding Squeeze, RelativeSource={RelativeSource Mode=Self}}"
+             Classes.large="{Binding Large, RelativeSource={RelativeSource Mode=Self}}">
 
     <UserControl.Styles>
         <!-- Default sizing: fixed 1080x600. Selector matches when .squeeze class is absent. -->
@@ -14,11 +15,18 @@
             <Setter Property="MaxHeight" Value="Infinity"/>
         </Style>
         <!-- Squeeze sizing: auto with max constraints. Driven by Squeeze styled property. -->
-        <Style Selector="UserControl.squeeze Grid.modal-size">
+        <Style Selector=":is(UserControl).squeeze Grid.modal-size">
             <Setter Property="Width" Value="NaN"/>
             <Setter Property="Height" Value="NaN"/>
             <Setter Property="MaxWidth" Value="700"/>
             <Setter Property="MaxHeight" Value="500"/>
+        </Style>
+
+        <!-- For screens with a lot on them. The app is drawn on 1582x830 and scaled as one, so
+             this always fits. -->
+        <Style Selector=":is(UserControl).large Grid.modal-size">
+            <Setter Property="Width" Value="1420"/>
+            <Setter Property="Height" Value="730"/>
         </Style>
 
         <!-- Modal slide-in. Avalonia Style.Animations runs once when the style first

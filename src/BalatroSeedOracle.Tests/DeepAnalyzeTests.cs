@@ -103,4 +103,23 @@ public sealed class DeepAnalyzeTests
     {
         Assert.Equal(16, MotelyUnitTestAnalyzer.DefaultMaxAnte);
     }
+
+    [Fact]
+    public void Landmarks_NameTheirPlaceAsFindDoes_InTheOrderTheyCome()
+    {
+        var places = 0;
+        foreach (var seed in Enumerable.Range(1, 40).Select(n => $"MARK{n}".Replace('0', 'A')))
+        {
+            var hits = SeedLoopWatch.Scan(MotelyUnitTestAnalyzer.Analyze(new(seed, MotelyDeck.Red, MotelyStake.White, 8)));
+            foreach (var item in new[] { "Diet Cola", "Oops! All 6s", "Blueprint", "Brainstorm", "Showman", "Ankh" })
+            {
+                var found = MotelySeedLocator.Locate(seed, MotelyDeck.Red, MotelyStake.White, item).Hits
+                    .Where(h => h.Source is MotelyLocateSource.Shop or MotelyLocateSource.Pack)
+                    .Select(h => (h.Ante, h.Where)).ToList();
+                Assert.Equal(found, hits.Where(h => h.Label == item && h.Ante >= 1).Select(h => (h.Ante, h.Location)));
+                places += found.Count;
+            }
+        }
+        Assert.True(places > 100, $"only {places} places compared");
+    }
 }

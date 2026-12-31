@@ -14,7 +14,8 @@ namespace BalatroSeedOracle.Helpers;
 /// </summary>
 public static class PresetHelper
 {
-    private static readonly string PresetDir = "VisualizerPresets";
+    /// <summary>Where presets live, relative to the app's home. Tests point this at a temp dir.</summary>
+    public static string PresetDir { get; set; } = "VisualizerPresets";
 
     public static List<VisualizerPreset> LoadAllPresets()
     {
@@ -32,7 +33,10 @@ public static class PresetHelper
                             BsoJsonSerializerContext.Default.VisualizerPreset
                         );
                         if (preset is not null)
+                        {
+                            preset.FilePath = path;
                             presets.Add(preset);
+                        }
                     }
                     catch (Exception ex)
                     {
@@ -51,6 +55,10 @@ public static class PresetHelper
     public static bool PresetNameExists(string presetName) =>
         LoadAllPresets().Exists(p => string.Equals(p.Name, presetName, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Save a new preset. What a file name can't hold is left out of it, so two names can come to
+    /// the same one: the later preset then gets a number.
+    /// </summary>
     public static bool SavePreset(VisualizerPreset preset)
     {
         try
@@ -62,7 +70,11 @@ public static class PresetHelper
             if (safe.Length == 0)
                 safe = "preset";
             var json = JsonSerializer.Serialize(preset, BsoJsonSerializerContext.Default.VisualizerPreset);
-            JsonFileStore.WriteAllTextAtomic(Path.Combine(PresetDir, $"{safe}.json"), json);
+            var path = Path.Combine(PresetDir, $"{safe}.json");
+            for (var n = 2; File.Exists(path); n++)
+                path = Path.Combine(PresetDir, $"{safe} ({n}).json");
+            JsonFileStore.WriteAllTextAtomic(path, json);
+            preset.FilePath = path;
             return true;
         }
         catch (Exception ex)
@@ -76,12 +88,8 @@ public static class PresetHelper
     {
         try
         {
-            var safe = string.Concat(
-                (preset.Name ?? "preset").Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)
-            );
-            var path = Path.Combine(PresetDir, $"{safe}.json");
-            if (File.Exists(path))
-                File.Delete(path);
+            if (File.Exists(preset.FilePath))
+                File.Delete(preset.FilePath);
             return true;
         }
         catch (Exception ex)
@@ -89,26 +97,5 @@ public static class PresetHelper
             DebugLogger.LogError(nameof(PresetHelper), $"DeletePreset failed: {ex.Message}");
             return false;
         }
-    }
-
-    public static int ClearAllPresets()
-    {
-        var count = 0;
-        try
-        {
-            if (Directory.Exists(PresetDir))
-            {
-                foreach (var path in Directory.EnumerateFiles(PresetDir, "*.json"))
-                {
-                    File.Delete(path);
-                    count++;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            DebugLogger.LogError(nameof(PresetHelper), $"ClearAllPresets failed: {ex.Message}");
-        }
-        return count;
     }
 }

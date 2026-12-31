@@ -1,43 +1,172 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
+using System.Text.RegularExpressions;
+using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
+using BalatroSeedOracle.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Motely.Filters;
 
 namespace BalatroSeedOracle.ViewModels
 {
+    /// <summary>One number to tick, such as an ante.</summary>
+    public partial class NumberChoice(int number, bool isSelected) : ObservableObject
+    {
+        public int Number { get; } = number;
+
+        [ObservableProperty]
+        private bool _isSelected = isSelected;
+    }
+
+    /// <summary>
+    /// The settings of one card in the builder. It edits a copy of the card's engine clause and
+    /// offers only what that clause has. Apply checks the copy with the engine and puts it on the
+    /// card; until then the card is untouched, so Cancel needs to undo nothing. A setting left
+    /// alone stays exactly as the filter wrote it, including what the panel doesn't show.
+    /// </summary>
     public partial class ItemConfigPanelViewModel : ObservableObject
     {
+        /// <summary>The choice that asks for nothing.</summary>
+        public const string Any = "Any";
+
+        private static readonly int[] EveryAnte = [1, 2, 3, 4, 5, 6, 7, 8];
+
         private readonly FilterItem _item;
+        private readonly MotelyClause _clause;
         private readonly Action? _onApply;
         private readonly Action? _onClose;
+        private readonly PropertyInfo? _sourcesProperty;
+        private readonly object? _usualSources;
+
+        /// <param name="item">The card.</param>
+        /// <param name="clause">What the card saves as now (<see cref="FiltersModalViewModel.ClauseFor"/>).</param>
+        /// <param name="isScored">Whether the card is in Should, where a match earns its score.</param>
+        public ItemConfigPanelViewModel(
+            FilterItem item,
+            MotelyClause clause,
+            bool isScored,
+            Action? onApply = null,
+            Action? onClose = null
+        )
+        {
+            _item = item;
+            _clause = clause;
+            _onApply = onApply;
+            _onClose = onClose;
+            IsScored = isScored;
+
+            _label = clause.Label ?? "";
+            _score = clause.Score;
+            _minCount = clause.Min;
+            _onlyBestScores = clause is OrClause { Mode: LogicScoreMode.Max };
+            _edition = clause.GetEditionString() ?? Any;
+            _seal = clause.GetSealString() ?? Any;
+            _enhancement = clause.GetEnhancementString() ?? Any;
+            if (clause is StandardCardClause card)
+            {
+                _rank = card.Rank is { } rank ? PlayingCardNames.Label(rank) : Any;
+                _suit = card.Suit?.ToString() ?? Any;
+            }
+
+            var stickers = clause.GetStickerStrings() ?? [];
+            _isEternal = stickers.Contains("Eternal");
+            _isPerishable = stickers.Contains("Perishable");
+            _isRental = stickers.Contains("Rental");
+
+            var numbers = clause.GetAntes();
+            _rolls = NumberList.Format(numbers);
+            if (clause is BoosterPackClause offered)
+                _packOffers = NumberList.Format(offered.Rolls);
+            Antes = HasAntes
+                ? Enumerable.Range(0, Math.Max(8, numbers.DefaultIfEmpty().Max()) + 1)
+                    .Select(n => new NumberChoice(n, numbers.Contains(n)))
+                    .ToArray()
+                : [];
+
+            var sources = clause.GetType().GetProperty("Sources");
+            if (sources is not null && (Slots(sources.PropertyType, "ShopItems") ?? Slots(sources.PropertyType, "BoosterPacks")) is not null)
+            {
+                _sourcesProperty = sources;
+                _usualSources = clause.CreateFilterDesc().GetType()
+                    .GetField("DefaultSources", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                    ?.GetValue(null);
+                var written = sources.GetValue(clause);
+                _usesUsualSources = written is null;
+                _shopSlots = SlotText(written ?? _usualSources, "ShopItems");
+                _packs = SlotText(written ?? _usualSources, "BoosterPacks");
+                OtherSources = string.Join(", ", OtherSourceNames(written));
+            }
+
+            Preview = new FilterItem
+            {
+                Name = item.Name,
+                Type = item.Type,
+                Category = item.Category,
+                DisplayName = item.DisplayName,
+                ItemImage = item.ItemImage ?? CardFace.Art(clause),
+                Edition = item.Edition,
+                Stickers = item.Stickers,
+                Seal = item.Seal,
+                Enhancement = item.Enhancement,
+                IsInBannedItemsTray = item.IsInBannedItemsTray,
+            };
+        }
+
+        /// <summary>The card as it would look after Apply.</summary>
+        public FilterItem Preview { get; }
+
+        public string ItemName => CardFace.FullName(_clause);
 
         [ObservableProperty]
-        private string _itemName = "";
+        private string _label;
+
+        public bool IsScored { get; }
 
         [ObservableProperty]
-        private string? _label;
+        private decimal? _score;
 
         [ObservableProperty]
-        private int _score = 1;
+        private decimal? _minCount;
+
+        /// <summary>An "or" that scores can count every match in it, or only its best one.</summary>
+        public bool HasScoreMode => IsScored && _clause is OrClause;
 
         [ObservableProperty]
-        private int _minCount = 1;
+        private bool _onlyBestScores;
+
+        public bool HasEdition => Has("Edition");
+        public bool HasStickers => Has("Stickers");
+        public bool HasSeal => Has("Seal");
+        public bool HasEnhancement => Has("Enhancement");
+        public bool HasRankAndSuit => _clause is StandardCardClause;
+
+        // Playing cards are never Negative; it is offered only to show a filter that asks for it.
+        public IReadOnlyList<string> Editions =>
+            Choices<MotelyItemEdition>()
+                .Where(e => e != "Negative" || !HasRankAndSuit || _clause.GetEditionString() == e)
+                .ToArray();
+        public IReadOnlyList<string> Seals { get; } = Choices<MotelyItemSeal>();
+        public IReadOnlyList<string> Enhancements { get; } = Choices<MotelyItemEnhancement>();
+        public IReadOnlyList<string> Ranks { get; } = [Any, .. PlayingCardNames.Ranks];
+        public IReadOnlyList<string> Suits { get; } = [Any, .. PlayingCardNames.Suits];
 
         [ObservableProperty]
-        private string _edition = "None";
+        private string _edition;
 
         [ObservableProperty]
-        private string _seal = "None";
+        private string _seal;
 
         [ObservableProperty]
-        private string _enhancement = "None";
+        private string _enhancement;
 
         [ObservableProperty]
-        private string? _rank;
+        private string _rank = Any;
 
         [ObservableProperty]
-        private string? _suit;
+        private string _suit = Any;
 
         [ObservableProperty]
         private bool _isEternal;
@@ -48,581 +177,291 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private bool _isRental;
 
-        public bool IsLabelVisible => _item?.Status == FilterItemStatus.ShouldHave;
-        public bool IsScoreVisible => _item?.Status == FilterItemStatus.ShouldHave;
-        public bool IsMinCountVisible => _item?.Status == FilterItemStatus.MustHave;
+        public bool HasAntes => _clause is IAnteScopedClause;
 
-        public bool IsEditionVisible =>
-            _item?.ItemType == "Joker"
-            || _item?.ItemType == "SoulJoker"
-            || _item?.ItemType == "StandardCard";
+        /// <summary>Antes 0 to 8, and on to the last one the filter names.</summary>
+        public IReadOnlyList<NumberChoice> Antes { get; }
 
-        public bool IsStickersVisible =>
-            _item?.ItemType == "Joker" || _item?.ItemType == "SoulJoker";
-
-        public bool IsSealVisible => _item?.ItemType == "StandardCard";
-        public bool IsEnhancementVisible => _item?.ItemType == "StandardCard";
-        public bool IsRankSuitVisible => _item?.ItemType == "StandardCard";
-
-        // Additional YAML item types
-        public bool IsTarotCardVisible => _item?.ItemType == "TarotCard";
-        public bool IsPlanetCardVisible => _item?.ItemType == "PlanetCard";
-        public bool IsSpectralCardVisible => _item?.ItemType == "SpectralCard";
-        public bool IsBossBlindVisible => _item?.ItemType == "BossBlind";
-        public bool IsVoucherVisible => _item?.ItemType == "Voucher";
-        public bool IsTagVisible => _item?.ItemType == "Tag";
-
-        // Antes checkboxes
-        [ObservableProperty]
-        private bool _allAntesSelected = true;
+        /// <summary>Lucky card, Wheel of Fortune and the like count rolls, not antes.</summary>
+        public bool HasRolls => _clause is IRollScopedClause && !HasAntes;
 
         [ObservableProperty]
-        private bool _ante1Selected = false;
+        private string _rolls;
+
+        /// <summary>A booster pack clause looks at some of an ante's packs: the first two, when the filter doesn't say.</summary>
+        public bool HasPackOffers => _clause is BoosterPackClause;
 
         [ObservableProperty]
-        private bool _ante2Selected = false;
+        private string _packOffers = "";
 
-        [ObservableProperty]
-        private bool _ante3Selected = false;
+        public bool HasSources => _sourcesProperty is not null;
+        public bool HasShopSlots => _sourcesProperty is not null && Slots(_sourcesProperty.PropertyType, "ShopItems") is not null;
+        public bool HasPacks => _sourcesProperty is not null && Slots(_sourcesProperty.PropertyType, "BoosterPacks") is not null;
 
-        [ObservableProperty]
-        private bool _ante4Selected = false;
-
-        [ObservableProperty]
-        private bool _ante5Selected = false;
-
-        [ObservableProperty]
-        private bool _ante6Selected = false;
-
-        [ObservableProperty]
-        private bool _ante7Selected = false;
-
-        [ObservableProperty]
-        private bool _ante8Selected = false;
-
-        // Shop slots checkboxes
-        [ObservableProperty]
-        private bool _allShopSlotsSelected = true;
-
-        [ObservableProperty]
-        private bool _shopSlot1Selected = false;
-
-        [ObservableProperty]
-        private bool _shopSlot2Selected = false;
-
-        [ObservableProperty]
-        private bool _shopSlot3Selected = false;
-
-        [ObservableProperty]
-        private bool _shopSlot4Selected = false;
-
-        // Pack positions checkboxes
-        [ObservableProperty]
-        private bool _allPackPositionsSelected = true;
-
-        [ObservableProperty]
-        private bool _packPos1Selected = false;
-
-        [ObservableProperty]
-        private bool _packPos2Selected = false;
-
-        [ObservableProperty]
-        private bool _packPos3Selected = false;
-
-        [ObservableProperty]
-        private bool _packPos4Selected = false;
-
-        [ObservableProperty]
-        private bool _packPos5Selected = false;
-
-        // Sources checkboxes - according to YAML schema: "shop", "pack", "tag", "voucher"
-        [ObservableProperty]
-        private bool _sourceShop = true;
-
-        [ObservableProperty]
-        private bool _sourcePack = true;
-
-        [ObservableProperty]
-        private bool _sourceTag = true;
-
-        [ObservableProperty]
-        private bool _sourceVoucher = true;
-
-        // Nested logic conditions for YAML and/or groups
-        [ObservableProperty]
-        private bool _enableAndGroup = false;
-
-        [ObservableProperty]
-        private bool _enableOrGroup = false;
-
-        public ItemConfigPanelViewModel(
-            FilterItem item,
-            Action? onApply = null,
-            Action? onClose = null
-        )
+        /// <summary>Where the engine looks when the filter doesn't say.</summary>
+        public string UsualSourcesText
         {
-            _item = item;
-            _onApply = onApply;
-            _onClose = onClose;
-
-            // Initialize from item
-            ItemName = item.DisplayName;
-            Label = item.Label;
-            Score = item.Score > 0 ? item.Score : 1;
-            MinCount = item.MinCount > 0 ? item.MinCount : 1;
-
-            // Initialize edition, seal, enhancement, rank, suit
-            Edition = item.Edition ?? "None";
-            Seal = item.Seal ?? "None";
-            Enhancement = item.Enhancement ?? "None";
-            Rank = item.Rank;
-            Suit = item.Suit;
-
-            // Initialize stickers
-            if (item.Stickers is not null)
+            get
             {
-                IsEternal = item.Stickers.Contains("eternal");
-                IsPerishable = item.Stickers.Contains("perishable");
-                IsRental = item.Stickers.Contains("rental");
-            }
-
-            // Load antes configuration
-            if (item.Antes is not null && item.Antes.Length > 0)
-            {
-                AllAntesSelected = false;
-                Ante1Selected = item.Antes.Contains(1);
-                Ante2Selected = item.Antes.Contains(2);
-                Ante3Selected = item.Antes.Contains(3);
-                Ante4Selected = item.Antes.Contains(4);
-                Ante5Selected = item.Antes.Contains(5);
-                Ante6Selected = item.Antes.Contains(6);
-                Ante7Selected = item.Antes.Contains(7);
-                Ante8Selected = item.Antes.Contains(8);
-            }
-
-            // Load shop slots configuration
-            if (item.ShopSlots is not null && item.ShopSlots.Length > 0)
-            {
-                AllShopSlotsSelected = false;
-                ShopSlot1Selected = item.ShopSlots.Contains(1);
-                ShopSlot2Selected = item.ShopSlots.Contains(2);
-                ShopSlot3Selected = item.ShopSlots.Contains(3);
-                ShopSlot4Selected = item.ShopSlots.Contains(4);
-            }
-
-            // Load pack positions configuration
-            if (item.PackPositions is not null && item.PackPositions.Length > 0)
-            {
-                AllPackPositionsSelected = false;
-                PackPos1Selected = item.PackPositions.Contains(1);
-                PackPos2Selected = item.PackPositions.Contains(2);
-                PackPos3Selected = item.PackPositions.Contains(3);
-                PackPos4Selected = item.PackPositions.Contains(4);
-                PackPos5Selected = item.PackPositions.Contains(5);
-            }
-
-            // Load sources configuration according to YAML schema
-            if (item.Sources is not null && item.Sources.Length > 0)
-            {
-                SourceShop = item.Sources.Contains("shop");
-                SourcePack = item.Sources.Contains("pack");
-                SourceTag = item.Sources.Contains("tag");
-                SourceVoucher = item.Sources.Contains("voucher");
-            }
-            else
-            {
-                // Default to all sources if none specified
-                SourceShop = true;
-                SourcePack = true;
-                SourceTag = true;
-                SourceVoucher = true;
-            }
-
-            // Load nested logic conditions
-            EnableAndGroup = item.AndConditions is not null && item.AndConditions.Length > 0;
-            EnableOrGroup = item.OrConditions is not null && item.OrConditions.Length > 0;
-        }
-
-        partial void OnAllAntesSelectedChanged(bool value)
-        {
-            if (value)
-            {
-                // Uncheck all individual antes when "All" is selected
-                Ante1Selected = false;
-                Ante2Selected = false;
-                Ante3Selected = false;
-                Ante4Selected = false;
-                Ante5Selected = false;
-                Ante6Selected = false;
-                Ante7Selected = false;
-                Ante8Selected = false;
+                var shop = SlotText(_usualSources, "ShopItems");
+                var packs = SlotText(_usualSources, "BoosterPacks");
+                return (shop, packs) switch
+                {
+                    ("", "") => "The usual places",
+                    (_, "") => $"The usual places: shop slots {shop}",
+                    ("", _) => $"The usual places: packs {packs}",
+                    _ => $"The usual places: shop slots {shop}, packs {packs}",
+                };
             }
         }
 
-        partial void OnAllShopSlotsSelectedChanged(bool value)
-        {
-            if (value)
-            {
-                ShopSlot1Selected = false;
-                ShopSlot2Selected = false;
-                ShopSlot3Selected = false;
-                ShopSlot4Selected = false;
-            }
-        }
+        [ObservableProperty]
+        private bool _usesUsualSources = true;
 
-        partial void OnAllPackPositionsSelectedChanged(bool value)
-        {
-            if (value)
-            {
-                PackPos1Selected = false;
-                PackPos2Selected = false;
-                PackPos3Selected = false;
-                PackPos4Selected = false;
-                PackPos5Selected = false;
-            }
-        }
+        [ObservableProperty]
+        private string _shopSlots = "";
 
-        partial void OnItemNameChanged(string value)
-        {
-            if (_item is not null)
-            {
-                _item.DisplayName = value;
-            }
-        }
+        [ObservableProperty]
+        private string _packs = "";
 
-        partial void OnLabelChanged(string? value)
-        {
-            if (_item is not null)
-            {
-                _item.Label = value;
-            }
-        }
+        /// <summary>Sources the filter names that have no box here; Apply keeps them.</summary>
+        public string OtherSources { get; } = "";
 
-        partial void OnScoreChanged(int value)
-        {
-            if (_item is not null)
-            {
-                _item.Score = value;
-            }
-        }
+        /// <summary>Why Apply was refused, or null.</summary>
+        [ObservableProperty]
+        private string? _error;
 
-        partial void OnMinCountChanged(int value)
-        {
-            if (_item is not null)
-            {
-                _item.MinCount = value;
-            }
-        }
+        partial void OnEditionChanged(string value) => Redraw();
 
-        partial void OnEditionChanged(string value)
-        {
-            if (_item is not null)
-            {
-                _item.Edition = value == "None" ? null : value;
-                UpdatePreviewImage();
-            }
-        }
+        partial void OnSealChanged(string value) => Redraw();
 
-        partial void OnSealChanged(string value)
-        {
-            if (_item is not null)
-            {
-                _item.Seal = value == "None" ? null : value;
-                UpdatePreviewImage();
-            }
-        }
+        partial void OnEnhancementChanged(string value) => Redraw();
 
-        partial void OnEnhancementChanged(string value)
-        {
-            if (_item is not null)
-            {
-                _item.Enhancement = value == "None" ? null : value;
-                UpdatePreviewImage();
-            }
-        }
+        partial void OnRankChanged(string value) => Redraw();
 
-        partial void OnRankChanged(string? value)
-        {
-            if (_item is not null)
-            {
-                _item.Rank = value;
-                UpdatePreviewImage();
-            }
-        }
+        partial void OnSuitChanged(string value) => Redraw();
 
-        partial void OnSuitChanged(string? value)
-        {
-            if (_item is not null)
-            {
-                _item.Suit = value;
-                UpdatePreviewImage();
-            }
-        }
+        partial void OnIsRentalChanged(bool value) => Redraw();
 
-        private void UpdatePreviewImage()
-        {
-            if (_item is null)
-                return;
-
-            if (_item.Category == "Playing Cards" || _item.ItemType == "StandardCard")
-            {
-                var suit = _item.Suit ?? "Spades";
-                var rank = _item.Rank ?? "Ace";
-                _item.ItemImage = Services.SpriteService.Instance.GetPlayingCardImage(
-                    suit,
-                    rank,
-                    _item.Enhancement,
-                    _item.Seal,
-                    _item.Edition
-                );
-            }
-            else
-            {
-                // Use the robust GetItemImage helper
-                _item.ItemImage = Services.SpriteService.Instance.GetItemImage(
-                    _item.Name,
-                    _item.ItemType
-                );
-            }
-        }
-
+        // A joker is never both.
         partial void OnIsEternalChanged(bool value)
         {
-            UpdateStickers();
+            if (value)
+                IsPerishable = false;
+            Redraw();
         }
 
         partial void OnIsPerishableChanged(bool value)
         {
-            UpdateStickers();
+            if (value)
+                IsEternal = false;
+            Redraw();
         }
 
-        partial void OnIsRentalChanged(bool value)
+        private void Redraw()
         {
-            UpdateStickers();
+            Preview.Edition = ValueOrNull(Edition);
+            Preview.Stickers = Stickers();
+            Preview.Seal = ValueOrNull(Seal);
+            Preview.Enhancement = ValueOrNull(Enhancement);
+            Preview.ItemImage = Picture() ?? Preview.ItemImage;
         }
 
-        private void UpdateStickers()
+        private Avalonia.Media.IImage? Picture()
         {
-            if (_item is null)
-                return;
-            var stickers = new System.Collections.Generic.List<string>();
-            if (IsEternal)
-                stickers.Add("eternal");
-            if (IsPerishable)
-                stickers.Add("perishable");
-            if (IsRental)
-                stickers.Add("rental");
-            _item.Stickers = stickers.Count > 0 ? stickers : null;
+            if (HasRankAndSuit)
+                return SpriteService.Instance.GetPlayingCardImage(
+                    ValueOrNull(Suit) ?? "Spades",
+                    ValueOrNull(Rank) ?? "10",
+                    ValueOrNull(Enhancement),
+                    ValueOrNull(Seal)
+                );
+            if (!HasEdition)
+                return null;
+            var joker = _clause.ShallowCopy();
+            SetDecoration(joker, "Edition", Edition, joker.GetEditionString(), joker.SetEditionString);
+            return CardFace.Art(joker);
+        }
 
-            // CRITICAL: Update the preview images for the stickers too!
-            UpdatePreviewImage();
+        [RelayCommand]
+        private void AllAntes()
+        {
+            foreach (var ante in Antes)
+                ante.IsSelected = EveryAnte.Contains(ante.Number);
         }
 
         [RelayCommand]
         private void Apply()
         {
-            // Update all item properties from current ViewModel state
-            _item.Label = Label;
-            _item.Score = Score;
-            _item.MinCount = MinCount;
+            Error = null;
+            var clause = _clause.ShallowCopy();
+            Error = Edit(clause) ?? Refusal(clause);
+            if (Error is not null)
+                return;
 
-            // Save antes configuration
-            if (AllAntesSelected)
+            _item.Clause = clause;
+            _item.Label = clause.Label;
+            _item.Score = clause.Score;
+            _item.MinCount = clause.Min;
+            _item.Antes = clause.GetAntes();
+            _item.Edition = clause.GetEditionString();
+            _item.Stickers = clause.GetStickerStrings()?.Select(s => s.ToLowerInvariant()).ToList();
+            _item.Seal = clause.GetSealString();
+            _item.Enhancement = clause.GetEnhancementString();
+            _item.ItemImage = Preview.ItemImage;
+            if (HasRankAndSuit)
             {
-                _item.Antes = null; // null means "all antes"
+                _item.Rank = ValueOrNull(Rank);
+                _item.Suit = ValueOrNull(Suit);
+                _item.DisplayName = CardFace.Name(clause);
             }
-            else
-            {
-                var antes = new System.Collections.Generic.List<int>();
-                if (Ante1Selected)
-                    antes.Add(1);
-                if (Ante2Selected)
-                    antes.Add(2);
-                if (Ante3Selected)
-                    antes.Add(3);
-                if (Ante4Selected)
-                    antes.Add(4);
-                if (Ante5Selected)
-                    antes.Add(5);
-                if (Ante6Selected)
-                    antes.Add(6);
-                if (Ante7Selected)
-                    antes.Add(7);
-                if (Ante8Selected)
-                    antes.Add(8);
-                _item.Antes = antes.Count > 0 ? antes.ToArray() : null;
-            }
-
-            // Save shop slots configuration
-            if (AllShopSlotsSelected)
-            {
-                _item.ShopSlots = null; // null means "all slots"
-            }
-            else
-            {
-                var slots = new System.Collections.Generic.List<int>();
-                if (ShopSlot1Selected)
-                    slots.Add(1);
-                if (ShopSlot2Selected)
-                    slots.Add(2);
-                if (ShopSlot3Selected)
-                    slots.Add(3);
-                if (ShopSlot4Selected)
-                    slots.Add(4);
-                _item.ShopSlots = slots.Count > 0 ? slots.ToArray() : null;
-            }
-
-            // Save pack positions configuration
-            if (AllPackPositionsSelected)
-            {
-                _item.PackPositions = null; // null means "all positions"
-            }
-            else
-            {
-                var positions = new System.Collections.Generic.List<int>();
-                if (PackPos1Selected)
-                    positions.Add(1);
-                if (PackPos2Selected)
-                    positions.Add(2);
-                if (PackPos3Selected)
-                    positions.Add(3);
-                if (PackPos4Selected)
-                    positions.Add(4);
-                if (PackPos5Selected)
-                    positions.Add(5);
-                _item.PackPositions = positions.Count > 0 ? positions.ToArray() : null;
-            }
-
-            // Save sources configuration according to YAML schema
-            var sources = new System.Collections.Generic.List<string>();
-            if (SourceShop)
-                sources.Add("shop");
-            if (SourcePack)
-                sources.Add("pack");
-            if (SourceTag)
-                sources.Add("tag");
-            if (SourceVoucher)
-                sources.Add("voucher");
-            _item.Sources = sources.Count > 0 ? sources.ToArray() : null;
-
-            // Save edition, seal, enhancement, rank, suit - validate against YAML schema
-            _item.Edition = ValidateEdition(Edition);
-            _item.Seal = ValidateSeal(Seal);
-            _item.Enhancement = ValidateEnhancement(Enhancement);
-            _item.Rank = ValidateRank(Rank);
-            _item.Suit = ValidateSuit(Suit);
-
-            // Save stickers
-            var stickers = new System.Collections.Generic.List<string>();
-            if (IsEternal)
-                stickers.Add("eternal");
-            if (IsPerishable)
-                stickers.Add("perishable");
-            if (IsRental)
-                stickers.Add("rental");
-            _item.Stickers = stickers.Count > 0 ? stickers : null;
-
-            // Save nested logic conditions
-            _item.AndConditions = EnableAndGroup ? new FilterItem[0] : null; // Placeholder for future implementation
-            _item.OrConditions = EnableOrGroup ? new FilterItem[0] : null; // Placeholder for future implementation
 
             _onApply?.Invoke();
             _onClose?.Invoke();
         }
 
         [RelayCommand]
-        private void Reset()
-        {
-            Label = null;
-            Score = 1;
-            MinCount = 1;
-            Edition = "None";
-            Seal = "None";
-            Enhancement = "None";
-            Rank = null;
-            Suit = null;
-            IsEternal = false;
-            IsPerishable = false;
-            IsRental = false;
-            AllAntesSelected = true;
-            AllShopSlotsSelected = true;
-            AllPackPositionsSelected = true;
-            SourceShop = true;
-            SourcePack = true;
-            SourceTag = true;
-            SourceVoucher = true;
-            EnableAndGroup = false;
-            EnableOrGroup = false;
-        }
+        private void Cancel() => _onClose?.Invoke();
 
-        [RelayCommand]
-        private void Close()
+        /// <summary>Put what was changed on the clause; returns what is wrong with it, or null.</summary>
+        private string? Edit(MotelyClause clause)
         {
-            _onClose?.Invoke();
-        }
+            clause.Label = string.IsNullOrWhiteSpace(Label) ? null : Label.Trim();
+            clause.Score = (int)(Score ?? 1);
+            clause.Min = (int)(MinCount ?? 1);
+            if (HasScoreMode)
+                ((OrClause)clause).Mode = OnlyBestScores ? LogicScoreMode.Max : LogicScoreMode.Sum;
 
-        [RelayCommand]
-        private void Cancel()
-        {
-            _onClose?.Invoke();
-        }
+            SetDecoration(clause, "Edition", Edition, _clause.GetEditionString(), clause.SetEditionString);
+            SetDecoration(clause, "Seal", Seal, _clause.GetSealString(), clause.SetSealString);
+            SetDecoration(clause, "Enhancement", Enhancement, _clause.GetEnhancementString(), clause.SetEnhancementString);
 
-        // YAML Schema Validation Methods
-        private string? ValidateEdition(string? edition)
-        {
-            var validEditions = new[] { "Foil", "Holographic", "Polychrome", "Negative" };
-            return (edition != "None" && validEditions.Contains(edition)) ? edition : null;
-        }
+            var stickers = Stickers() ?? [];
+            if (!stickers.ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(_clause.GetStickerStrings() ?? []))
+                clause.SetStickerStrings([.. stickers]);
 
-        private string? ValidateSeal(string? seal)
-        {
-            var validSeals = new[] { "Red", "Blue", "Gold", "Purple" };
-            return (seal != "None" && validSeals.Contains(seal)) ? seal : null;
-        }
-
-        private string? ValidateEnhancement(string? enhancement)
-        {
-            var validEnhancements = new[]
+            if (clause is StandardCardClause card)
             {
-                "Bonus",
-                "Mult",
-                "Wild",
-                "Glass",
-                "Steel",
-                "Stone",
-                "Lucky",
-                "Gold",
-            };
-            return (enhancement != "None" && validEnhancements.Contains(enhancement))
-                ? enhancement
-                : null;
-        }
+                var rank = PlayingCardNames.ParseRank(Rank);
+                var suit = PlayingCardNames.ParseSuit(Suit);
+                if (rank != card.Rank || suit != card.Suit)
+                {
+                    card.Card = null; // the whole-card name, which would now say something else
+                    card.Rank = rank;
+                    card.Suit = suit;
+                }
+            }
 
-        private string? ValidateRank(string? rank)
-        {
-            var validRanks = new[]
+            if (HasAntes)
             {
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-                "10",
-                "J",
-                "Q",
-                "K",
-                "A",
-            };
-            return validRanks.Contains(rank) ? rank : null;
+                var antes = Antes.Where(a => a.IsSelected).Select(a => a.Number).ToArray();
+                if (antes.Length == 0)
+                    return "Pick at least one ante.";
+                if (!antes.ToHashSet().SetEquals(_clause.GetAntes()))
+                    clause.SetAntes(antes);
+            }
+            else if (HasRolls)
+            {
+                if (!NumberList.TryParse(Rolls, out var rolls) || rolls.Length == 0)
+                    return "Rolls: write numbers like 0-3, 5.";
+                if (!rolls.ToHashSet().SetEquals(_clause.GetAntes()))
+                    clause.SetAntes(rolls);
+            }
+
+            if (clause is BoosterPackClause offered)
+            {
+                if (!NumberList.TryParse(PackOffers, out var packs) || packs.Length == 0)
+                    return "Which packs: write numbers like 0-3, 5.";
+                if (!packs.ToHashSet().SetEquals(offered.Rolls))
+                    offered.Rolls = packs;
+            }
+
+            return HasSources ? EditSources(clause) : null;
         }
 
-        private string? ValidateSuit(string? suit)
+        private string? EditSources(MotelyClause clause)
         {
-            var validSuits = new[] { "Hearts", "Diamonds", "Clubs", "Spades" };
-            return validSuits.Contains(suit) ? suit : null;
+            var property = _sourcesProperty!;
+            if (UsesUsualSources)
+            {
+                property.SetValue(clause, null);
+                return null;
+            }
+
+            if (!NumberList.TryParse(ShopSlots, out var shop))
+                return "Shop slots: write numbers like 0-3, 5.";
+            if (!NumberList.TryParse(Packs, out var packs))
+                return "Booster packs: write numbers like 0-3, 5.";
+            if (shop.Length == 0 && packs.Length == 0 && OtherSources.Length == 0)
+                return "Pick a shop slot or a pack, or use the usual places.";
+
+            var written = property.GetValue(clause);
+            var sources = written?.ShallowCopy() ?? Activator.CreateInstance(property.PropertyType)!;
+            foreach (var (name, slots) in new[] { ("ShopItems", shop), ("BoosterPacks", packs) })
+                if (Slots(sources.GetType(), name) is { } box && !slots.ToHashSet().SetEquals((int[])box.GetValue(sources)!))
+                    box.SetValue(sources, slots);
+            property.SetValue(clause, sources);
+            return null;
         }
+
+        /// <summary>What the engine says against a filter with just this clause, or null.</summary>
+        private string? Refusal(MotelyClause clause)
+        {
+            var config = new JamlConfig { Name = "Card" };
+            (IsScored ? config.Should : config.Must).Add(clause);
+            try
+            {
+                return FilterCheck.TryCheck(JamlConfigText.ToJaml(config), out _, out _, out var error)
+                    ? null
+                    : Regex.Replace(error, @"^JAML line \d+: ", "");
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                return ex.Message;
+            }
+        }
+
+        private List<string>? Stickers()
+        {
+            var stickers = new List<string>();
+            if (IsEternal)
+                stickers.Add("eternal");
+            if (IsPerishable)
+                stickers.Add("perishable");
+            if (IsRental)
+                stickers.Add("rental");
+            return stickers.Count > 0 ? stickers : null;
+        }
+
+        private bool Has(string property) => _clause.GetType().GetProperty(property) is { CanWrite: true };
+
+        private static void SetDecoration(MotelyClause clause, string property, string value, string? was, Action<string> set)
+        {
+            if (value == (was ?? Any))
+                return;
+            if (value == Any)
+                clause.ClearDecoration(property);
+            else
+                set(value);
+        }
+
+        private static string? ValueOrNull(string value) => value == Any ? null : value;
+
+        private static string[] Choices<T>()
+            where T : struct, Enum => [Any, .. Enum.GetNames<T>().Where(name => name != "None")];
+
+        private static PropertyInfo? Slots(Type sources, string name) =>
+            sources.GetProperty(name) is { } property && property.PropertyType == typeof(int[]) ? property : null;
+
+        private static string SlotText(object? sources, string name) =>
+            sources is not null && Slots(sources.GetType(), name)?.GetValue(sources) is int[] slots ? NumberList.Format(slots) : "";
+
+        private static IEnumerable<string> OtherSourceNames(object? sources) =>
+            sources is null
+                ? []
+                : sources.GetType().GetProperties()
+                    .Where(p => p.Name is not ("ShopItems" or "BoosterPacks"))
+                    .Where(p => p.GetValue(sources) is int[] { Length: > 0 } or true)
+                    .Select(p => JamlConfigText.Camel(p.Name));
     }
 }

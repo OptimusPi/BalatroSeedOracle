@@ -11,6 +11,8 @@ public sealed class AppHomeTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "bso-apphome-" + Guid.NewGuid().ToString("N"));
 
+    private string _user => Path.Combine(_root, "user");
+
     public AppHomeTests() => Directory.CreateDirectory(_root);
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -33,7 +35,7 @@ public sealed class AppHomeTests : IDisposable
         Filters("repo");
         var exe = Dir("repo", "src", "app", "bin", "Debug");
 
-        Assert.Equal(repo, AppHome.Resolve(null, repo, exe));
+        Assert.Equal(repo, AppHome.Resolve(null, repo, exe, _user));
     }
 
     [Fact]
@@ -44,7 +46,7 @@ public sealed class AppHomeTests : IDisposable
         Filters("repo");
         var exe = Dir("repo", "src", "app", "bin", "Debug");
 
-        Assert.Equal(repo, AppHome.Resolve(null, exe, exe));
+        Assert.Equal(repo, AppHome.Resolve(null, exe, exe, _user));
     }
 
     [Fact]
@@ -55,7 +57,7 @@ public sealed class AppHomeTests : IDisposable
         Filters("outer", "inner");
         var exe = Dir("outer", "inner", "bin");
 
-        Assert.Equal(inner, AppHome.Resolve(null, exe, exe));
+        Assert.Equal(inner, AppHome.Resolve(null, exe, exe, _user));
     }
 
     [Fact]
@@ -67,7 +69,7 @@ public sealed class AppHomeTests : IDisposable
         Dir("repo", "src", "app", AppHome.MarkerFolder);
         var exe = Dir("repo", "src", "app", "bin");
 
-        Assert.Equal(repo, AppHome.Resolve(null, exe, exe));
+        Assert.Equal(repo, AppHome.Resolve(null, exe, exe, _user));
     }
 
     [Fact]
@@ -76,7 +78,7 @@ public sealed class AppHomeTests : IDisposable
         var launch = Dir("somewhere");
         var exe = Dir("elsewhere", "bin");
 
-        Assert.Equal(launch, AppHome.Resolve(null, launch, exe));
+        Assert.Equal(launch, AppHome.Resolve(null, launch, exe, _user));
     }
 
     [Fact]
@@ -86,7 +88,43 @@ public sealed class AppHomeTests : IDisposable
         var repo = Dir("repo");
         Filters("repo");
 
-        Assert.Equal(chosen, AppHome.Resolve(chosen, repo, repo));
-        Assert.Equal(repo, AppHome.Resolve(Path.Combine(_root, "missing"), repo, repo));
+        Assert.Equal(chosen, AppHome.Resolve(chosen, repo, repo, _user));
+        Assert.Equal(repo, AppHome.Resolve(Path.Combine(_root, "missing"), repo, repo, _user));
+    }
+
+    [Fact]
+    public void An_installed_copy_uses_the_users_folder()
+    {
+        var exe = Dir("Program Files", "app");
+        Dir("Program Files", "app", AppHome.StarterFolder);
+
+        Assert.Equal(_user, AppHome.Resolve(null, exe, exe, _user));
+    }
+
+    [Fact]
+    public void A_launch_directory_that_cannot_be_written_falls_back_to_the_users_folder()
+    {
+        var exe = Dir("app");
+
+        Assert.Equal(_user, AppHome.Resolve(null, Path.Combine(_root, "missing"), exe, _user));
+    }
+
+    [Fact]
+    public void Starter_filters_are_copied_once_and_never_overwrite_or_return()
+    {
+        var exe = Dir("app");
+        var starters = Dir("app", AppHome.StarterFolder);
+        File.WriteAllText(Path.Combine(starters, "a.yaml"), "name: a\n");
+        File.WriteAllText(Path.Combine(starters, "b.yaml"), "name: b\n");
+
+        AppHome.PrepareUserHome(_user, exe);
+        var filters = Path.Combine(_user, AppHome.MarkerFolder);
+        Assert.Equal(2, Directory.GetFiles(filters).Length);
+
+        File.WriteAllText(Path.Combine(filters, "a.yaml"), "name: mine\n");
+        File.Delete(Path.Combine(filters, "b.yaml"));
+        AppHome.PrepareUserHome(_user, exe);
+
+        Assert.Equal("name: mine\n", File.ReadAllText(Assert.Single(Directory.GetFiles(filters))));
     }
 }

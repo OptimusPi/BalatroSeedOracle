@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Avalonia.Media;
 using AvaloniaEdit.CodeCompletion;
 using AvaloniaEdit.Document;
@@ -71,88 +70,4 @@ public static class JamlAutocompletionHelper
     /// <summary>Keys complete as <c>key: </c> so the value can be typed straight away.</summary>
     private static string SuffixFor(JamlCompletion completion) =>
         completion.Kind == JamlCompletionKind.Value ? "" : ": ";
-}
-
-/// <summary>
-/// Context-aware completions for the JSON filter editor. JSON is JAML, so the vocabulary is the
-/// engine's again: after an opening quote in key position, root keys at the top level and clause
-/// keys inside a clause object; after <c>"key": "</c>, the names that key takes.
-/// </summary>
-public static class JsonAutocompletionHelper
-{
-    public static IReadOnlyList<ICompletionData> GetCompletionsForContext(string textBeforeCursor)
-    {
-        textBeforeCursor ??= "";
-
-        // Value position: "boss": "The   or   "jokers": ["Blue
-        var value = Regex.Match(textBeforeCursor, "\"(?<key>\\w+)\"\\s*:\\s*(\\[\\s*(\"\\w*\"\\s*,\\s*)*)?\"(?<typed>\\w*)$");
-        if (value.Success)
-        {
-            var key = value.Groups["key"].Value;
-            var enumType = FilterVocabulary.IsDiscriminator(key)
-                ? FilterVocabulary.ValueEnumType(key)
-                : FilterVocabulary.EnumTypeForKey(key);
-            if (enumType is null)
-                return [];
-            return Wrap(Enum.GetNames(enumType), value.Groups["typed"].Value, JamlCompletionKind.Value, enumType.Name);
-        }
-
-        // Key position: an opening quote right after "{" or "," (whitespace allowed).
-        var key2 = Regex.Match(textBeforeCursor, "[{,]\\s*\"(?<typed>\\w*)$");
-        if (!key2.Success)
-            return [];
-        var typed = key2.Groups["typed"].Value;
-        var depth = ObjectDepth(textBeforeCursor);
-        if (depth <= 1)
-            return Wrap(FilterVocabulary.RootKeys, typed, JamlCompletionKind.RootKey, "filter key");
-
-        // Inside a clause object: the clause keys, plus the keys of a clause already named in it.
-        var objectStart = textBeforeCursor.LastIndexOf('{');
-        var named = Regex.Matches(textBeforeCursor[Math.Max(0, objectStart)..], "\"(?<k>\\w+)\"\\s*:")
-            .Select(m => m.Groups["k"].Value)
-            .FirstOrDefault(FilterVocabulary.IsDiscriminator);
-        var names = named is null
-            ? JamlLanguage.SingularDiscriminators()
-            : FilterVocabulary.ClauseKeysFor(named).Where(k => !FilterVocabulary.IsDiscriminator(k)).ToList();
-        return Wrap(names, typed, named is null ? JamlCompletionKind.ClauseKey : JamlCompletionKind.Property, named ?? "clause");
-    }
-
-    private static IReadOnlyList<ICompletionData> Wrap(
-        IEnumerable<string> names,
-        string typed,
-        JamlCompletionKind kind,
-        string detail
-    ) =>
-        [
-            .. names
-                .Where(n => typed.Length == 0 || n.Contains(typed, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(n => n.StartsWith(typed, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
-                .Select(n => new JamlCompletionData(new JamlCompletion(n, kind, detail))),
-        ];
-
-    /// <summary>How many objects are open at the end of <paramref name="text"/> (strings skipped).</summary>
-    private static int ObjectDepth(string text)
-    {
-        var depth = 0;
-        var inString = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (inString)
-            {
-                if (c == '\\')
-                    i++;
-                else if (c == '"')
-                    inString = false;
-                continue;
-            }
-            if (c == '"')
-                inString = true;
-            else if (c == '{')
-                depth++;
-            else if (c == '}')
-                depth--;
-        }
-        return depth;
-    }
 }

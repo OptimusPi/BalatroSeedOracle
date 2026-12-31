@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The app. One project, one process, desktop only. -->
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>BalatroSeedOracle</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>BalatroSeedOracle.ico</ApplicationIcon>
@@ -31,10 +31,8 @@
     <PackageReference Include="Avalonia.Controls.TreeDataGrid" />
     <PackageReference Include="Avalonia.Controls.WebView" />
     <PackageReference Include="AvaloniaEdit.TextMate" />
-    <PackageReference Include="MessageBox.Avalonia" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="System.IO.Packaging" />
@@ -45,6 +43,12 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\JimbosAnteMarkupLanguage\Motely\Motely.csproj" />
+  </ItemGroup>
+  <!-- The filters an installed copy starts with; AppHome copies them to the user's own folder. -->
+  <ItemGroup>
+    <None Include="..\..\YamlFilters\*.yaml;..\..\YamlFilters\*.yml;..\..\YamlFilters\*.jaml"
+          Link="StarterFilters\%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />

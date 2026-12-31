@@ -19,141 +19,19 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BalatroSeedOracle.ViewModels.FilterTabs
 {
-    /// <summary>
-    /// UI state enum for Phase 2 state system
-    /// Controls which parts of the UI are visible and how they're displayed
-    /// </summary>
-    public enum EditingState
-    {
-        Default, // Normal view - all sections visible at normal size
-        DragActive, // User is dragging - show overlays
-        ClauseEdit, // Editing OR/AND clause - expand to full column
-        ScoreEdit, // Editing score list - expand to full column
-    }
-
     public partial class VisualBuilderTabViewModel : ObservableObject
     {
         private readonly FiltersModalViewModel? _parentViewModel;
 
         // Auto-save debouncing
         private CancellationTokenSource? _autoSaveCts;
-        private Task? _autoSaveTask;
         private const int AutoSaveDebounceMs = 500;
-
-        // Prevent JSON auto-generation during filter load
-        private bool _isLoadingFilter = false;
-
-        /// <summary>
-        /// Enable loading mode to prevent JSON auto-generation during filter load
-        /// </summary>
-        public void BeginFilterLoad()
-        {
-            _isLoadingFilter = true;
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                "🔒 Filter loading started - JSON auto-generation disabled"
-            );
-        }
-
-        /// <summary>
-        /// Disable loading mode to re-enable JSON auto-generation
-        /// </summary>
-        public void EndFilterLoad()
-        {
-            _isLoadingFilter = false;
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                "🔓 Filter loading complete - JSON auto-generation enabled"
-            );
-        }
 
         [ObservableProperty]
         private string _autoSaveStatus = "";
 
         [ObservableProperty]
-        private bool _isAutoSaving = false;
-
-        [ObservableProperty]
         private string _searchFilter = "";
-
-        [ObservableProperty]
-        private bool _isLoading = true;
-
-        // Phase 2: UI State Management
-        [ObservableProperty]
-        private EditingState _currentEditingState = EditingState.Default;
-
-        // Computed properties for state-based visibility
-        public bool IsDefaultState => CurrentEditingState == EditingState.Default;
-        public bool IsDragActiveState => CurrentEditingState == EditingState.DragActive;
-        public bool IsClauseEditState => CurrentEditingState == EditingState.ClauseEdit;
-        public bool IsScoreEditState => CurrentEditingState == EditingState.ScoreEdit;
-
-        // Computed properties for layout control
-        public bool ShouldShowItemShelf =>
-            CurrentEditingState == EditingState.Default
-            || CurrentEditingState == EditingState.DragActive;
-        public bool ShouldExpandClauses => CurrentEditingState == EditingState.ClauseEdit;
-        public bool ShouldExpandScoreList => CurrentEditingState == EditingState.ScoreEdit;
-        public bool ShouldCollapseClauses => CurrentEditingState == EditingState.ScoreEdit;
-        public bool ShouldCollapseScoreList => CurrentEditingState == EditingState.ClauseEdit;
-
-        // Track which clause is being edited
-        [ObservableProperty]
-        private string _editingClauseType = ""; // "Or" or "And"
-
-        // Computed visibility for zones during clause editing
-        public bool IsEditingOrClause => EditingClauseType == "Or";
-        public bool IsEditingAndClause => EditingClauseType == "And";
-        public bool ShouldHideAndTray => OrTrayItems.Count > 0 && EditingClauseType == "Or";
-        public bool ShouldHideOrTray => AndTrayItems.Count > 0 && EditingClauseType == "And";
-        public bool ShouldHideShouldZone => CurrentEditingState == EditingState.ClauseEdit;
-
-        // Drop zones - always expanded for simplicity
-        [ObservableProperty]
-        private bool _isMustExpanded = true;
-
-        [ObservableProperty]
-        private bool _isShouldExpanded = true;
-
-        [ObservableProperty]
-        private bool _isCantExpanded = true;
-
-        [ObservableProperty]
-        private bool _isDragging = false; // Track if user is dragging a card
-
-        // Hover state tracking for drop-zones (used to show indicators only when hovering over collapsed zones)
-        [ObservableProperty]
-        private bool _isMustHovered = false;
-
-        [ObservableProperty]
-        private bool _isShouldHovered = false;
-
-        [ObservableProperty]
-        private bool _isCantHovered = false;
-
-        // Item Config Panel visibility toggle
-        [ObservableProperty]
-        private bool _isItemConfigPanelOpen = false;
-
-        // Item Config Panel ViewModel reference
-        [ObservableProperty]
-        private ItemConfigPanelViewModel? _itemConfigPanelViewModel;
-
-        public void OpenItemConfigPanel()
-        {
-            IsItemConfigPanelOpen = true;
-        }
-
-        public void CloseItemConfigPanel()
-        {
-            IsItemConfigPanelOpen = false;
-        }
-
-        // Carousel pagination - show arrows when there are multiple pages
-        public bool MustHasMultiplePages => false;
-        public bool ShouldHasMultiplePages => false;
-        public bool BannedHasMultiplePages => false;
 
         // Expose parent's FilterName for display and editing
         public string FilterName
@@ -169,16 +47,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             }
         }
 
-        // Expose parent's filter name edit mode properties
-        public bool FilterNameEditMode => _parentViewModel?.FilterNameEditMode ?? false;
-        public bool FilterNameDisplayMode => _parentViewModel?.FilterNameDisplayMode ?? true;
-
-        // Expose parent's filter name commands
-        public IRelayCommand? FilterNameClickCommand => _parentViewModel?.FilterNameClickCommand;
-        public IRelayCommand? SaveFilterNameCommand => _parentViewModel?.SaveFilterNameCommand;
-        public IRelayCommand? CancelFilterNameEditCommand =>
-            _parentViewModel?.CancelFilterNameEditCommand;
-
         // Expose parent's SelectedDeck for flip animation
         public string SelectedDeck => _parentViewModel?.SelectedDeck.ToString() ?? "Red";
 
@@ -193,65 +61,19 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         public ObservableCollection<FilterItem> AllWildcards { get; }
         public ObservableCollection<FilterItem> AllStandardCards { get; }
 
-        // Filtered items (based on search)
-        public ObservableCollection<FilterItem> FilteredJokers { get; }
-        public ObservableCollection<FilterItem> FilteredTags { get; }
-        public ObservableCollection<FilterItem> FilteredVouchers { get; }
-        public ObservableCollection<FilterItem> FilteredTarots { get; }
-        public ObservableCollection<FilterItem> FilteredPlanets { get; }
-        public ObservableCollection<FilterItem> FilteredSpectrals { get; }
-        public ObservableCollection<FilterItem> FilteredBosses { get; }
-        public ObservableCollection<FilterItem> FilteredWildcards { get; }
-        public ObservableCollection<FilterItem> FilteredStandardCards { get; }
-
-        public ObservableCollection<FilterItem> FilteredItems { get; }
-
         // Main category selection (6 main categories)
         [ObservableProperty]
         private string _selectedMainCategory = "Joker";
-
-        // Subcategory tracking within each main category
-        [ObservableProperty]
-        private string _selectedCategory = "Legendary";
-
-        partial void OnSelectedCategoryChanged(string value)
-        {
-            // Notify button images to update when category changes
-            OnPropertyChanged(nameof(EditionBaseImage));
-            OnPropertyChanged(nameof(TenOfSpadesImage));
-        }
 
         // Grouped items for the new UI
         public class ItemGroup : ObservableObject
         {
             public string GroupName { get; set; } = "";
             public ObservableCollection<FilterItem> Items { get; set; } = new();
-
-            // Vouchers: 8 wide (580px), Others: 5 wide (380px)
-            public double ShelfMaxWidth => GroupName == "Vouchers" ? 580 : 380;
         }
 
         [ObservableProperty]
         private ObservableCollection<ItemGroup> _groupedItems = new();
-
-        // Helper button visibility properties
-        [ObservableProperty]
-        private bool _isJokerCategorySelected = true;
-
-        [ObservableProperty]
-        private bool _isConsumableCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isSkipTagCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isBossCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isVoucherCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isStandardCardCategorySelected = false;
 
         // Phase 3: Edition/Sticker/Seal selectors (apply to ALL items in shelf)
         [ObservableProperty]
@@ -269,8 +91,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         [ObservableProperty]
         private string _selectedSeal = "None"; // None, Purple, Gold, Red, Blue (for StandardCards only)
 
-        // Button icon images
-        public IImage? DebuffedIconImage => SpriteService.Instance.GetEditionImage("debuffed");
         public IImage? NegativeEditionImage =>
             SelectedMainCategory == "StandardCard"
                 ? SpriteService.Instance.GetEditionImage("negative") // Edition overlay for cards
@@ -302,8 +122,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "Joker";
         public bool ShowSealButtons =>
             string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "StandardCard";
-        public bool ShowEnhancementButtons =>
-            string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "StandardCard";
 
         // Negative edition is not available for Standard Cards
         public bool AllowNegativeEdition => SelectedMainCategory == "Joker";
@@ -314,7 +132,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             OnPropertyChanged(nameof(ShowEditionButtons));
             OnPropertyChanged(nameof(ShowStickerButtons));
             OnPropertyChanged(nameof(ShowSealButtons));
-            OnPropertyChanged(nameof(ShowEnhancementButtons));
             OnPropertyChanged(nameof(AllowNegativeEdition));
             OnPropertyChanged(nameof(EditionBaseImage));
             OnPropertyChanged(nameof(NegativeEditionImage)); // Update negative button icon when switching categories
@@ -326,6 +143,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             StickerPerishable = false;
             StickerEternal = false;
             StickerRental = false;
+            foreach (var card in AllCards.Where(c => c.Edition is not null || c.Stickers is not null || c.Seal is not null))
+                Decorate(card);
 
             DebugLogger.Log(
                 "VisualBuilderTab",
@@ -333,59 +152,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             );
         }
 
-        // Display name for current category
-        public string CurrentCategoryDisplay =>
-            SelectedCategory switch
-            {
-                "Favorites" => "Favorites",
-                "Legendary" => "Legendary",
-                "Rare" => "Rare",
-                "Uncommon" => "Uncommon",
-                "Common" => "Common",
-                "Voucher" => "Voucher",
-                "Tarot" => "Tarot",
-                "Planet" => "Planet",
-                "Spectral" => "Spectral",
-                "PlayingCards" => "Playing Cards",
-                "Tag" => "Tag",
-                "Boss" => "Boss",
-                _ => SelectedCategory,
-            };
-
-        // Category view models for proper data template binding
-        public ObservableCollection<CategoryViewModel> Categories { get; }
-
-        public class CategoryViewModel
-        {
-            public string Name { get; set; } = "";
-            public string DisplayName { get; set; } = "";
-            public ObservableCollection<FilterItem> Items { get; set; } = new();
-        }
-
         // Unified Operator Tray - single tray that toggles between OR and AND modes
         public FilterOperatorItem UnifiedOperator { get; }
 
-        // Selected items - these should sync with parent
+        // The cards in the two boxes. The filter is built from these; banned cards are a group in Must.
         public ObservableCollection<FilterItem> SelectedMust { get; }
         public ObservableCollection<FilterItem> SelectedShould { get; }
-        public ObservableCollection<FilterItem> SelectedMustNot { get; }
-
-        // Paged views for UI
-        public ObservableCollection<FilterItem> PagedMust { get; } = new();
-        public ObservableCollection<FilterItem> PagedShould { get; } = new();
-        public ObservableCollection<FilterItem> PagedMustNot { get; } = new();
-
-        private const int PageSize = 24;
-        private int _mustPageIndex;
-        private int _shouldPageIndex;
-        private int _bannedPageIndex;
-
-        // Operator trays for Configure Score tab
-        public ObservableCollection<FilterItem> OrTrayItems { get; }
-        public ObservableCollection<FilterItem> AndTrayItems { get; }
-
-        // Item configurations
-        public Dictionary<string, ItemConfig> ItemConfigs { get; }
 
         public VisualBuilderTabViewModel(FiltersModalViewModel? parentViewModel = null)
         {
@@ -408,83 +180,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             AllWildcards = new ObservableCollection<FilterItem>();
             AllStandardCards = new ObservableCollection<FilterItem>();
 
-            FilteredJokers = new ObservableCollection<FilterItem>();
-            FilteredTags = new ObservableCollection<FilterItem>();
-            FilteredVouchers = new ObservableCollection<FilterItem>();
-            FilteredTarots = new ObservableCollection<FilterItem>();
-            FilteredPlanets = new ObservableCollection<FilterItem>();
-            FilteredSpectrals = new ObservableCollection<FilterItem>();
-            FilteredBosses = new ObservableCollection<FilterItem>();
-            FilteredWildcards = new ObservableCollection<FilterItem>();
-            FilteredStandardCards = new ObservableCollection<FilterItem>();
-
-            FilteredItems = new ObservableCollection<FilterItem>();
             GroupedItems = new ObservableCollection<ItemGroup>();
-
-            // Initialize categories with proper data template approach
-            Categories = new ObservableCollection<CategoryViewModel>
-            {
-                new()
-                {
-                    Name = "Legendary",
-                    DisplayName = "Legendary",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Rare",
-                    DisplayName = "Rare",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Uncommon",
-                    DisplayName = "Uncommon",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Common",
-                    DisplayName = "Common",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Voucher",
-                    DisplayName = "Voucher",
-                    Items = FilteredVouchers,
-                },
-                new()
-                {
-                    Name = "Tarot",
-                    DisplayName = "Tarot",
-                    Items = FilteredTarots,
-                },
-                new()
-                {
-                    Name = "Planet",
-                    DisplayName = "Planet",
-                    Items = FilteredPlanets,
-                },
-                new()
-                {
-                    Name = "Spectral",
-                    DisplayName = "Spectral",
-                    Items = FilteredSpectrals,
-                },
-                new()
-                {
-                    Name = "Tag",
-                    DisplayName = "Tag",
-                    Items = FilteredTags,
-                },
-                new()
-                {
-                    Name = "Boss",
-                    DisplayName = "Boss",
-                    Items = FilteredBosses,
-                },
-            };
 
             // Initialize Unified Operator Tray starting in OR mode
             UnifiedOperator = new FilterOperatorItem("OR")
@@ -496,68 +192,27 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             SelectedMust = new ObservableCollection<FilterItem>();
             SelectedShould = new ObservableCollection<FilterItem>();
-            SelectedMustNot = new ObservableCollection<FilterItem>();
-
-            // Initialize operator trays
-            OrTrayItems = new ObservableCollection<FilterItem>();
-            AndTrayItems = new ObservableCollection<FilterItem>();
-
-            ItemConfigs = new Dictionary<string, ItemConfig>();
 
             // Subscribe to collection changes for auto-save
             SelectedMust.CollectionChanged += OnZoneCollectionChanged;
             SelectedShould.CollectionChanged += OnZoneCollectionChanged;
-            SelectedMustNot.CollectionChanged += OnZoneCollectionChanged;
-            OrTrayItems.CollectionChanged += OnZoneCollectionChanged;
-            AndTrayItems.CollectionChanged += OnZoneCollectionChanged;
 
             // Initialize commands
-            AddToMustCommand = new RelayCommand<FilterItem>(AddToMust);
-            AddToShouldCommand = new RelayCommand<FilterItem>(AddToShould);
-            AddToMustNotCommand = new RelayCommand<FilterItem>(AddToMustNot);
-
-            RemoveFromMustCommand = new RelayCommand<FilterItem>(RemoveFromMust);
-            RemoveFromShouldCommand = new RelayCommand<FilterItem>(RemoveFromShould);
-            RemoveFromMustNotCommand = new RelayCommand<FilterItem>(RemoveFromMustNot);
-
-            AddToOrTrayCommand = new RelayCommand<FilterItem>(AddToOrTray);
-            AddToAndTrayCommand = new RelayCommand<FilterItem>(AddToAndTray);
-            RemoveFromOrTrayCommand = new RelayCommand<FilterItem>(RemoveFromOrTray);
-            RemoveFromAndTrayCommand = new RelayCommand<FilterItem>(RemoveFromAndTray);
-
-            CommitOrClauseCommand = new RelayCommand(CommitOrClause);
-            CommitAndClauseCommand = new RelayCommand(CommitAndClause);
-
             ToggleOperatorCommand = new RelayCommand(ToggleOperator);
             ClearTrayCommand = new RelayCommand(ClearTray);
 
             // NOTE: SetEditionCommand and SetStickerCommand are auto-generated via [RelayCommand] attributes on their methods
 
-            // Simple property change handling
-            PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName == nameof(SelectedCategory))
-                {
-                    RefreshFilteredItems();
-                }
-                else if (e.PropertyName == nameof(SearchFilter))
-                {
-                    // When search text changes, rebuild filtered collections from All*
-                    ApplyFilter();
-
-                    // Notify button visibility properties to update
-                    OnPropertyChanged(nameof(ShowEditionButtons));
-                    OnPropertyChanged(nameof(ShowStickerButtons));
-                    OnPropertyChanged(nameof(ShowSealButtons));
-                    OnPropertyChanged(nameof(ShowEnhancementButtons));
-                }
-            };
-
-            // Initialize data asynchronously - no Task.Run needed, method is already async
-            _ = LoadGameDataAsync();
+            LoadGameData();
         }
 
-        private readonly Dictionary<string, List<ItemGroup>> _groupedItemsCache = new();
+        partial void OnSearchFilterChanged(string value)
+        {
+            RefreshShelf();
+            OnPropertyChanged(nameof(ShowEditionButtons));
+            OnPropertyChanged(nameof(ShowStickerButtons));
+            OnPropertyChanged(nameof(ShowSealButtons));
+        }
 
         [RelayCommand]
         private void SelectCategory(string category)
@@ -575,18 +230,17 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private void ApplyPersistedFavorites()
         {
             var favs = Services.FavoritesService.Instance;
-            foreach (var group in new[]
-            {
-                AllJokers, AllTags, AllVouchers, AllTarots, AllPlanets,
-                AllSpectrals, AllBosses, AllWildcards, AllStandardCards,
-            })
-            {
-                foreach (var item in group)
-                {
-                    item.IsFavorite = favs.IsFavorite(item.ItemKey);
-                }
-            }
+            foreach (var item in AllCards)
+                item.IsFavorite = favs.IsFavorite(item.ItemKey);
         }
+
+        /// <summary>Every card the shelf can show.</summary>
+        private IEnumerable<FilterItem> AllCards =>
+            new[]
+            {
+                AllJokers, AllVouchers, AllTarots, AllPlanets, AllSpectrals,
+                AllTags, AllBosses, AllWildcards, AllStandardCards,
+            }.SelectMany(group => group);
 
         [RelayCommand]
         private void AddToFavorites(FilterItem? item)
@@ -596,7 +250,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             item.IsFavorite = true;
             Services.FavoritesService.Instance.Add(item.ItemKey);
-            SetCategory(SelectedMainCategory);
+            RefreshShelf();
         }
 
         [RelayCommand]
@@ -607,7 +261,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             item.IsFavorite = false;
             Services.FavoritesService.Instance.Remove(item.ItemKey);
-            SetCategory(SelectedMainCategory);
+            RefreshShelf();
         }
 
         public void SetCategory(string category)
@@ -616,392 +270,87 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SearchFilter = "";
             SelectedMainCategory = category;
 
-            // Update visibility flags
-            IsJokerCategorySelected = category == "Joker";
-            IsConsumableCategorySelected = category == "Consumable";
-            IsSkipTagCategorySelected = category == "SkipTag";
-            IsBossCategorySelected = category == "Boss";
-            IsVoucherCategorySelected = category == "Voucher";
-            IsStandardCardCategorySelected = category == "StandardCard";
-
-            // Use cached items if available for the empty search state
-            if (_groupedItemsCache.TryGetValue(category, out var cachedItems))
-            {
-                GroupedItems.Clear();
-                foreach (var item in cachedItems)
-                {
-                    GroupedItems.Add(item);
-                }
-            }
-            else
-            {
-                // Rebuild and cache
-                RebuildGroupedItems();
-                if (string.IsNullOrEmpty(SearchFilter))
-                {
-                    _groupedItemsCache[category] = GroupedItems.ToList();
-                }
-            }
-
-            OnPropertyChanged(nameof(CurrentCategoryDisplay));
-
-            // Ensure collections are populated when switching categories
-            if (FilteredJokers.Count == 0)
-            {
-                ApplyFilter();
-            }
-
-            RefreshPagedCollections();
+            RefreshShelf();
         }
 
-        private void RebuildGroupedItems()
+        private static readonly string[] CardSuits = ["Hearts", "Spades", "Diamonds", "Clubs"];
+        private static readonly string[] SuitedEnhancements = ["Mult", "Bonus", "Glass", "Gold", "Steel"];
+
+        /// <summary>Show the chosen page, or whatever the search finds on any page.</summary>
+        private void RefreshShelf()
         {
             GroupedItems.Clear();
+
+            var search = SearchFilter.Trim();
+            if (search.Length > 0)
+            {
+                // The 300-odd playing cards join from the second letter: one letter finds most of
+                // them, and showing them all takes a moment.
+                AddGroup(
+                    "SEARCH RESULTS",
+                    AllCards.Where(c => search.Length > 1 || c.Type != "StandardCard").Where(c =>
+                        c.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                        || c.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
+                );
+                return;
+            }
 
             switch (SelectedMainCategory)
             {
                 case "Favorites":
-                    // Favorite Items — search all collections, not just jokers
-                    var allItemsForFavorites = AllJokers
-                        .Concat(AllTags)
-                        .Concat(AllVouchers)
-                        .Concat(AllTarots)
-                        .Concat(AllPlanets)
-                        .Concat(AllSpectrals)
-                        .Concat(AllBosses)
-                        .Concat(AllWildcards)
-                        .Concat(AllStandardCards);
-                    var favoriteItems = allItemsForFavorites.Where(j => j.IsFavorite == true).ToList();
-                    AddGroup("Favorite Items", favoriteItems);
+                    AddGroup("Favorite Items", AllCards.Where(c => c.IsFavorite));
                     break;
 
                 case "Wildcard":
-                    // Wildcards - "Any" type items for flexible filtering
-                    AddGroup(
-                        "Joker Wildcards",
-                        FilteredWildcards.Where(w => w.Type == "Joker" || w.Type == "SoulJoker")
-                    );
-                    AddGroup(
-                        "Consumable Wildcards",
-                        FilteredWildcards.Where(w =>
-                            w.Type == "Tarot" || w.Type == "Planet" || w.Type == "Spectral"
-                        )
-                    );
+                    AddGroup("Joker Wildcards", AllWildcards.Where(w => w.Type is "Joker" or "SoulJoker"));
+                    AddGroup("Consumable Wildcards", AllWildcards.Where(w => w.Type is not ("Joker" or "SoulJoker")));
                     break;
 
                 case "Joker":
-                    // Add groups: Legendary, Rare, Uncommon, Common
-                    AddGroup("Legendary Jokers", FilteredJokers.Where(j => j.Type == "SoulJoker"));
-                    AddGroup(
-                        "Rare Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Rare")
-                    );
-                    AddGroup(
-                        "Uncommon Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Uncommon")
-                    );
-                    AddGroup(
-                        "Common Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Common")
-                    );
+                    AddGroup("Legendary Jokers", AllJokers.Where(j => j.Type == "SoulJoker"));
+                    foreach (var rarity in new[] { "Rare", "Uncommon", "Common" })
+                        AddGroup($"{rarity} Jokers", AllJokers.Where(j => j.Type == "Joker" && j.Category == rarity));
                     break;
 
                 case "Consumable":
-                    AddGroup("Tarot Cards", FilteredTarots);
-                    AddGroup("Planet Cards", FilteredPlanets);
-                    AddGroup("Spectral Cards", FilteredSpectrals);
+                    AddGroup("Tarot Cards", AllTarots);
+                    AddGroup("Planet Cards", AllPlanets);
+                    AddGroup("Spectral Cards", AllSpectrals);
                     break;
 
                 case "SkipTag":
-                    // Split tags by ante availability
-                    var allAntesTags = new[]
-                    {
-                        "Uncommon Tag",
-                        "Rare Tag",
-                        "Foil Tag",
-                        "Holographic Tag",
-                        "Polychrome Tag",
-                        "Investment Tag",
-                        "Speed Tag",
-                        "Economy Tag",
-                        "D6 Tag",
-                        "Coupon Tag",
-                        "Boss Tag",
-                        "Charm Tag",
-                        "Double Tag",
-                        "Juggle Tag",
-                        "Voucher Tag",
-                    };
-                    var ante2PlusTags = new[]
-                    {
-                        "Negative Tag",
-                        "Standard Tag",
-                        "Meteor Tag",
-                        "Buffoon Tag",
-                        "Handy Tag",
-                        "Garbage Tag",
-                        "Ethereal Tag",
-                        "Top-up Tag",
-                        "Orbital Tag",
-                    };
-
-                    AddGroup(
-                        "Skip Tags - All Antes",
-                        FilteredTags.Where(t => allAntesTags.Contains(t.DisplayName))
-                    );
-                    AddGroup(
-                        "Skip Tags - Ante 2+",
-                        FilteredTags.Where(t => ante2PlusTags.Contains(t.DisplayName))
-                    );
+                    AddGroup("Skip Tags - All Antes", AllTags.Where(t => !FilterCheck.IsLaterTag(t.Name)));
+                    AddGroup("Skip Tags - Ante 2+", AllTags.Where(t => FilterCheck.IsLaterTag(t.Name)));
                     break;
 
                 case "Boss":
-                    // Boss Blinds split into Regular and Finishers
-                    var finisherNames = new[]
-                    {
-                        "amber_acorn",
-                        "cerulean_bell",
-                        "crimson_heart",
-                        "verdant_leaf",
-                        "violet_vessel",
-                    };
-                    AddGroup(
-                        "Regular Boss Blinds",
-                        FilteredBosses.Where(b =>
-                            !finisherNames.Contains(b.Name.ToLowerInvariant())
-                        )
-                    );
-                    AddGroup(
-                        "Finisher Boss Blinds",
-                        FilteredBosses.Where(b => finisherNames.Contains(b.Name.ToLowerInvariant()))
-                    );
+                    AddGroup("Regular Boss Blinds", AllBosses.Where(b => !IsFinisher(b)));
+                    AddGroup("Finisher Boss Blinds", AllBosses.Where(IsFinisher));
                     break;
 
                 case "Voucher":
-                    // Vouchers are already sorted in AllVouchers (and FilteredVouchers) with the correct display order
-                    // Base vouchers appear first, then their upgrades directly below in the grid
-                    AddGroup("Vouchers", FilteredVouchers);
+                    AddGroup("Vouchers", AllVouchers); // in display order: each upgrade under its base
                     break;
 
                 case "StandardCard":
-                    // Standard playing cards organized by suit and enhancement
-                    AddGroup("Hearts", FilteredStandardCards.Where(c => c.Category == "Hearts"));
-                    AddGroup("Spades", FilteredStandardCards.Where(c => c.Category == "Spades"));
-                    AddGroup(
-                        "Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Diamonds")
-                    );
-                    AddGroup("Clubs", FilteredStandardCards.Where(c => c.Category == "Clubs"));
-
-                    // Enhancement cards split by suit
-                    AddGroup(
-                        "Mult Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Hearts")
-                    );
-                    AddGroup(
-                        "Mult Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Spades")
-                    );
-                    AddGroup(
-                        "Mult Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Diamonds")
-                    );
-                    AddGroup(
-                        "Mult Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Clubs")
-                    );
-
-                    AddGroup(
-                        "Bonus Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Hearts")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Spades")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Diamonds")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Clubs")
-                    );
-
-                    AddGroup(
-                        "Glass Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Hearts")
-                    );
-                    AddGroup(
-                        "Glass Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Spades")
-                    );
-                    AddGroup(
-                        "Glass Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Diamonds")
-                    );
-                    AddGroup(
-                        "Glass Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Clubs")
-                    );
-
-                    AddGroup(
-                        "Gold Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Hearts")
-                    );
-                    AddGroup(
-                        "Gold Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Spades")
-                    );
-                    AddGroup(
-                        "Gold Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Diamonds")
-                    );
-                    AddGroup(
-                        "Gold Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Clubs")
-                    );
-
-                    AddGroup(
-                        "Steel Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Hearts")
-                    );
-                    AddGroup(
-                        "Steel Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Spades")
-                    );
-                    AddGroup(
-                        "Steel Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Diamonds")
-                    );
-                    AddGroup(
-                        "Steel Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Clubs")
-                    );
-
-                    AddGroup("Stone Card", FilteredStandardCards.Where(c => c.Category == "Stone"));
+                    foreach (var suit in CardSuits)
+                        AddGroup(suit, AllStandardCards.Where(c => c.Category == suit));
+                    foreach (var enhancement in SuitedEnhancements)
+                        foreach (var suit in CardSuits)
+                            AddGroup($"{enhancement} Cards - {suit}", AllStandardCards.Where(c => c.Category == $"{enhancement}_{suit}"));
+                    AddGroup("Stone Card", AllStandardCards.Where(c => c.Category == "Stone"));
                     break;
             }
         }
 
-        private void AddGroup(string groupName, IEnumerable<FilterItem> items)
-        {
-            var group = new ItemGroup
-            {
-                GroupName = groupName,
-                Items = new ObservableCollection<FilterItem>(items.ToList()),
-            };
-            GroupedItems.Add(group);
-        }
+        private static bool IsFinisher(FilterItem boss) =>
+            Enum.TryParse<MotelyBossBlind>(boss.Name, ignoreCase: true, out var blind)
+            && blind.GetBossType() == MotelyBossBlindType.Finisher;
 
-        private void RefreshFilteredItems()
-        {
-            // CROSS-CATEGORY SEARCH - If searching, search ALL items regardless of category
-            if (!string.IsNullOrEmpty(SearchFilter))
-            {
-                // Clear and rebuild GroupedItems with search results
-                GroupedItems.Clear();
-
-                // Search across ALL categories when filter is active
-                var searchResults = new List<FilterItem>();
-
-                var allCollections = new[]
-                {
-                    AllJokers,
-                    AllVouchers,
-                    AllTarots,
-                    AllPlanets,
-                    AllSpectrals,
-                    AllTags,
-                    AllBosses,
-                };
-
-                foreach (var collection in allCollections)
-                {
-                    foreach (var item in collection)
-                    {
-                        if (
-                            item.Name?.Contains(SearchFilter, StringComparison.OrdinalIgnoreCase)
-                                == true
-                            || item.DisplayName?.Contains(
-                                SearchFilter,
-                                StringComparison.OrdinalIgnoreCase
-                            ) == true
-                        )
-                        {
-                            searchResults.Add(item);
-                        }
-                    }
-                }
-
-                // Display all search results in a single "SEARCH RESULTS" group
-                AddGroup("SEARCH RESULTS", searchResults);
-                return;
-            }
-
-            // CATEGORY-SPECIFIC DISPLAY when no search filter
-            var sourceCollection = SelectedCategory switch
-            {
-                "Favorites" => FilteredJokers.Where(j => j.IsFavorite == true),
-                "Legendary" => FilteredJokers.Where(j => j.Type == "SoulJoker"),
-                "Rare" => FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Rare"),
-                "Uncommon" => FilteredJokers.Where(j =>
-                    j.Type == "Joker" && j.Category == "Uncommon"
-                ),
-                "Common" => FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Common"),
-                "Voucher" => FilteredVouchers,
-                "Tarot" => FilteredTarots,
-                "Planet" => FilteredPlanets,
-                "Spectral" => FilteredSpectrals,
-                "Tag" => FilteredTags,
-                "Boss" => FilteredBosses,
-                _ => FilteredJokers.Where(j => j.Type == "Joker"),
-            };
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"RefreshFilteredItems: SelectedCategory={SelectedCategory}, sourceCollection count={sourceCollection.Count()}"
-            );
-            foreach (var item in sourceCollection.Take(3))
-            {
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"  - {item.Name}: Type={item.Type}, Category={item.Category}"
-                );
-            }
-
-            FilteredItems.Clear();
-            foreach (var item in sourceCollection)
-            {
-                FilteredItems.Add(item);
-            }
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"FilteredItems populated: {FilteredItems.Count} items"
-            );
-
-            // Also rebuild grouped items after filtering
-            RebuildGroupedItems();
-        }
+        private void AddGroup(string groupName, IEnumerable<FilterItem> items) =>
+            GroupedItems.Add(new ItemGroup { GroupName = groupName, Items = new ObservableCollection<FilterItem>(items) });
 
         #region Commands
-
-        public ICommand AddToMustCommand { get; }
-        public ICommand AddToShouldCommand { get; }
-        public ICommand AddToMustNotCommand { get; }
-
-        public ICommand RemoveFromMustCommand { get; }
-        public ICommand RemoveFromShouldCommand { get; }
-        public ICommand RemoveFromMustNotCommand { get; }
-
-        public ICommand AddToOrTrayCommand { get; }
-        public ICommand AddToAndTrayCommand { get; }
-        public ICommand RemoveFromOrTrayCommand { get; }
-        public ICommand RemoveFromAndTrayCommand { get; }
-
-        // Commit clause commands
-        public ICommand CommitOrClauseCommand { get; }
-        public ICommand CommitAndClauseCommand { get; }
 
         // Unified Operator commands
         public ICommand ToggleOperatorCommand { get; }
@@ -1012,516 +361,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         #endregion
 
         #region Command Implementations
-
-        private void AddToMust(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToMust", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToMust",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}, ItemImage={item.ItemImage is not null}, DisplayName={item.DisplayName}, ItemType={item.GetType().Name}"
-            );
-
-            // Set IsInvertedFilter based on IsDebuffed state
-            // Debuffed items (red X) in MUST zone = "Must NOT have this"
-            item.IsInvertedFilter = item.IsDebuffed;
-
-            DebugLogger.Log(
-                "AddToMust",
-                $"IsDebuffed={item.IsDebuffed}, IsInvertedFilter={item.IsInvertedFilter}"
-            );
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedMust.Add(item);
-
-            DebugLogger.Log("AddToMust", $"SelectedMust count after add: {SelectedMust.Count}");
-
-            // Log all items in collection for debugging
-            for (int i = 0; i < SelectedMust.Count; i++)
-            {
-                var existingItem = SelectedMust[i];
-                DebugLogger.Log(
-                    "AddToMust",
-                    $"  [{i}] {existingItem.Name} (Type={existingItem.GetType().Name}, Image={existingItem.ItemImage is not null}, Display={existingItem.DisplayName})"
-                );
-            }
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedMust));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Special handling for operators
-                if (item is FilterOperatorItem operatorItem)
-                {
-                    // If this is the unified operator, use it as-is with its children
-                    if (operatorItem == UnifiedOperator)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Adding unified operator ({operatorItem.OperatorType}) with {operatorItem.Children.Count} children"
-                        );
-                    }
-
-                    SyncOperatorToParent(operatorItem, "Must");
-                }
-                else
-                {
-                    var itemKey = _parentViewModel.GenerateNextItemKey();
-                    var itemConfig = new ItemConfig
-                    {
-                        ItemKey = itemKey,
-                        ItemType = item.Type,
-                        ItemName = item.Name,
-                    };
-
-                    // Phase 3: Apply currently selected edition/stickers/seal
-                    ApplyEditionStickersSeal(itemConfig, item);
-
-                    _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                    _parentViewModel.SelectedMust.Add(itemKey);
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to MUST");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToShould(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToShould", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToShould",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}, ItemImage={item.ItemImage is not null}, DisplayName={item.DisplayName}"
-            );
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedShould.Add(item);
-
-            DebugLogger.Log(
-                "AddToShould",
-                $"SelectedShould count after add: {SelectedShould.Count}"
-            );
-
-            // Log all items in collection for debugging
-            for (int i = 0; i < SelectedShould.Count; i++)
-            {
-                var existingItem = SelectedShould[i];
-                DebugLogger.Log(
-                    "AddToShould",
-                    $"  [{i}] {existingItem.Name} (Image={existingItem.ItemImage is not null}, Display={existingItem.DisplayName})"
-                );
-            }
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedShould));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Special handling for operators
-                if (item is FilterOperatorItem operatorItem)
-                {
-                    // If this is the unified operator, use it as-is with its children
-                    if (operatorItem == UnifiedOperator)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Adding unified operator ({operatorItem.OperatorType}) with {operatorItem.Children.Count} children"
-                        );
-                    }
-
-                    SyncOperatorToParent(operatorItem, "Should");
-                }
-                else
-                {
-                    var itemKey = _parentViewModel.GenerateNextItemKey();
-                    var itemConfig = new ItemConfig
-                    {
-                        ItemKey = itemKey,
-                        ItemType = item.Type,
-                        ItemName = item.Name,
-                    };
-
-                    // Phase 3: Apply currently selected edition/stickers/seal
-                    ApplyEditionStickersSeal(itemConfig, item);
-
-                    _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                    _parentViewModel.SelectedShould.Add(itemKey);
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to SHOULD");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void RemoveFromMust(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedMust.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedMust);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from MUST");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void RemoveFromShould(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedShould.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedShould);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from SHOULD");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToMustNot(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToMustNot", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToMustNot",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}"
-            );
-
-            // Set inverted filter flag for MUST NOT items
-            item.IsInvertedFilter = true;
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedMustNot.Add(item);
-
-            DebugLogger.Log(
-                "AddToMustNot",
-                $"SelectedMustNot count after add: {SelectedMustNot.Count}"
-            );
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedMustNot));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Create item config for MUST NOT item
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                _parentViewModel.SelectedMustNot.Add(itemKey);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to MUST NOT");
-        }
-
-        private void RemoveFromMustNot(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedMustNot.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedMustNot);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from MUST NOT");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToOrTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            // Enter clause editing mode on first item
-            if (OrTrayItems.Count == 0)
-            {
-                CurrentEditingState = EditingState.ClauseEdit;
-                EditingClauseType = "Or";
-                DebugLogger.Log("VisualBuilderTab", "Entered OR clause editing mode");
-            }
-
-            // Add to OR tray
-            OrTrayItems.Add(item);
-
-            // Create ItemConfig and apply current edition/sticker/seal settings
-            if (_parentViewModel is not null)
-            {
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to OR tray");
-            OnPropertyChanged(nameof(ShouldHideAndTray));
-            OnPropertyChanged(nameof(ShouldHideShouldZone));
-        }
-
-        private void AddToAndTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            // Enter clause editing mode on first item
-            if (AndTrayItems.Count == 0)
-            {
-                CurrentEditingState = EditingState.ClauseEdit;
-                EditingClauseType = "And";
-                DebugLogger.Log("VisualBuilderTab", "Entered AND clause editing mode");
-            }
-
-            // Add to AND tray
-            AndTrayItems.Add(item);
-
-            // Create ItemConfig and apply current edition/sticker/seal settings
-            if (_parentViewModel is not null)
-            {
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to AND tray");
-            OnPropertyChanged(nameof(ShouldHideOrTray));
-            OnPropertyChanged(nameof(ShouldHideShouldZone));
-        }
-
-        private void RemoveFromOrTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            OrTrayItems.Remove(item);
-
-            // Also remove from SelectedShould
-            RemoveFromShould(item);
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from OR tray");
-        }
-
-        private void RemoveFromAndTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            AndTrayItems.Remove(item);
-
-            // Also remove from SelectedShould
-            RemoveFromShould(item);
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from AND tray");
-        }
-
-        /// <summary>
-        /// Commits OR clause to SHOULD list as a grouped clause with Children
-        /// </summary>
-        private void CommitOrClause()
-        {
-            if (OrTrayItems.Count == 0)
-            {
-                DebugLogger.Log("VisualBuilderTab", "Cannot commit empty OR clause");
-                return;
-            }
-
-            // Create grouped ItemConfig with OperatorType="Or" and Children
-            var groupedConfig = new ItemConfig
-            {
-                ItemKey = $"or_clause_{Guid.NewGuid():N}",
-                ItemType = "Operator",
-                ItemName = $"OR ({OrTrayItems.Count} items)",
-                OperatorType = "Or",
-                Mode = "Max",
-                Children = new List<ItemConfig>(),
-            };
-
-            // Add each item in OR tray as a child
-            if (_parentViewModel is not null)
-            {
-                foreach (var item in OrTrayItems.ToList())
-                {
-                    // Find the ItemConfig for this item
-                    var existingConfig = _parentViewModel.ItemConfigs.FirstOrDefault(kvp =>
-                        kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                    );
-
-                    if (existingConfig.Value is not null)
-                    {
-                        groupedConfig.Children.Add(existingConfig.Value);
-                    }
-                }
-            }
-
-            // Create FilterOperatorItem for UI display
-            var operatorItem = new FilterOperatorItem("OR")
-            {
-                DisplayName = $"OR ({OrTrayItems.Count} items)",
-            };
-
-            // Add tray items as children to the operator item
-            foreach (var item in OrTrayItems.ToList())
-            {
-                operatorItem.Children.Add(item);
-            }
-
-            // Add to local SelectedShould for UI binding
-            SelectedShould.Add(operatorItem);
-
-            // Add grouped config to parent for persistence
-            if (_parentViewModel is not null)
-            {
-                _parentViewModel.ItemConfigs[groupedConfig.ItemKey] = groupedConfig;
-                _parentViewModel.SelectedShould.Add(groupedConfig.ItemKey);
-            }
-
-            // Clear OR tray
-            OrTrayItems.Clear();
-
-            // Exit clause editing mode
-            CurrentEditingState = EditingState.Default;
-            EditingClauseType = "";
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Committed OR clause with {groupedConfig.Children.Count} children to SHOULD"
-            );
-
-            NotifyJsonEditorOfChanges();
-        }
-
-        /// <summary>
-        /// Commits AND clause to SHOULD list as a grouped clause with Children
-        /// </summary>
-        private void CommitAndClause()
-        {
-            if (AndTrayItems.Count == 0)
-            {
-                DebugLogger.Log("VisualBuilderTab", "Cannot commit empty AND clause");
-                return;
-            }
-
-            // Create grouped ItemConfig with OperatorType="And" and Children
-            var groupedConfig = new ItemConfig
-            {
-                ItemKey = $"and_clause_{Guid.NewGuid():N}",
-                ItemType = "Operator",
-                ItemName = $"AND ({AndTrayItems.Count} items)",
-                OperatorType = "And",
-                Children = new List<ItemConfig>(),
-            };
-
-            // Add each item in AND tray as a child
-            if (_parentViewModel is not null)
-            {
-                foreach (var item in AndTrayItems.ToList())
-                {
-                    // Find the ItemConfig for this item
-                    var existingConfig = _parentViewModel.ItemConfigs.FirstOrDefault(kvp =>
-                        kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                    );
-
-                    if (existingConfig.Value is not null)
-                    {
-                        groupedConfig.Children.Add(existingConfig.Value);
-                    }
-                }
-            }
-
-            // Create FilterOperatorItem for UI display
-            var operatorItem = new FilterOperatorItem("AND")
-            {
-                DisplayName = $"AND ({AndTrayItems.Count} items)",
-            };
-
-            // Add tray items as children to the operator item
-            foreach (var item in AndTrayItems.ToList())
-            {
-                operatorItem.Children.Add(item);
-            }
-
-            // Add to local SelectedShould for UI binding
-            SelectedShould.Add(operatorItem);
-
-            // Add grouped config to parent for persistence
-            if (_parentViewModel is not null)
-            {
-                _parentViewModel.ItemConfigs[groupedConfig.ItemKey] = groupedConfig;
-                _parentViewModel.SelectedShould.Add(groupedConfig.ItemKey);
-            }
-
-            // Clear AND tray
-            AndTrayItems.Clear();
-
-            // Exit clause editing mode
-            CurrentEditingState = EditingState.Default;
-            EditingClauseType = "";
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Committed AND clause with {groupedConfig.Children.Count} children to SHOULD"
-            );
-
-            NotifyJsonEditorOfChanges();
-        }
 
         /// <summary>
         /// Toggles the unified operator between OR and AND modes
@@ -1565,178 +404,26 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from unified tray");
         }
 
-        /// <summary>
-        /// Clears every card from the Must box (issue #14: per-box clear). Goes through
-        /// RemoveFromMust so the parent filter's collections and ItemConfigs stay in sync.
-        /// </summary>
         [RelayCommand]
-        private void ClearMust()
-        {
-            foreach (var item in SelectedMust.ToList())
-                RemoveFromMust(item);
-        }
+        private void ClearMust() => SelectedMust.Clear();
+
+        [RelayCommand]
+        private void ClearShould() => SelectedShould.Clear();
 
         /// <summary>
-        /// Clears every card from the Should box (issue #14: per-box clear).
-        /// </summary>
-        [RelayCommand]
-        private void ClearShould()
-        {
-            foreach (var item in SelectedShould.ToList())
-                RemoveFromShould(item);
-        }
-
-        /// <summary>
-        /// Clears the whole filter: Must, Should, Must Not and the operator tray (issue #14: Start Over).
+        /// Clears the whole filter: Must, Should and the operator tray (issue #14: Start Over).
         /// </summary>
         [RelayCommand]
         private void ClearAll()
         {
-            ClearMust();
-            ClearShould();
-            foreach (var item in SelectedMustNot.ToList())
-                RemoveFromMustNot(item);
+            SelectedMust.Clear();
+            SelectedShould.Clear();
             UnifiedOperator.Children.Clear();
-        }
-
-        /// <summary>
-        /// Removes an item from the parent's collections and ItemConfigs
-        /// </summary>
-        private void RemoveItemFromParent(
-            FilterItem item,
-            ObservableCollection<string> parentCollection
-        )
-        {
-            if (_parentViewModel is null)
-                return;
-
-            // Find the item key in parent's ItemConfigs
-            var itemKey = _parentViewModel
-                .ItemConfigs.FirstOrDefault(kvp =>
-                    kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                )
-                .Key;
-
-            if (!string.IsNullOrEmpty(itemKey))
-            {
-                // Remove from parent's collection
-                parentCollection.Remove(itemKey);
-
-                // Remove from parent's ItemConfigs
-                _parentViewModel.ItemConfigs.Remove(itemKey);
-
-                DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from parent collection");
-            }
-        }
-
-        /// <summary>
-        /// Syncs a FilterOperatorItem to the parent's collections as a single operator with nested children.
-        /// Creates a single ItemConfig with OperatorType and Children properties.
-        /// </summary>
-        private void SyncOperatorToParent(FilterOperatorItem operatorItem, string targetZone)
-        {
-            if (_parentViewModel is null)
-                return;
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Syncing {operatorItem.OperatorType} operator with {operatorItem.Children.Count} children to {targetZone}"
-            );
-
-            // Create a single ItemConfig representing the operator with its children
-            var itemKey = _parentViewModel.GenerateNextItemKey();
-            var operatorConfig = new ItemConfig
-            {
-                ItemKey = itemKey,
-                ItemType = "Operator",
-                ItemName = operatorItem.OperatorType,
-                OperatorType = operatorItem.OperatorType,
-                Mode = operatorItem.OperatorType == "OR" ? "Max" : null,
-                Children = new List<ItemConfig>(),
-            };
-
-            // Convert each child FilterItem to an ItemConfig
-            foreach (var child in operatorItem.Children)
-            {
-                var childConfig = new ItemConfig { ItemType = child.Type, ItemName = child.Name };
-
-                // CRITICAL FIX: Preserve edition, stickers, seals from the FilterItem
-                ApplyEditionStickersSeal(childConfig, child);
-
-                operatorConfig.Children.Add(childConfig);
-            }
-
-            // Store the operator config
-            _parentViewModel.ItemConfigs[itemKey] = operatorConfig;
-
-            // Add to the zone where the user dropped it
-            var targetCollection = targetZone switch
-            {
-                "Must" => _parentViewModel.SelectedMust,
-                "Should" => _parentViewModel.SelectedShould,
-                // MustNot removed - use IsInvertedFilter flag instead
-                _ => null,
-            };
-
-            if (targetCollection is not null)
-            {
-                targetCollection.Add(itemKey);
-            }
-        }
-
-        /// <summary>
-        /// Notifies the JSON Editor tab to auto-update when Visual Builder changes
-        /// </summary>
-        private void NotifyJsonEditorOfChanges()
-        {
-            // Skip auto-generation during initial filter load to prevent overwriting loaded JSON
-            if (_isLoadingFilter)
-                return;
-
-            if (_parentViewModel?.YAMLEditorTab is JamlEditorTabViewModel yamlVm)
-            {
-                yamlVm.AutoGenerateFromVisual();
-            }
         }
 
         #endregion
 
         #region Helper Methods
-
-        private async Task LoadGameDataAsync()
-        {
-            try
-            {
-                // Just call directly - it's fast enough, no need for Task.Run
-                LoadGameData();
-
-                // Apply filter and update loading state on UI thread
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    ApplyFilter();
-                    IsLoading = false;
-                });
-            }
-            catch (Exception ex)
-            {
-                // CRITICAL-002 FIX: Handle exceptions gracefully instead of crashing app
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Failed to load game data: {ex.Message}\n{ex.StackTrace}"
-                );
-
-                // Even on error, clear loading state and show empty state
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsLoading = false;
-                    // Set empty collections so UI doesn't crash
-                    GroupedItems.Clear();
-                });
-
-                // Don't rethrow - gracefully degrade to empty state
-                // User can still use other features of the modal
-            }
-        }
 
         private void LoadGameData()
         {
@@ -1771,7 +458,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = name,
                             Type = type,
-                            Category = type switch // Fixed for CategoryGroupedLayoutBehavior
+                            Category = type switch
                             {
                                 "Joker" or "SoulJoker" => "Jokers",
                                 "SmallBlindTag" or "BigBlindTag" => "Tags",
@@ -1800,7 +487,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     {
                         Name = legendaryName,
                         Type = "SoulJoker",
-                        Category = "Jokers", // Fixed for CategoryGroupedLayoutBehavior
+                        Category = "Jokers",
                         DisplayName = BalatroData.GetDisplayNameFromSprite(legendaryName),
                         ItemImage = spriteService.GetJokerImage(legendaryName),
                     };
@@ -1856,7 +543,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = tagName,
                             Type = "Tag",
-                            Category = "Tags", // Added for CategoryGroupedLayoutBehavior
+                            Category = "Tags",
                             DisplayName = BalatroData.GetDisplayNameFromSprite(tagName),
                             ItemImage = spriteService.GetTagImage(tagName),
                         };
@@ -1919,7 +606,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = voucherName,
                             Type = "Voucher",
-                            Category = "Vouchers", // Added for CategoryGroupedLayoutBehavior
+                            Category = "Vouchers",
                             DisplayName = BalatroData.GetDisplayNameFromSprite(voucherName),
                             ItemImage = spriteService.GetVoucherImage(voucherName),
                         };
@@ -1927,21 +614,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     }
 
                     // Sort by custom display order
-                    DebugLogger.Log("VoucherOrdering", $"Sorting {tempVouchers.Count} vouchers...");
                     var sortedVouchers = tempVouchers
-                        .OrderBy(v =>
-                        {
-                            var index = voucherDisplayOrder.IndexOf(v.Name);
-                            DebugLogger.Log("VoucherOrdering", $"  {v.Name} -> index {index}");
-                            return index == -1 ? int.MaxValue : index;
-                        })
+                        .OrderBy(v => voucherDisplayOrder.IndexOf(v.Name) is var at and >= 0 ? at : int.MaxValue)
                         .ToList();
-
-                    DebugLogger.Log("VoucherOrdering", "Final sorted order:");
-                    for (int i = 0; i < sortedVouchers.Count; i++)
-                    {
-                        DebugLogger.Log("VoucherOrdering", $"  [{i}] {sortedVouchers[i].Name}");
-                    }
 
                     foreach (var voucher in sortedVouchers)
                     {
@@ -1955,7 +630,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     foreach (var tarotName in BalatroData.TarotCards.Keys)
                     {
                         // Skip old wildcard entries - we have Wildcard_ prefixed ones now
-                        if (tarotName == "any" || tarotName == "*")
+                        if (tarotName is "any" or "*" or "anytarot")
                             continue;
 
                         var item = new FilterItem
@@ -2051,7 +726,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                                 {
                                     Name = bossName,
                                     Type = "Boss",
-                                    Category = "Bosses", // Added for CategoryGroupedLayoutBehavior
+                                    Category = "Bosses",
                                     DisplayName = BalatroData.GetDisplayNameFromSprite(bossName),
                                     ItemImage = spriteService.GetBossImage(bossName),
                                 };
@@ -2075,7 +750,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 // Load Standard Playing Cards (52 base cards + enhanced variants)
                 try
                 {
-                    var suits = new[] { "Hearts", "Spades", "Diamonds", "Clubs" };
+                    var suits = CardSuits;
                     var ranks = new[]
                     {
                         "2",
@@ -2098,14 +773,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     {
                         foreach (var rank in ranks)
                         {
-                            var displayName =
-                                rank == "Ace" ? $"Ace of {suit}" : $"{rank} of {suit}";
                             var item = new FilterItem
                             {
                                 Name = $"{rank}_{suit}",
                                 Type = "StandardCard",
                                 Category = suit,
-                                DisplayName = displayName,
+                                DisplayName = PlayingCardNames.Describe(rank, suit, null),
                                 Rank = rank,
                                 Suit = suit,
                                 Enhancement = null,
@@ -2116,23 +789,19 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     }
 
                     // Generate enhanced variants (Type B1 and B2) - ALL suits for each enhancement
-                    var enhancements = new[] { "Mult", "Bonus", "Glass", "Gold", "Steel" };
+                    var enhancements = SuitedEnhancements;
                     foreach (var enhancement in enhancements)
                     {
                         foreach (var suit in suits)
                         {
                             foreach (var rank in ranks)
                             {
-                                var displayName = $"{enhancement} {rank}";
-                                if (rank == "Ace")
-                                    displayName = $"{enhancement} Ace";
-
                                 var item = new FilterItem
                                 {
                                     Name = $"{enhancement}_{rank}_{suit}",
                                     Type = "StandardCard",
                                     Category = $"{enhancement}_{suit}", // Category includes both enhancement AND suit
-                                    DisplayName = displayName,
+                                    DisplayName = PlayingCardNames.Describe(rank, suit, enhancement),
                                     Rank = rank,
                                     Suit = suit,
                                     Enhancement = enhancement,
@@ -2179,315 +848,29 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     $"Loaded {AllJokers.Count} jokers, {AllTags.Count} tags, {AllVouchers.Count} vouchers, {AllTarots.Count} tarots, {AllPlanets.Count} planets, {AllSpectrals.Count} spectrals, {AllBosses.Count} bosses, {AllStandardCards.Count} standard cards with images"
                 );
                 ApplyPersistedFavorites();
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"Joker types: {string.Join(", ", AllJokers.Take(5).Select(j => $"{j.Name}:{j.Type}:{j.Category}"))}"
-                );
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"FilteredJokers after ApplyFilter: {FilteredJokers.Count}"
-                );
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("VisualBuilderTab", $"Error loading data: {ex.Message}");
-
-                // Fallback to sample data
-                var spriteService = SpriteService.Instance;
-                AllJokers.Add(
-                    new FilterItem
-                    {
-                        Name = "Joker",
-                        Type = "Joker",
-                        ItemImage = spriteService.GetJokerImage("Joker"),
-                    }
-                );
-                AllTags.Add(
-                    new FilterItem
-                    {
-                        Name = "Negative Tag",
-                        Type = "SmallBlindTag",
-                        ItemImage = spriteService.GetTagImage("Negative Tag"),
-                    }
-                );
-                AllVouchers.Add(
-                    new FilterItem
-                    {
-                        Name = "Overstock",
-                        Type = "Voucher",
-                        ItemImage = spriteService.GetVoucherImage("Overstock"),
-                    }
-                );
             }
 
-            // Ensure filtered lists and UI are refreshed after data loads
-            ApplyFilter();
+            RefreshShelf();
         }
 
-        private string FormatDisplayName(string name)
+        /// <summary>Take a card or group out of the box it is in.</summary>
+        [RelayCommand]
+        public void RemoveItem(FilterItem? item)
         {
-            // Convert snake_case to Title Case for display
-            if (string.IsNullOrEmpty(name))
-                return name;
-
-            // Replace underscores with spaces and capitalize each word
-            var words = name.Replace('_', ' ').Split(' ');
-            for (int i = 0; i < words.Length; i++)
-            {
-                if (words[i].Length > 0)
-                {
-                    words[i] = char.ToUpper(words[i][0]) + words[i].Substring(1).ToLower();
-                }
-            }
-            return string.Join(" ", words);
+            if (item is not null && !SelectedMust.Remove(item))
+                SelectedShould.Remove(item);
         }
 
-        // Copied from original FiltersModal
-        private List<string> GeneratePlayingCardsList()
+        /// <summary>Make a favorite of a dropped card: the shelf's own card of that name and kind.</summary>
+        public void AddFavorite(FilterItem card)
         {
-            var cards = new List<string>();
-            var suits = new[] { "Hearts", "Diamonds", "Clubs", "Spades" };
-            var ranks = new[]
-            {
-                "Ace",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-                "10",
-                "Jack",
-                "Queen",
-                "King",
-            };
-
-            foreach (var suit in suits)
-            {
-                foreach (var rank in ranks)
-                {
-                    cards.Add($"{rank} of {suit}");
-                }
-            }
-
-            return cards;
-        }
-
-        private void ApplyFilter()
-        {
-            // Ensure UI thread safety for all collection modifications
-            if (!Dispatcher.UIThread.CheckAccess())
-            {
-                Dispatcher.UIThread.Post(ApplyFilter);
-                return;
-            }
-
-            FilteredJokers.Clear();
-            FilteredTags.Clear();
-            FilteredVouchers.Clear();
-            FilteredTarots.Clear();
-            FilteredPlanets.Clear();
-            FilteredSpectrals.Clear();
-            FilteredBosses.Clear();
-            FilteredWildcards.Clear();
-            FilteredStandardCards.Clear();
-
-            var filter = SearchFilter.ToLowerInvariant();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"ApplyFilter called - AllJokers count: {AllJokers.Count}, filter: '{filter}'"
-            );
-
-            foreach (var joker in AllJokers)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || joker.Name.ToLowerInvariant().Contains(filter)
-                    || joker.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredJokers.Add(joker);
-                }
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"FilteredJokers after ApplyFilter: {FilteredJokers.Count}"
-            );
-
-            foreach (var tag in AllTags)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || tag.Name.ToLowerInvariant().Contains(filter)
-                    || tag.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredTags.Add(tag);
-                }
-            }
-
-            foreach (var voucher in AllVouchers)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || voucher.Name.ToLowerInvariant().Contains(filter)
-                    || voucher.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredVouchers.Add(voucher);
-                }
-            }
-
-            foreach (var tarot in AllTarots)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || tarot.Name.ToLowerInvariant().Contains(filter)
-                    || tarot.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredTarots.Add(tarot);
-                }
-            }
-
-            foreach (var planet in AllPlanets)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || planet.Name.ToLowerInvariant().Contains(filter)
-                    || planet.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredPlanets.Add(planet);
-                }
-            }
-
-            foreach (var spectral in AllSpectrals)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || spectral.Name.ToLowerInvariant().Contains(filter)
-                    || spectral.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredSpectrals.Add(spectral);
-                }
-            }
-
-            foreach (var boss in AllBosses)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || boss.Name.ToLowerInvariant().Contains(filter)
-                    || boss.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredBosses.Add(boss);
-                }
-            }
-
-            foreach (var wildcard in AllWildcards)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || wildcard.Name.ToLowerInvariant().Contains(filter)
-                    || wildcard.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredWildcards.Add(wildcard);
-                }
-            }
-
-            foreach (var card in AllStandardCards)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || card.Name.ToLowerInvariant().Contains(filter)
-                    || card.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredStandardCards.Add(card);
-                }
-            }
-
-            // Update unified FilteredItems for current category
-            RefreshFilteredItems();
-        }
-
-        public void UpdateItemConfig(string itemKey, ItemConfig config)
-        {
-            ItemConfigs[itemKey] = config;
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null && _parentViewModel.ItemConfigs.ContainsKey(itemKey))
-            {
-                _parentViewModel.ItemConfigs[itemKey] = config;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Updated config for item: {itemKey}");
-        }
-
-        public void RemoveItem(FilterItem item)
-        {
-            // Find which zone the item is in and get its index BEFORE removing
-            string? sourceZone = null;
-            string? itemKeyToRemove = null;
-            int itemIndex = -1;
-
-            // Check MUST zone
-            itemIndex = SelectedMust.IndexOf(item);
-            if (itemIndex >= 0)
-            {
-                sourceZone = "MUST";
-                if (_parentViewModel is not null && itemIndex < _parentViewModel.SelectedMust.Count)
-                {
-                    itemKeyToRemove = _parentViewModel.SelectedMust[itemIndex];
-                }
-                SelectedMust.RemoveAt(itemIndex);
-            }
-            // Check SHOULD zone
-            else
-            {
-                itemIndex = SelectedShould.IndexOf(item);
-                if (itemIndex >= 0)
-                {
-                    sourceZone = "SHOULD";
-                    if (
-                        _parentViewModel is not null
-                        && itemIndex < _parentViewModel.SelectedShould.Count
-                    )
-                    {
-                        itemKeyToRemove = _parentViewModel.SelectedShould[itemIndex];
-                    }
-                    SelectedShould.RemoveAt(itemIndex);
-                }
-            }
-
-            // Remove associated config and sync with parent
-            if (!string.IsNullOrEmpty(itemKeyToRemove) && _parentViewModel is not null)
-            {
-                ItemConfigs.Remove(itemKeyToRemove);
-                _parentViewModel.ItemConfigs.Remove(itemKeyToRemove);
-
-                // Remove from parent's zone collections (only the specific zone)
-                if (sourceZone == "MUST")
-                {
-                    _parentViewModel.SelectedMust.Remove(itemKeyToRemove);
-                }
-                else if (sourceZone == "SHOULD")
-                {
-                    _parentViewModel.SelectedShould.Remove(itemKeyToRemove);
-                }
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Removed item: {item.Name} from {sourceZone ?? "UNKNOWN"} zone"
-            );
+            var onShelf = AllCards.FirstOrDefault(c => c.Name == card.Name && c.Type == card.Type);
+            if (onShelf is { IsFavorite: false })
+                AddToFavorites(onShelf);
         }
 
         #endregion
@@ -2501,116 +884,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         {
             // Trigger debounced auto-save
             TriggerAutoSave();
-
-            // Refresh paged views when collections change
-            RefreshPagedCollections();
         }
-
-        private static int GetMaxPageIndex(int count)
-        {
-            if (count <= 0)
-                return 0;
-            return (count - 1) / PageSize;
-        }
-
-        private void RefreshPagedCollections()
-        {
-            RefreshPagedCollection(SelectedMust, PagedMust, ref _mustPageIndex);
-            RefreshPagedCollection(SelectedShould, PagedShould, ref _shouldPageIndex);
-            RefreshPagedCollection(SelectedMustNot, PagedMustNot, ref _bannedPageIndex);
-        }
-
-        private void RefreshPagedCollection(
-            IList<FilterItem> source,
-            ObservableCollection<FilterItem> target,
-            ref int pageIndex
-        )
-        {
-            int maxPage = GetMaxPageIndex(source.Count);
-            if (pageIndex > maxPage)
-            {
-                pageIndex = maxPage;
-            }
-            if (pageIndex < 0)
-            {
-                pageIndex = 0;
-            }
-
-            target.Clear();
-            if (source.Count == 0)
-                return;
-
-            int start = pageIndex * PageSize;
-            int end = Math.Min(start + PageSize, source.Count);
-            for (int i = start; i < end; i++)
-            {
-                target.Add(source[i]);
-            }
-        }
-
-        #region Pagination Commands
-
-        [RelayCommand]
-        private void MustPrev()
-        {
-            if (_mustPageIndex > 0)
-            {
-                _mustPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void MustNext()
-        {
-            if (_mustPageIndex < GetMaxPageIndex(SelectedMust.Count))
-            {
-                _mustPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void ShouldPrev()
-        {
-            if (_shouldPageIndex > 0)
-            {
-                _shouldPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void ShouldNext()
-        {
-            if (_shouldPageIndex < GetMaxPageIndex(SelectedShould.Count))
-            {
-                _shouldPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void BannedPrev()
-        {
-            if (_bannedPageIndex > 0)
-            {
-                _bannedPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void BannedNext()
-        {
-            if (_bannedPageIndex < GetMaxPageIndex(SelectedMustNot.Count))
-            {
-                _bannedPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        #endregion
 
         /// <summary>
         /// Triggers a debounced auto-save operation.
@@ -2625,8 +899,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             var token = _autoSaveCts.Token;
 
-            // Schedule auto-save after debounce delay - track task properly
-            _autoSaveTask = ThrottledAutoSaveAsync(token);
+            // It reports its own failures.
+            _ = ThrottledAutoSaveAsync(token);
         }
 
         private async Task ThrottledAutoSaveAsync(CancellationToken cancellationToken)
@@ -2664,616 +938,126 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             try
             {
-                // Update UI to show saving status
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsAutoSaving = true;
-                    AutoSaveStatus = "Auto-saving...";
-                });
-
-                // Get the filter name from parent
-                var filterName = _parentViewModel.FilterName;
-
-                // Skip auto-save if filter name is empty (unsaved filter)
-                if (string.IsNullOrWhiteSpace(filterName))
-                {
-                    await Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        IsAutoSaving = false;
-                        AutoSaveStatus = "";
-                    });
-                    DebugLogger.Log("VisualBuilderTab", "Auto-save skipped: filter name is empty");
-                    return;
-                }
-
-                // Build config from current state using parent's method
+                // A filter with no name yet, one opened from a file, or a name already taken:
+                // the reason, if there is one to give, stays on screen.
                 var filePath = _parentViewModel.AutoSaveTarget(out var skipReason);
                 if (filePath is null)
                 {
-                    await Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        IsAutoSaving = false;
-                        AutoSaveStatus = skipReason;
-                    });
-                    if (skipReason.Length > 0)
-                        DebugLogger.Log("VisualBuilderTab", $"Auto-save skipped: {skipReason}");
+                    ShowAutoSaveStatus(skipReason);
                     return;
                 }
 
                 var config = _parentViewModel.BuildConfigFromCurrentState();
-                FilterFiles.Save(config, filePath);
+                var saved = FilterFiles.SaveText(() => _parentViewModel.TextOf(config), filePath);
+                ShowAutoSaveStatus(saved ? AutoSaved : $"Not saved: couldn't write {System.IO.Path.GetFileName(filePath)}");
+                if (!saved)
+                    return;
 
-                // Update UI with result
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                _parentViewModel.MarkSaved();
+                await Task.Delay(2000);
+                Dispatcher.UIThread.Post(() =>
                 {
-                    IsAutoSaving = false;
-                    AutoSaveStatus = "Auto-saved";
-                    DebugLogger.Log("VisualBuilderTab", $"Auto-saved filter: {filterName}");
-
-                    // Clear the status after 2 seconds
-                    Task.Delay(2000)
-                        .ContinueWith(_ =>
-                        {
-                            Dispatcher.UIThread.InvokeAsync(() =>
-                            {
-                                AutoSaveStatus = "";
-                            });
-                        });
+                    if (AutoSaveStatus == AutoSaved)
+                        AutoSaveStatus = "";
                 });
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("VisualBuilderTab", $"Auto-save exception: {ex.Message}");
-
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsAutoSaving = false;
-                    AutoSaveStatus = "Auto-save error";
-                });
+                ShowAutoSaveStatus($"Not saved: {ex.Message}");
             }
         }
 
-        #endregion
+        private const string AutoSaved = "Saved";
 
-        #region Phase 2: State Transition Methods
-
-        /// <summary>
-        /// Automatically invoked when CurrentEditingState changes (via [ObservableProperty])
-        /// Notifies all computed state properties to update bindings
-        /// </summary>
-        partial void OnCurrentEditingStateChanged(EditingState value)
-        {
-            OnPropertyChanged(nameof(IsDefaultState));
-            OnPropertyChanged(nameof(IsDragActiveState));
-            OnPropertyChanged(nameof(IsClauseEditState));
-            OnPropertyChanged(nameof(IsScoreEditState));
-            OnPropertyChanged(nameof(ShouldShowItemShelf));
-            OnPropertyChanged(nameof(ShouldExpandClauses));
-            OnPropertyChanged(nameof(ShouldExpandScoreList));
-            OnPropertyChanged(nameof(ShouldCollapseClauses));
-            OnPropertyChanged(nameof(ShouldCollapseScoreList));
-
-            DebugLogger.Log("VisualBuilderTab", $"State changed to: {value}");
-        }
-
-        /// <summary>
-        /// Transitions to Default state - normal view with all sections visible
-        /// </summary>
-        [RelayCommand]
-        public void EnterDefaultState()
-        {
-            CurrentEditingState = EditingState.Default;
-            IsDragging = false;
-        }
-
-        /// <summary>
-        /// Transitions to DragActive state - user is dragging an item
-        /// </summary>
-        public void EnterDragActiveState()
-        {
-            CurrentEditingState = EditingState.DragActive;
-            IsDragging = true;
-        }
-
-        /// <summary>
-        /// Transitions to ClauseEdit state - expand OR/AND clause to full column
-        /// </summary>
-        [RelayCommand]
-        public void EnterClauseEditState()
-        {
-            CurrentEditingState = EditingState.ClauseEdit;
-        }
-
-        /// <summary>
-        /// Transitions to ScoreEdit state - expand score list to full column
-        /// </summary>
-        [RelayCommand]
-        public void EnterScoreEditState()
-        {
-            CurrentEditingState = EditingState.ScoreEdit;
-        }
-
-        /// <summary>
-        /// Exits any editing state and returns to Default
-        /// </summary>
-        [RelayCommand]
-        public void ExitEditingState()
-        {
-            CurrentEditingState = EditingState.Default;
-        }
+        private void ShowAutoSaveStatus(string status) => Dispatcher.UIThread.Post(() => AutoSaveStatus = status);
 
         #endregion
 
-        #region Phase 3: Edition/Sticker/Seal Commands
+        #region Edition, sticker and seal buttons
 
-        /// <summary>
-        /// Sets edition for currently visible shelf items (NOT favorites) AND future drops
-        /// Visual feedback so user knows what edition they're selecting
-        /// </summary>
+        /// <summary>Choose the edition of the shelf's cards; the chosen one again clears it.</summary>
         [RelayCommand]
         public void SetEdition(string edition)
         {
-            // Toggle: clicking the already-selected edition clears it back to default,
-            // mirroring how stickers toggle off on re-click.
-            if (edition == SelectedEdition && edition != "None")
-            {
-                edition = "None";
-            }
-
-            SelectedEdition = edition;
-
-            // Apply to currently visible shelf items (for visual feedback)
-            // BUT skip favorited items to avoid mutating the user's saved favorites
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    // Skip favorited items — they should keep their own edition
-                    if (item.IsFavorite)
-                        continue;
-
-                    // Set edition (None → null, otherwise the edition name)
-                    item.Edition = edition == "None" ? null : edition;
-
-                    // Reload joker sprite with the new edition (SpriteService handles everything!)
-                    if (item.Type == "Joker" || item.Type == "SoulJoker")
-                    {
-                        var editionParam = edition == "None" ? null : edition.ToLowerInvariant();
-                        item.ItemImage = SpriteService.Instance.GetJokerImage(
-                            item.Name,
-                            edition: editionParam
-                        );
-                    }
-                }
-            }
-
-            DebugLogger.Log(
-                "SetEdition",
-                $"Edition '{edition}' applied to visible shelf items (excluding Favorites)"
-            );
+            SelectedEdition = edition == SelectedEdition ? "None" : edition;
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Perishable sticker for all items in drop zones AND future items
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerPerishable()
         {
             StickerPerishable = !StickerPerishable;
-
-            // Mutual exclusivity: Turn off Eternal when Perishable is enabled
-            if (StickerPerishable && StickerEternal)
-            {
-                StickerEternal = false;
-                DebugLogger.Log("VisualBuilderTab", "Turned off Eternal (mutual exclusivity)");
-            }
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Perishable sticker: {StickerPerishable} - applied to all items"
-            );
+            if (StickerPerishable)
+                StickerEternal = false; // a joker is never both
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Eternal sticker for all items in drop zones AND future items (respects CanBeEternal logic)
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerEternal()
         {
             StickerEternal = !StickerEternal;
-
-            // Mutual exclusivity: Turn off Perishable when Eternal is enabled
-            if (StickerEternal && StickerPerishable)
-            {
+            if (StickerEternal)
                 StickerPerishable = false;
-                DebugLogger.Log("VisualBuilderTab", "Turned off Perishable (mutual exclusivity)");
-            }
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Eternal sticker: {StickerEternal} - applied to all items"
-            );
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Rental sticker for all items in drop zones AND future items
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerRental()
         {
             StickerRental = !StickerRental;
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Rental sticker: {StickerRental} - applied to all items"
-            );
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles the Debuffed state (inverted filter logic) on all items in the shelf.
-        /// When enabled, items dropped into MUST zone will have IsInvertedFilter=true (MUST-NOT logic).
-        /// </summary>
-        [RelayCommand]
-        public void ToggleDebuffed()
-        {
-            // Toggle debuffed state on all items in shelf
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    item.IsDebuffed = !item.IsDebuffed; // Toggle red X overlay
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Toggled Debuffed state on all shelf items");
-        }
-
-        /// <summary>
-        /// Sets the seal for currently visible StandardCard items in the shelf AND future drops
-        /// Does NOT modify items already in drop zones
-        /// </summary>
         [RelayCommand]
         public void SetSeal(string seal)
         {
-            // Don't trigger animation if seal didn't actually change
-            if (SelectedSeal == seal)
-            {
-                DebugLogger.Log("VisualBuilderTab", $"Seal already set to '{seal}' - skipping");
-                return;
-            }
-
             SelectedSeal = seal;
+            DecorateShelf();
+        }
 
-            // Apply to currently visible items only (GroupedItems)
-            // BUT skip favorited items - don't modify user's saved favorites!
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    if (item.IsFavorite)
-                        continue;
-
-                    // Only apply seal to StandardCards
-                    if (item.Type == "StandardCard")
-                    {
-                        item.Seal = seal == "None" ? null : seal;
-
-                        // Reload sprite with seal overlay using the card's Suit and Rank properties
-                        var sealParam = seal == "None" ? null : seal;
-                        var suit = !string.IsNullOrEmpty(item.Suit) ? item.Suit : "Hearts";
-                        var rank = !string.IsNullOrEmpty(item.Rank) ? item.Rank : "Ace";
-
-                        // Reload card image with seal overlay
-                        item.ItemImage = SpriteService.Instance.GetPlayingCardImage(
-                            suit,
-                            rank,
-                            enhancement: item.Enhancement,
-                            seal: sealParam,
-                            edition: item.Edition
-                        );
-                    }
-                }
-            }
-
-            DebugLogger.Log(
-                "SetSeal",
-                $"Seal '{seal}' applied and sprites reloaded for visible StandardCard shelf items (excluding Favorites)"
-            );
+        private void DecorateShelf()
+        {
+            foreach (var card in GroupedItems.SelectMany(group => group.Items))
+                Decorate(card);
         }
 
         /// <summary>
-        /// Checks if an item can have the Eternal sticker based on CanBeEternal logic
-        /// Jokers, Consumables, and Vouchers can be eternal; Tags cannot
+        /// Give a card on the shelf the edition, stickers and seal the buttons are set to. What the
+        /// card shows there is what it has when it is dropped; cards in the filter are left alone.
         /// </summary>
-        public bool CanItemBeEternal(FilterItem item)
+        private void Decorate(FilterItem card)
         {
-            return item.Type switch
+            var edition = SelectedEdition == "None" ? null : SelectedEdition;
+            if (card.Type is "Joker" or "SoulJoker")
             {
-                "Joker" or "SoulJoker" => true,
-                "Tarot" or "Planet" or "Spectral" => true,
-                "Voucher" => true,
-                "SmallBlindTag" or "BigBlindTag" => false,
-                "Boss" => false,
-                "StandardCard" => true,
-                _ => false,
-            };
-        }
+                card.Edition = edition;
+                // Negative is a picture of its own; the others are drawn over the card.
+                card.ItemImage = SpriteService.Instance.GetJokerImage(card.Name, edition == "Negative" ? "negative" : null);
 
-        /// <summary>
-        /// Applies stickers to all items in shelf AND drop zones
-        /// Respects Eternal restrictions for specific jokers and Soul Jokers
-        /// </summary>
-        private void ApplyStickersToAllItems()
-        {
-            // Soul Jokers (Legendary) - CANNOT have ANY stickers (Perishable, Rental, or Eternal)
-            var soulJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
-
-            // Jokers that CANNOT be Eternal (from Balatro game logic) - but CAN have Perishable/Rental
-            var eternalRestrictedJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Cavendish",
-                "DietCola",
-                "GrosMichel",
-                "IceCream",
-                "InvisibleJoker",
-                "Luchador",
-                "MrBones",
-                "Popcorn",
-                "Ramen",
-                "Seltzer",
-                "TurtleBean",
-            };
-
-            // Apply to ALL items in the shelf (DIRECT property update - no ItemConfigs needed!)
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
+                var stickers = new List<string>();
+                if (card.Type == "Joker") // a legendary joker never has one
                 {
-                    // Skip favorited items - don't modify user's saved favorites!
-                    if (item.IsFavorite)
-                        continue;
-
-                    // CRITICAL FIX: Update item.Stickers directly to trigger image binding update
-                    var stickers = new List<string>();
-
-                    // Soul Jokers (Legendary) CANNOT have ANY stickers
-                    bool isSoulJoker = soulJokers.Contains(item.Name);
-
-                    // Perishable and Eternal are mutually exclusive
-                    if (StickerPerishable && !isSoulJoker)
-                    {
+                    if (StickerPerishable)
                         stickers.Add("perishable");
-                    }
-                    else if (
-                        StickerEternal
-                        && !isSoulJoker
-                        && CanItemBeEternal(item)
-                        && !eternalRestrictedJokers.Contains(item.Name)
-                    )
-                    {
+                    else if (StickerEternal && FilterCheck.CanBeEternal(card.Name))
                         stickers.Add("eternal");
-                    }
-
-                    if (StickerRental && !isSoulJoker)
-                    {
+                    if (StickerRental)
                         stickers.Add("rental");
-                    }
-
-                    item.Stickers = stickers.Count > 0 ? stickers : null;
-
-                    // Also update ItemConfig if it exists (for when item gets dropped to zones)
-                    if (
-                        _parentViewModel is not null
-                        && _parentViewModel.ItemConfigs.TryGetValue(item.ItemKey, out var config)
-                    )
-                    {
-                        config.Stickers = item.Stickers;
-                    }
                 }
+                card.Stickers = stickers.Count > 0 ? stickers : null;
             }
-
-            // Helper buttons only affect shelf items, NOT drop zones
-            DebugLogger.Log("VisualBuilderTab", $"Stickers applied to shelf items only");
-        }
-
-        /// <summary>
-        /// Helper method to apply sticker logic with Eternal restrictions
-        /// </summary>
-        private void ApplyStickerLogic(
-            ItemConfig config,
-            string itemName,
-            HashSet<string> eternalRestrictedJokers
-        )
-        {
-            // Soul Jokers (Legendary) - CANNOT have ANY stickers
-            var soulJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            else if (card.Type == "StandardCard")
             {
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
-
-            // Build sticker list based on current toggles
-            var stickers = new List<string>();
-
-            // Soul Jokers CANNOT have ANY stickers
-            bool isSoulJoker = soulJokers.Contains(itemName);
-
-            // Perishable and Eternal are mutually exclusive
-            if (StickerPerishable && !isSoulJoker)
-            {
-                stickers.Add("perishable");
+                card.Edition = edition;
+                card.Seal = SelectedSeal == "None" ? null : SelectedSeal;
+                card.ItemImage = SpriteService.Instance.GetPlayingCardImage(
+                    string.IsNullOrEmpty(card.Suit) ? "Hearts" : card.Suit,
+                    string.IsNullOrEmpty(card.Rank) ? "Ace" : card.Rank,
+                    enhancement: card.Enhancement,
+                    seal: card.Seal
+                );
             }
-            else if (StickerEternal && !isSoulJoker)
-            {
-                // Check if item type can be eternal
-                bool canTypeBeEternal = config.ItemType switch
-                {
-                    "Joker" or "SoulJoker" => true,
-                    "Tarot" or "Planet" or "Spectral" => true,
-                    "Voucher" => true,
-                    "StandardCard" => true,
-                    "SmallBlindTag" or "BigBlindTag" => false,
-                    "Boss" => false,
-                    _ => false,
-                };
-
-                // Check if specific joker is restricted from Eternal
-                bool isRestrictedJoker =
-                    (config.ItemType == "Joker" || config.ItemType == "SoulJoker")
-                    && eternalRestrictedJokers.Contains(itemName);
-
-                if (canTypeBeEternal && !isRestrictedJoker)
-                {
-                    stickers.Add("eternal");
-                }
-            }
-
-            // Rental can combine with Eternal but not Perishable
-            if (StickerRental && !StickerPerishable && !isSoulJoker)
-            {
-                stickers.Add("rental");
-            }
-
-            // Apply stickers (or clear if none selected)
-            config.Stickers = stickers.Any() ? stickers : null;
-        }
-
-        /// <summary>
-        /// Applies the currently selected edition, stickers, and seal to an ItemConfig
-        /// Called when an item is added to a drop zone
-        /// Respects Eternal restrictions for specific jokers
-        /// </summary>
-        private void ApplyEditionStickersSeal(ItemConfig config, FilterItem item)
-        {
-            // Apply Edition. A card that already carries one (moved between zones, set in its
-            // config popup, a favorite with its own) keeps it, so the stored config matches the
-            // card on screen; otherwise the shelf's selection applies.
-            var edition =
-                !string.IsNullOrEmpty(item.Edition) && item.Edition != "None"
-                    ? item.Edition.ToLowerInvariant()
-                    : SelectedEdition != "None"
-                        ? SelectedEdition.ToLowerInvariant()
-                        : null;
-            if (edition is not null)
-            {
-                config.Edition = edition;
-                item.Edition = config.Edition; // CRITICAL: Update item to trigger EditionImage binding
-
-                // For Negative edition, reload the base ItemImage from negative sprite sheet
-                if (
-                    config.Edition == "negative"
-                    && (item.Type == "Joker" || item.Type == "SoulJoker")
-                )
-                {
-                    item.ItemImage = SpriteService.Instance.GetJokerImage(
-                        item.Name,
-                        edition: "negative"
-                    );
-                }
-            }
-
-            // Apply Stickers with Eternal restrictions
-            var eternalRestrictedJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Cavendish",
-                "DietCola",
-                "GrosMichel",
-                "IceCream",
-                "InvisibleJoker",
-                "Luchador",
-                "MrBones",
-                "Popcorn",
-                "Ramen",
-                "Seltzer",
-                "TurtleBean",
-                // Soul Jokers also cannot be Eternal
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
-
-            // Which stickers the card asks for: its own when it already carries some (a move, a
-            // popup-configured card, a favorite), else the shelf toggles. The one rule set below
-            // applies either way, so a shelf card carrying Perishable and Rental together lands
-            // in the zone, and in the filter, with Perishable only.
-            bool wantPerishable, wantEternal, wantRental;
-            if (item.Stickers is { Count: > 0 } own)
-            {
-                wantPerishable = own.Contains("perishable", StringComparer.OrdinalIgnoreCase);
-                wantEternal = own.Contains("eternal", StringComparer.OrdinalIgnoreCase);
-                wantRental = own.Contains("rental", StringComparer.OrdinalIgnoreCase);
-            }
-            else
-            {
-                wantPerishable = StickerPerishable;
-                wantEternal = StickerEternal;
-                wantRental = StickerRental;
-            }
-
-            var stickers = new List<string>();
-
-            // Perishable and Eternal are mutually exclusive
-            if (wantPerishable)
-            {
-                stickers.Add("perishable");
-            }
-            else if (wantEternal && CanItemBeEternal(item))
-            {
-                // Check if specific joker is restricted from Eternal
-                bool isRestrictedJoker =
-                    (item.Type == "Joker" || item.Type == "SoulJoker")
-                    && eternalRestrictedJokers.Contains(item.Name);
-
-                if (!isRestrictedJoker)
-                {
-                    stickers.Add("eternal");
-                }
-            }
-
-            // Rental can combine with Eternal but not Perishable
-            if (wantRental && !wantPerishable)
-            {
-                stickers.Add("rental");
-            }
-
-            // null when none, so a card whose own stickers were all invalid is cleaned up too.
-            config.Stickers = stickers.Any() ? stickers : null;
-            item.Stickers = config.Stickers; // CRITICAL: Update item to trigger sticker image bindings
-
-            // Apply Seal (for StandardCards only); the card's own seal wins, as above.
-            if (item.Type == "StandardCard")
-            {
-                config.Seal =
-                    !string.IsNullOrEmpty(item.Seal) && item.Seal != "None" ? item.Seal
-                    : SelectedSeal != "None" ? SelectedSeal
-                    : null;
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Applied edition={config.Edition}, stickers=[{string.Join(",", config.Stickers ?? new List<string>())}], seal={config.Seal} to {item.Name}"
-            );
         }
 
         #endregion
@@ -3310,10 +1094,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             // This ensures the UI updates even if bindings are stale (especially important for browser)
             OnPropertyChanged(nameof(SelectedMust));
             OnPropertyChanged(nameof(SelectedShould));
-
-            // Also refresh expanded state to ensure drop zones are visible
-            OnPropertyChanged(nameof(IsMustExpanded));
-            OnPropertyChanged(nameof(IsShouldExpanded));
         }
 
         private void OnParentPropertyChanged(
@@ -3324,14 +1104,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             if (e.PropertyName == nameof(FiltersModalViewModel.FilterName))
             {
                 OnPropertyChanged(nameof(FilterName));
-            }
-            else if (e.PropertyName == nameof(FiltersModalViewModel.FilterNameEditMode))
-            {
-                OnPropertyChanged(nameof(FilterNameEditMode));
-            }
-            else if (e.PropertyName == nameof(FiltersModalViewModel.FilterNameDisplayMode))
-            {
-                OnPropertyChanged(nameof(FilterNameDisplayMode));
             }
         }
 
@@ -3344,9 +1116,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             SelectedMust.CollectionChanged -= OnZoneCollectionChanged;
             SelectedShould.CollectionChanged -= OnZoneCollectionChanged;
-            SelectedMustNot.CollectionChanged -= OnZoneCollectionChanged;
-            OrTrayItems.CollectionChanged -= OnZoneCollectionChanged;
-            AndTrayItems.CollectionChanged -= OnZoneCollectionChanged;
         }
 
         #endregion

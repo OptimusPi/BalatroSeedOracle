@@ -3,15 +3,8 @@ using Avalonia.Controls;
 namespace BalatroSeedOracle.Components
 {
     /// <summary>
-    /// SELF-CONTAINED Balatro card component with all animations baked in.
-    ///
-    /// Features:
-    /// - CardDragBehavior for drag, magnetic tilt, ambient sway, and juice animations
-    /// - All visual overlays (Edition, Stickers, Soul Face, Debuff)
-    /// - Card name label
-    /// - Drag opacity feedback
-    ///
-    /// Usage: <components:FilterItemCard DataContext="{Binding}"/>
+    /// A card of a filter: its picture with edition, stickers, face and banned mark, above its name.
+    /// It takes no clicks and doesn't move; what holds it does that.
     /// </summary>
     public partial class FilterItemCard : UserControl
     {

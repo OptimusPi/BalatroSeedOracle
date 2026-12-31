@@ -5,7 +5,6 @@ using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Shapes;
-using Avalonia.Styling;
 
 namespace BalatroSeedOracle.Controls
 {
@@ -22,18 +21,6 @@ namespace BalatroSeedOracle.Controls
         private TabControl? _innerTabControl;
         private Canvas? _triangleCanvas;
         private Polygon? _triangleIndicator;
-        private IDisposable? _selectedIndexSubscription;
-
-        static BalatroTabControl()
-        {
-            // Load the control's styles
-            var uri = new Uri("avares://BalatroSeedOracle/Controls/BalatroTabControl.axaml");
-            var styles = (Styles)Avalonia.Markup.Xaml.AvaloniaXamlLoader.Load(uri);
-            if (Application.Current != null)
-            {
-                Application.Current.Styles.Add(styles);
-            }
-        }
 
         public BalatroTabControl()
         {
@@ -45,9 +32,7 @@ namespace BalatroSeedOracle.Controls
         {
             base.OnApplyTemplate(e);
 
-            // Unsubscribe from previous control if any
-            _selectedIndexSubscription?.Dispose();
-            _selectedIndexSubscription = null;
+            StopFollowing();
 
             // Get template parts
             _innerTabControl = e.NameScope.Find<TabControl>("PART_TabControl");
@@ -56,15 +41,37 @@ namespace BalatroSeedOracle.Controls
 
             if (_innerTabControl != null)
             {
-                // Subscribe to SelectedIndex changes from the inner TabControl
-                _innerTabControl.PropertyChanged += OnInnerTabControlPropertyChanged;
-
-                // Also update on layout changes (handles window resizing, tab content changes, etc.)
-                _innerTabControl.LayoutUpdated += OnInnerTabControlLayoutUpdated;
-
-                // Initial update
-                UpdateTrianglePosition();
+                _innerTabControl.ItemsSource = Items;
+                _innerTabControl.SelectedIndex = SelectedIndex;
+                Follow();
             }
+        }
+
+        /// <summary>Keep the selection and the triangle in step with the inner tabs.</summary>
+        private void Follow()
+        {
+            StopFollowing();
+            if (_innerTabControl == null)
+                return;
+            _innerTabControl.PropertyChanged += OnInnerTabControlPropertyChanged;
+            // Window resizes and content changes move the tabs too.
+            _innerTabControl.LayoutUpdated += OnInnerTabControlLayoutUpdated;
+            UpdateTrianglePosition();
+        }
+
+        private void StopFollowing()
+        {
+            if (_innerTabControl == null)
+                return;
+            _innerTabControl.PropertyChanged -= OnInnerTabControlPropertyChanged;
+            _innerTabControl.LayoutUpdated -= OnInnerTabControlLayoutUpdated;
+        }
+
+        protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+        {
+            base.OnPropertyChanged(change);
+            if (change.Property == SelectedIndexProperty && _innerTabControl != null)
+                _innerTabControl.SelectedIndex = SelectedIndex;
         }
 
         private void OnInnerTabControlPropertyChanged(
@@ -72,8 +79,9 @@ namespace BalatroSeedOracle.Controls
             AvaloniaPropertyChangedEventArgs e
         )
         {
-            if (e.Property == SelectingItemsControl.SelectedIndexProperty)
+            if (e.Property == SelectingItemsControl.SelectedIndexProperty && _innerTabControl != null)
             {
+                SetCurrentValue(SelectedIndexProperty, _innerTabControl.SelectedIndex);
                 UpdateTrianglePosition();
             }
         }
@@ -86,10 +94,17 @@ namespace BalatroSeedOracle.Controls
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
             base.OnDetachedFromVisualTree(e);
+            StopFollowing();
+        }
+
+        // Shown again (a window's content put back): the template is kept, so follow it again.
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
             if (_innerTabControl != null)
             {
-                _innerTabControl.PropertyChanged -= OnInnerTabControlPropertyChanged;
-                _innerTabControl.LayoutUpdated -= OnInnerTabControlLayoutUpdated;
+                _innerTabControl.SelectedIndex = SelectedIndex;
+                Follow();
             }
         }
 
@@ -120,7 +135,6 @@ namespace BalatroSeedOracle.Controls
             if (tabPosition.HasValue)
             {
                 // Center the triangle above the tab
-                // Triangle is 16px wide, so subtract half width (8px) to center it
                 var triangleCenterX =
                     tabPosition.Value.X + (tabBounds.Width / 2.0) - TRIANGLE_HALF_WIDTH;
                 Canvas.SetLeft(_triangleIndicator, triangleCenterX);

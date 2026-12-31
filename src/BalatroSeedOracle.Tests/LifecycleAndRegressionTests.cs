@@ -5,6 +5,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Xaml.Interactivity;
 using AvaloniaEdit;
 using BalatroSeedOracle.Behaviors;
@@ -28,49 +30,38 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     private T OnUi<T>(Func<T> action) => avalonia.Run(action);
 
     [Fact]
-    public void SwayAndDragBehaviors_UnregisterWhenControlDetachesFromVisualTree()
+    public void CardAnimation_UnregisterWhenControlDetachesFromVisualTree()
     {
         OnUi(() =>
         {
-            var swaySetField = typeof(BalatroCardSwayBehavior).GetField(
-                "_activeBehaviors",
-                BindingFlags.NonPublic | BindingFlags.Static
-            )!;
             var dragSetField = typeof(CardDragBehavior).GetField(
                 "_activeBehaviors",
                 BindingFlags.NonPublic | BindingFlags.Static
             )!;
 
-            var swaySet = (HashSet<BalatroCardSwayBehavior>)swaySetField.GetValue(null)!;
             var dragSet = (HashSet<CardDragBehavior>)dragSetField.GetValue(null)!;
 
-            var sway = new BalatroCardSwayBehavior();
             var drag = new CardDragBehavior();
             var card = new Border();
-            Interaction.GetBehaviors(card).Add(sway);
             Interaction.GetBehaviors(card).Add(drag);
 
             // Not yet in a TopLevel/Window visual tree
-            Assert.DoesNotContain(sway, swaySet);
             Assert.DoesNotContain(drag, dragSet);
 
             var window = new Window { Content = card };
             window.Show();
             try
             {
-                Assert.Contains(sway, swaySet);
                 Assert.Contains(drag, dragSet);
 
                 // Detach card from visual tree without calling Behavior.Detach()
                 window.Content = null;
 
-                Assert.DoesNotContain(sway, swaySet);
                 Assert.DoesNotContain(drag, dragSet);
 
                 // Re-attach card to visual tree
                 window.Content = card;
 
-                Assert.Contains(sway, swaySet);
                 Assert.Contains(drag, dragSet);
             }
             finally
@@ -78,7 +69,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 window.Close();
             }
 
-            Assert.DoesNotContain(sway, swaySet);
             Assert.DoesNotContain(drag, dragSet);
             return 0;
         });
@@ -107,25 +97,17 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 Suit = "Spades",
                 Enhancement = "Steel",
                 Seal = "Red",
-                IncludeBoosterPacks = false,
-                IncludeShopStream = true,
-                IncludeSkipTags = true,
                 Status = FilterItemStatus.ShouldHave,
                 IsFavorite = true,
                 Score = 25,
                 MinCount = 2,
-                ShopSlots = new[] { 0, 1 },
-                PackPositions = new[] { 2 },
-                Sources = new[] { "shop", "pack" },
-                IsDebuffed = true,
-                IsInvertedFilter = true,
                 IsInBannedItemsTray = true,
                 Value = "Blueprint",
                 Label = "Negative Blueprint",
                 Antes = new[] { 1, 2, 3 },
             };
 
-            var clone = (FilterItem)cloneMethod.Invoke(null, new object?[] { source, null })!;
+            var clone = (FilterItem)cloneMethod.Invoke(null, new object?[] { source })!;
 
             Assert.NotSame(source, clone);
             Assert.Equal(source.Name, clone.Name);
@@ -140,21 +122,10 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(source.Suit, clone.Suit);
             Assert.Equal(source.Enhancement, clone.Enhancement);
             Assert.Equal(source.Seal, clone.Seal);
-            Assert.Equal(source.IncludeBoosterPacks, clone.IncludeBoosterPacks);
-            Assert.Equal(source.IncludeShopStream, clone.IncludeShopStream);
-            Assert.Equal(source.IncludeSkipTags, clone.IncludeSkipTags);
             Assert.Equal(source.Status, clone.Status);
             Assert.Equal(source.IsFavorite, clone.IsFavorite);
             Assert.Equal(source.Score, clone.Score);
             Assert.Equal(source.MinCount, clone.MinCount);
-            Assert.Equal(source.ShopSlots, clone.ShopSlots);
-            Assert.NotSame(source.ShopSlots, clone.ShopSlots);
-            Assert.Equal(source.PackPositions, clone.PackPositions);
-            Assert.NotSame(source.PackPositions, clone.PackPositions);
-            Assert.Equal(source.Sources, clone.Sources);
-            Assert.NotSame(source.Sources, clone.Sources);
-            Assert.Equal(source.IsDebuffed, clone.IsDebuffed);
-            Assert.Equal(source.IsInvertedFilter, clone.IsInvertedFilter);
             Assert.Equal(source.IsInBannedItemsTray, clone.IsInBannedItemsTray);
             Assert.Equal(source.Value, clone.Value);
             Assert.Equal(source.Label, clone.Label);
@@ -225,11 +196,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
 
                 window.LoadResults(results, "Test Filter");
 
-                var gridField = typeof(DataGridResultsWindow).GetField(
-                    "_resultsGrid",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                var resultsGrid = (DataGrid)gridField.GetValue(window)!;
+                var resultsGrid = window.FindControl<DataGrid>("ResultsGrid")!;
 
                 Assert.Equal("Search Results - Test Filter", window.Title);
                 Assert.Equal(5, resultsGrid.Columns.Count);
@@ -239,9 +206,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 Assert.Equal("Blueprint", resultsGrid.Columns[3].Header);
                 Assert.Equal("Brainstorm", resultsGrid.Columns[4].Header);
 
-                var items = resultsGrid
-                    .ItemsSource.Cast<BalatroSeedOracle.Windows.DataGridResultItem>()
-                    .ToList();
+                var items = window.Shown;
                 Assert.Equal(2, items.Count);
                 Assert.Equal("SEED_HIGH", items[0].Seed);
                 Assert.Equal(1, items[0].Rank);
@@ -260,7 +225,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
-    public void Tabs_ReattachingToVisualTree_ResubscribesToViewModelEvents()
+    public void CodeEditor_ReattachedToTheScreen_StillFollowsItsText()
     {
         OnUi(() =>
         {
@@ -269,18 +234,12 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             var yamlTab = new YAMLEditorTab { DataContext = yamlVm };
             var yamlEditor = yamlTab.FindControl<TextEditor>("YAMLEditor")!;
 
-            var jsonVm = new JsonEditorTabViewModel(parentVm);
-            var jsonTab = new JsonEditorTab { DataContext = jsonVm };
-
-            var validateVm = new ValidateFilterTabViewModel(parentVm);
-            var validateTab = new ValidateFilterTab { DataContext = validateVm };
-
             var window = new Window { Content = yamlTab };
             window.Show();
             try
             {
                 // Detach yamlTab (simulating tab switch)
-                window.Content = validateTab;
+                window.Content = null;
 
                 // Update YAML while detached, then re-attach
                 yamlVm.YamlContent = "name: DetachedUpdate\ndeck: Red\nstake: White\n";
@@ -290,25 +249,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 // Update YAML while re-attached — must still receive PropertyChanged
                 yamlVm.YamlContent = "name: ReattachedUpdate\ndeck: Blue\nstake: Gold\n";
                 Assert.Equal(yamlVm.YamlContent, yamlEditor.Text);
-
-                // Detach and re-attach JsonEditorTab
-                window.Content = jsonTab;
-                window.Content = validateTab;
-                window.Content = jsonTab;
-                var jsonSubField = typeof(JsonEditorTab).GetField(
-                    "_subscribedViewModel",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                Assert.Same(jsonVm, jsonSubField.GetValue(jsonTab));
-
-                // Detach and re-attach ValidateFilterTab
-                window.Content = yamlTab;
-                window.Content = validateTab;
-                var validateSubField = typeof(ValidateFilterTab).GetField(
-                    "_subscribedViewModel",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                Assert.Same(validateVm, validateSubField.GetValue(validateTab));
             }
             finally
             {
@@ -453,10 +393,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             EnsureAppResourcesLoaded();
 
             var profile = new UserProfileService();
-            var searchVm = new SearchModalViewModel(
-                profile,
-                () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
-            );
+            var searchVm = new SearchModalViewModel(profile);
 
             var modal1 = new SearchModal(searchVm);
             var window = new Window { Content = modal1 };
@@ -653,7 +590,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
-    public void FilterOperatorControl_ReattachingToVisualTree_ResubscribesToOperatorChildren()
+    public void AGroupShownAgain_StillFollowsItsCards()
     {
         OnUi(() =>
         {
@@ -661,24 +598,18 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
 
             var op = new FilterOperatorItem("OR");
             var control = new FilterOperatorControl { DataContext = op };
-            var subField = typeof(FilterOperatorControl).GetField(
-                "_subscribedOperatorItem",
-                BindingFlags.NonPublic | BindingFlags.Instance
-            )!;
-
             var window = new Window { Content = control };
             window.Show();
             try
             {
-                Assert.Same(op, subField.GetValue(control));
-
-                // Detach from visual tree
                 window.Content = null;
-                Assert.Null(subField.GetValue(control));
-
-                // Re-attach to visual tree
                 window.Content = control;
-                Assert.Same(op, subField.GetValue(control));
+                for (var i = 1; i <= 6; i++)
+                {
+                    op.Children.Add(new FilterItem { Name = $"Card{i}", Type = "Joker" });
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(i, control.GetVisualDescendants().OfType<FilterItemCard>().Count(c => c.IsEffectivelyVisible));
+                }
             }
             finally
             {

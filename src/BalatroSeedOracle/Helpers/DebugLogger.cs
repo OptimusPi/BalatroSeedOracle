@@ -88,19 +88,6 @@ public static class DebugLogger
             FlushFileUnsafe();
     }
 
-    /// <summary>
-    /// Close the current file so the next line re-resolves <see cref="AppDataPaths.LogsDir"/>
-    /// (used when the data directory is redirected, e.g. in tests).
-    /// </summary>
-    public static void ResetFileSink()
-    {
-        lock (Sync)
-        {
-            CloseFileUnsafe();
-            _fileSinkDisabled = false;
-        }
-    }
-
     private static void Write(string level, string source, string message)
     {
         var now = DateTime.Now;

@@ -20,7 +20,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
     /// </summary>
     public partial class SortableResultsGridViewModel : ObservableObject
     {
-        public event EventHandler<string>? CopyToClipboardRequested;
         private const int MaxDisplayResults = 1000;
         private const int RefreshIntervalMs = 300;
 
@@ -45,29 +44,13 @@ namespace BalatroSeedOracle.ViewModels.Controls
         private string _resultsCountText = "0 results";
 
         [ObservableProperty]
-        private string _statsText = "Ready to search";
+        private string _statsText = "";
 
-        // Sorting
+        /// <summary>How the last copy or export went.</summary>
         [ObservableProperty]
-        private int _selectedSortIndex = 1; // Default: Score descending
-
-        [ObservableProperty]
-        private string _currentSortProperty = "TotalScore";
-
-        [ObservableProperty]
-        private bool _sortDescending = true;
-
-        // Filtering
-        [ObservableProperty]
-        private string _quickFilterText = "";
-
-        [ObservableProperty]
-        private bool _hasFilter = false;
+        private string _message = "";
 
         // Selection
-        [ObservableProperty]
-        private SearchResult? _selectedItem;
-
         [ObservableProperty]
         private ObservableCollection<SearchResult> _selectedItems = new();
 
@@ -76,10 +59,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
         [ObservableProperty]
         private string _selectedCountText = "";
-
-        // Column visibility
-        [ObservableProperty]
-        private Dictionary<string, bool> _columnVisibility = new();
 
         // TreeDataGrid source - MVVM binding for the grid
         private FlatTreeDataGridSource<SearchResult>? _gridSource;
@@ -95,57 +74,22 @@ namespace BalatroSeedOracle.ViewModels.Controls
         public IReadOnlyList<string> TallyLabels => _currentLabels ?? [];
 
         // Commands
-        public IAsyncRelayCommand<string> CopySeedCommand { get; }
         public IRelayCommand ExportAllCommand { get; }
         public IRelayCommand PopOutCommand { get; }
-        public IRelayCommand<SearchResult> AnalyzeCommand { get; }
+        public IRelayCommand AnalyzeSelectedCommand { get; }
         public IRelayCommand CopySelectedCommand { get; }
-        public IRelayCommand ExportSelectedCommand { get; }
-        public IRelayCommand ClearFilterCommand { get; }
-        public IRelayCommand ToggleColumnMenuCommand { get; }
-
-        // Read-only view of all results (for tally column initialization)
-        public IReadOnlyList<SearchResult> AllResults
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _backingResults.ToList().AsReadOnly();
-                }
-            }
-        }
 
         // Events (some are subscribed externally via code-behind)
         public event EventHandler? PopOutRequested;
-        public event EventHandler<IEnumerable<SearchResult>>? ExportAllRequested;
-#pragma warning disable CS0067 // Events are subscribed externally through code-behind
-        public event EventHandler<SearchResult>? SeedCopied;
-        public event EventHandler<SearchResult>? SearchSimilarRequested;
-        public event EventHandler<SearchResult>? AddToFavoritesRequested;
-        public event EventHandler<SearchResult>? ExportSeedRequested;
-#pragma warning restore CS0067
+        public event EventHandler? ExportAllRequested;
         public event EventHandler<SearchResult>? AnalyzeRequested;
 
         public SortableResultsGridViewModel()
         {
-            CopySeedCommand = new AsyncRelayCommand<string>(CopySeedAsync);
-            ExportAllCommand = new RelayCommand(ExportAll);
+            ExportAllCommand = new RelayCommand(() => ExportAllRequested?.Invoke(this, EventArgs.Empty));
             PopOutCommand = new RelayCommand(() => PopOutRequested?.Invoke(this, EventArgs.Empty));
-            AnalyzeCommand = new RelayCommand<SearchResult>(result =>
-            {
-                if (result is not null)
-                    AnalyzeRequested?.Invoke(this, result);
-            });
-            CopySelectedCommand = new RelayCommand(CopySelected, () => HasSelection);
-            ExportSelectedCommand = new RelayCommand(ExportSelected, () => HasSelection);
-            ClearFilterCommand = new RelayCommand(() => QuickFilterText = "", () => HasFilter);
-            ToggleColumnMenuCommand = new RelayCommand(ToggleColumnMenu);
-
-            // Initialize column visibility (all visible by default)
-            ColumnVisibility["Seed"] = true;
-            ColumnVisibility["Score"] = true;
-            ColumnVisibility["Actions"] = true;
+            AnalyzeSelectedCommand = new RelayCommand(() => Analyze(SelectedItems.FirstOrDefault()), () => HasSelection);
+            CopySelectedCommand = new AsyncRelayCommand(CopySelectedAsync, () => HasSelection);
 
             // Listen to selection changes
             SelectedItems.CollectionChanged += (s, e) => UpdateSelectionStats();
@@ -291,87 +235,16 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 RefreshDisplayedResults();
         }
 
+        /// <summary>The rows were filled again. Carries the seeds that were selected before.</summary>
+        public event Action<IReadOnlyList<SearchResult>>? RowsRebuilt;
+
         private void RefreshDisplayedResults()
         {
             List<SearchResult> top1000;
 
             lock (_lock)
             {
-                IEnumerable<SearchResult> filtered = _backingResults;
-
-                // Apply quick filter if set
-                if (!string.IsNullOrWhiteSpace(QuickFilterText))
-                {
-                    var filterLower = QuickFilterText.ToLowerInvariant();
-                    filtered = filtered.Where(r =>
-                        r.Seed.ToLowerInvariant().Contains(filterLower)
-                        || r.TotalScore.ToString().Contains(filterLower)
-                        || (
-                            r.Scores is not null
-                            && r.Scores.Any(s => s.ToString().Contains(filterLower))
-                        )
-                        || (
-                            r.Labels is not null
-                            && r.Labels.Any(l => l.ToLowerInvariant().Contains(filterLower))
-                        )
-                    );
-                }
-
-                IOrderedEnumerable<SearchResult> query;
-
-                // Handle sorting based on CurrentSortProperty
-                if (CurrentSortProperty == "Seed")
-                {
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.Seed)
-                        : filtered.OrderBy(r => r.Seed);
-                }
-                else if (CurrentSortProperty == "TotalScore")
-                {
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.TotalScore)
-                        : filtered.OrderBy(r => r.TotalScore);
-                }
-                else if (CurrentSortProperty.StartsWith("Scores["))
-                {
-                    // Extract index from "Scores[N]"
-                    try
-                    {
-                        int startIndex = CurrentSortProperty.IndexOf('[') + 1;
-                        int endIndex = CurrentSortProperty.IndexOf(']');
-                        int scoreIndex = int.Parse(
-                            CurrentSortProperty.Substring(startIndex, endIndex - startIndex)
-                        );
-
-                        query = SortDescending
-                            ? filtered.OrderByDescending(r =>
-                                (r.Scores is not null && scoreIndex < r.Scores.Length)
-                                    ? r.Scores[scoreIndex]
-                                    : 0
-                            )
-                            : filtered.OrderBy(r =>
-                                (r.Scores is not null && scoreIndex < r.Scores.Length)
-                                    ? r.Scores[scoreIndex]
-                                    : 0
-                            );
-                    }
-                    catch
-                    {
-                        // Fallback to TotalScore
-                        query = SortDescending
-                            ? filtered.OrderByDescending(r => r.TotalScore)
-                            : filtered.OrderBy(r => r.TotalScore);
-                    }
-                }
-                else
-                {
-                    // Default fallback
-                    query = SortDescending
-                        ? filtered.OrderByDescending(r => r.TotalScore)
-                        : filtered.OrderBy(r => r.TotalScore);
-                }
-
-                top1000 = query.Take(MaxDisplayResults).ToList();
+                top1000 = _backingResults.OrderByDescending(r => r.TotalScore).Take(MaxDisplayResults).ToList();
             }
 
             // Update UI on dispatcher thread
@@ -381,11 +254,16 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 // are rebuilt only when they change, so the grid keeps its scroll place and selection.
                 if (!DisplayedResults.SequenceEqual(top1000))
                 {
+                    // Emptying and selecting again is not a new choice: what was last said stays.
+                    var message = Message;
+                    var selected = SelectedItems.ToList();
                     DisplayedResults.Clear();
                     foreach (var result in top1000)
                     {
                         DisplayedResults.Add(result);
                     }
+                    RowsRebuilt?.Invoke(selected);
+                    Message = message;
 
                     DebugLogger.Log(
                         "SortableResultsGridVM",
@@ -464,9 +342,17 @@ namespace BalatroSeedOracle.ViewModels.Controls
                     source.WithTextColumn<SearchResult, int>(
                         label.ToUpperInvariant(),
                         x => x.Scores![index],
-                        o => o.Width = new GridLength(70));
+                        o =>
+                        {
+                            // Wide enough for its header, which is the clause's name.
+                            o.Width = GridLength.Auto;
+                            o.MinWidth = new GridLength(70);
+                        });
                 }
             }
+
+            if (source.RowSelection is { } rows)
+                rows.SingleSelect = false;
 
             GridSource = source;
             OnPropertyChanged(nameof(TallyLabels));
@@ -477,134 +363,51 @@ namespace BalatroSeedOracle.ViewModels.Controls
             );
         }
 
-        partial void OnSelectedSortIndexChanged(int value)
-        {
-            // Update sort properties based on legacy index
-            switch (value)
-            {
-                case 0: // SEED (A-Z)
-                    CurrentSortProperty = "Seed";
-                    SortDescending = false;
-                    break;
-                case 1: // SCORE (DESC)
-                    CurrentSortProperty = "TotalScore";
-                    SortDescending = true;
-                    break;
-                case 2: // SCORE (ASC)
-                    CurrentSortProperty = "TotalScore";
-                    SortDescending = false;
-                    break;
-            }
-
-            // Refresh results
-            RefreshDisplayedResults();
-        }
-
-        partial void OnCurrentSortPropertyChanged(string value) => RefreshDisplayedResults();
-
-        partial void OnSortDescendingChanged(bool value) => RefreshDisplayedResults();
-
-        partial void OnQuickFilterTextChanged(string value)
-        {
-            HasFilter = !string.IsNullOrWhiteSpace(value);
-            RefreshDisplayedResults();
-        }
-
         private void UpdateSelectionStats()
         {
             HasSelection = SelectedItems.Count > 0;
+            // Not when rows that arrive empty the selection: the message would be gone at once.
+            if (HasSelection)
+                Message = "";
             SelectedCountText = HasSelection ? $"({SelectedItems.Count} selected)" : "";
             CopySelectedCommand.NotifyCanExecuteChanged();
-            ExportSelectedCommand.NotifyCanExecuteChanged();
+            AnalyzeSelectedCommand.NotifyCanExecuteChanged();
         }
 
-        private void CopySelected()
+        /// <summary>Open a result in the seed analyzer.</summary>
+        public void Analyze(SearchResult? result)
+        {
+            if (result is not null)
+                AnalyzeRequested?.Invoke(this, result);
+        }
+
+        private async Task CopySelectedAsync()
         {
             if (SelectedItems.Count == 0)
                 return;
 
             var seeds = string.Join("\n", SelectedItems.Select(r => r.Seed));
-            CopyToClipboardRequested?.Invoke(this, seeds);
+            var count = SelectedItems.Count;
+            Message = await Helpers.ClipboardHelper.CopyAsync(seeds) is { } error ? $"Not copied: {error}" : $"{count:N0} copied";
         }
 
-        private void ExportSelected()
-        {
-            if (SelectedItems.Count > 0)
-            {
-                ExportAllRequested?.Invoke(this, SelectedItems);
-            }
-        }
-
-        private void ToggleColumnMenu()
-        {
-            // Column visibility menu - implemented via button in UI
-            // Users can reorder/resize columns directly in DataGrid
-            // Full column visibility toggle can be added later if needed
-            DebugLogger.Log(
-                "SortableResultsGridVM",
-                "Column menu toggle - column reordering/resizing available in DataGrid"
-            );
-        }
-
+        /// <summary>What the rows on show are; how many were found is for the screen around the grid to say.</summary>
         private void UpdateStatsText()
         {
             ResultsCountText = TotalResultCount switch
             {
                 0 => "No results",
                 1 => "1 result",
+                > MaxDisplayResults => $"The best {MaxDisplayResults:N0}",
                 _ => $"{TotalResultCount:N0} results",
             };
 
-            if (DisplayedResults.Count == 0)
-            {
-                StatsText = "Ready to search";
-                return;
-            }
-
-            var highestScore = DisplayedResults.Max(r => r.TotalScore);
-            var averageScore = DisplayedResults.Average(r => r.TotalScore);
-            var showingText =
-                TotalResultCount > MaxDisplayResults ? $" (showing top {MaxDisplayResults})" : "";
-
+            var scores = DisplayedResults.Select(r => r.TotalScore).DefaultIfEmpty().ToList();
+            var (lowest, highest) = (scores.Min(), scores.Max());
             StatsText =
-                $"Best: {highestScore} • Avg: {averageScore:F1} • Count: {TotalResultCount}{showingText}";
-        }
-
-        private async Task CopySeedAsync(string? seed)
-        {
-            if (string.IsNullOrWhiteSpace(seed))
-            {
-                await Task.CompletedTask;
-                return;
-            }
-
-            try
-            {
-                CopyToClipboardRequested?.Invoke(this, seed);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SortableResultsGridVM", $"Copy failed: {ex.Message}");
-            }
-            await Task.CompletedTask;
-        }
-
-        private void ExportAll()
-        {
-            List<SearchResult> allResults;
-            lock (_lock)
-            {
-                allResults = _backingResults.ToList();
-            }
-            ExportAllRequested?.Invoke(this, allResults);
-        }
-
-        public IEnumerable<SearchResult> GetAllResults()
-        {
-            lock (_lock)
-            {
-                return _backingResults.ToList();
-            }
+                highest == 0 && lowest == 0 ? ""
+                : lowest == highest ? $"Score {highest:N0}"
+                : $"Scores {lowest:N0} to {highest:N0}, average {scores.Average():N1}";
         }
 
         public IEnumerable<SearchResult> GetDisplayedResults()

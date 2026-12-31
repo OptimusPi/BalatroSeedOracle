@@ -6,7 +6,7 @@ namespace BalatroSeedOracle.Helpers;
 
 /// <summary>
 /// Factory + mutation helpers for engine filter clauses, used by the visual filter builder when
-/// it assembles <see cref="IMotelyClause"/> objects from picked items. Clauses are built by the
+/// it assembles <see cref="MotelyClause"/> objects from picked items. Clauses are built by the
 /// engine's own loader from a one-clause JAML document, so the engine stays the single source of
 /// truth for clause construction (names, "any" wildcards, aliases); decorations are set through
 /// the engine's bindable properties, so every clause type works without a per-type switch here.
@@ -53,7 +53,7 @@ public static class JamlClauseExtensions
     }
 
     /// <summary>The visual-builder item type for a clause ("Joker", "SoulJoker", "Tarot", "Or", "LuckyMoney", …).</summary>
-    public static string? BuilderTypeFor(IMotelyClause clause)
+    public static string? BuilderTypeFor(MotelyClause clause)
     {
         var key = JamlConfigText.ClauseKeyFor(clause.GetType());
         if (key is null)
@@ -110,7 +110,7 @@ public static class JamlClauseExtensions
     /// or the wildcard value "any"). The value is handed to the engine's own JAML loader,
     /// which understands enum names and "any" wildcards.
     /// </summary>
-    public static IMotelyClause CreateClauseForDiscriminator(string type, string clauseValue)
+    public static MotelyClause CreateClauseForDiscriminator(string type, string clauseValue)
     {
         var clauseKey = ClauseKeyForBuilderType(type)
             ?? throw new InvalidOperationException($"Visual builder produced unknown filter item type '{type}'.");
@@ -127,8 +127,21 @@ public static class JamlClauseExtensions
         return config.Must[0];
     }
 
+    private static readonly System.Reflection.MethodInfo MemberwiseCloneMethod =
+        typeof(object).GetMethod(
+            "MemberwiseClone",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+        )!;
+
+    /// <summary>
+    /// A copy to edit, so a loaded clause (or its sources) never changes under whoever else holds
+    /// it. Shallow is enough: edits replace values and arrays, never change them in place.
+    /// </summary>
+    public static T ShallowCopy<T>(this T original)
+        where T : class => (T)MemberwiseCloneMethod.Invoke(original, null)!;
+
     /// <summary>Scope the clause to the given antes (or roll indices for roll-scoped clauses).</summary>
-    public static void SetAntes(this IMotelyClause clause, int[] antes)
+    public static void SetAntes(this MotelyClause clause, int[] antes)
     {
         switch (clause)
         {
@@ -142,19 +155,19 @@ public static class JamlClauseExtensions
     }
 
     /// <summary>Attach an edition decoration ("Foil", …) when the clause supports one.</summary>
-    public static void SetEditionString(this IMotelyClause clause, string edition) =>
+    public static void SetEditionString(this MotelyClause clause, string edition) =>
         SetEnumProperty(clause, "Edition", edition);
 
     /// <summary>Attach a seal decoration ("Red", …) when the clause supports one.</summary>
-    public static void SetSealString(this IMotelyClause clause, string seal) =>
+    public static void SetSealString(this MotelyClause clause, string seal) =>
         SetEnumProperty(clause, "Seal", seal);
 
     /// <summary>Attach an enhancement decoration ("Gold", …) when the clause supports one.</summary>
-    public static void SetEnhancementString(this IMotelyClause clause, string enhancement) =>
+    public static void SetEnhancementString(this MotelyClause clause, string enhancement) =>
         SetEnumProperty(clause, "Enhancement", enhancement);
 
     /// <summary>Attach sticker decorations (rental/eternal/perishable) when the clause supports them.</summary>
-    public static void SetStickerStrings(this IMotelyClause clause, string[] stickers)
+    public static void SetStickerStrings(this MotelyClause clause, string[] stickers)
     {
         var property = clause.GetType().GetProperty("Stickers");
         if (property is null || !property.CanWrite || property.PropertyType != typeof(MotelyJokerSticker[]))
@@ -170,7 +183,7 @@ public static class JamlClauseExtensions
     /// Remove an enum-valued decoration (<c>Edition</c>, <c>Seal</c>, <c>Enhancement</c>) so the clause
     /// matches any: the property goes back to null. A clause without it is left alone.
     /// </summary>
-    public static void ClearDecoration(this IMotelyClause clause, string propertyName)
+    public static void ClearDecoration(this MotelyClause clause, string propertyName)
     {
         var property = clause.GetType().GetProperty(propertyName);
         if (property is { CanWrite: true } && Nullable.GetUnderlyingType(property.PropertyType) is not null)
@@ -182,7 +195,7 @@ public static class JamlClauseExtensions
     /// not know is ignored, as is a clause without that property — the builder offers decorations
     /// for every item and only some clauses carry them.
     /// </summary>
-    private static void SetEnumProperty(IMotelyClause clause, string propertyName, string value)
+    private static void SetEnumProperty(MotelyClause clause, string propertyName, string value)
     {
         var property = clause.GetType().GetProperty(propertyName);
         if (property is null || !property.CanWrite)

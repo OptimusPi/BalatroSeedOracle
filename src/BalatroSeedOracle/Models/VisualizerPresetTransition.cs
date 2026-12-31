@@ -38,11 +38,6 @@ namespace BalatroSeedOracle.Models
         public TimeSpan? Duration { get; set; }
 
         /// <summary>
-        /// Optional: Start time for time-based transition tracking
-        /// </summary>
-        public DateTime? TransitionStartTime { get; set; }
-
-        /// <summary>
         /// Interpolates all shader parameters based on CurrentProgress.
         /// Returns a new ShaderParameters instance with LERP-ed values.
         /// Pure mathematical interpolation - no visual logic.
@@ -86,30 +81,6 @@ namespace BalatroSeedOracle.Models
                 SpinEase = Lerp(StartParameters.SpinEase, EndParameters.SpinEase, t),
                 LoopCount = Lerp(StartParameters.LoopCount, EndParameters.LoopCount, t),
             };
-        }
-
-        /// <summary>
-        /// Updates CurrentProgress based on elapsed time since TransitionStartTime.
-        /// Call this in a timer/update loop for time-based transitions.
-        /// </summary>
-        public void UpdateProgressFromElapsedTime()
-        {
-            if (Duration == null || TransitionStartTime == null)
-                return;
-
-            var elapsed = DateTime.UtcNow - TransitionStartTime.Value;
-            CurrentProgress = (float)(elapsed.TotalMilliseconds / Duration.Value.TotalMilliseconds);
-        }
-
-        /// <summary>
-        /// Starts a time-based transition with the specified duration.
-        /// CurrentProgress will auto-advance when UpdateProgressFromElapsedTime() is called.
-        /// </summary>
-        public void StartTimeBasedTransition(TimeSpan duration)
-        {
-            Duration = duration;
-            TransitionStartTime = DateTime.UtcNow;
-            CurrentProgress = 0f;
         }
 
         #region LERP Helpers

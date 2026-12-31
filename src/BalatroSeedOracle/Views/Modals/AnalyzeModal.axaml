@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
@@ -173,6 +174,9 @@
 
                 <!-- Deck and Stake selector (no wrapper needed - component styles itself) -->
                 <components:DeckAndStakeSelector x:Name="DeckAndStakeSelector"
+                                                DeckIndex="{Binding DeckIndex}"
+                                                StakeIndex="{Binding StakeIndex}"
+                                                DeckSelected="OnDeckSelected"
                                                 HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"/>
             </StackPanel>
@@ -210,8 +214,11 @@
                                         VerticalAlignment="Center"
                                         Height="40"
                                         Margin="0,0,15,0"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding AnalyzeSeedCommand}"/>
+                                    </TextBox.KeyBindings>
+                                </TextBox>
 
                                 <TextBlock Grid.Column="2"
                                           Text="Max ante"
@@ -228,8 +235,11 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding AnalyzeSeedCommand}"/>
+                                    </TextBox.KeyBindings>
+                                </TextBox>
 
                                 <!-- Analyze Button -->
                                 <Button Grid.Column="4"
@@ -266,8 +276,7 @@
                                         MaxHeight="120"
                                         FontSize="16"
                                         PlaceholderText="Paste seeds (comma / space / newline) or a ?seeds= share URL…"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
                                 <Button Grid.Column="1"
                                        Content="LOAD PILE"
                                        Command="{Binding ApplySeedPasteCommand}"
@@ -278,6 +287,11 @@
                                        VerticalAlignment="Top"
                                        Classes="btn-blue"/>
                             </Grid>
+                            <TextBlock Text="{Binding SeedPasteError}"
+                                      FontSize="18"
+                                      Foreground="{StaticResource Red}"
+                                      TextWrapping="Wrap"
+                                      IsVisible="{Binding HasSeedPasteError}"/>
                         </StackPanel>
                     </Border>
 
@@ -341,8 +355,11 @@
                                         PlaceholderText="Diet Cola, Perkeo, Negative Tag..."
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding FindCommand}"/>
+                                    </TextBox.KeyBindings>
+                                </TextBox>
 
                                 <TextBlock Grid.Column="2"
                                           Text="Antes"
@@ -359,8 +376,11 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding FindCommand}"/>
+                                    </TextBox.KeyBindings>
+                                </TextBox>
 
                                 <TextBlock Grid.Column="4"
                                           Text="-"
@@ -377,8 +397,11 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6">
+                                    <TextBox.KeyBindings>
+                                        <KeyBinding Gesture="Enter" Command="{Binding FindCommand}"/>
+                                    </TextBox.KeyBindings>
+                                </TextBox>
 
                                 <Button Grid.Column="6"
                                        Content="FIND"
@@ -415,13 +438,13 @@
                                                 <TextBlock Grid.Column="0"
                                                            Text="{Binding AnteText}"
                                                            FontSize="18"
-                                                           Foreground="{StaticResource TextInactive}"
+                                                           Foreground="{StaticResource VeryLightGrey}"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding Where}"
                                                            FontSize="18"
                                                            Foreground="{StaticResource White}"
-                                                           TextTrimming="CharacterEllipsis"
+                                                           TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="2"
                                                            Text="{Binding Item}"
@@ -463,16 +486,23 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- Analysis Header -->
-                        <StackPanel Margin="0,0,0,10" IsVisible="{Binding HasAnalysisResults}">
+                        <!-- Why there is nothing to show -->
+                        <TextBlock Text="{Binding CurrentAnalysis.Error}"
+                                  FontSize="18"
+                                  Foreground="{StaticResource Red}"
+                                  HorizontalAlignment="Center"
+                                  TextWrapping="Wrap"
+                                  Margin="20"
+                                  IsVisible="{Binding HasAnalysisError}"/>
+
+                        <!-- Analysis Header and Display -->
+                        <StackPanel IsVisible="{Binding HasAnalysisResults}">
                             <TextBlock Text="{Binding AnalysisHeader}"
                                       FontSize="18"
                                       HorizontalAlignment="Center"
-                                      Margin="0,10,0,5"/>
+                                      Margin="0,10,0,15"/>
+                            <features:SeedAnalysisDisplay DataContext="{Binding CurrentAnalysis}"/>
                         </StackPanel>
-
-                        <!-- Analysis Display -->
-                        <features:SeedAnalysisDisplay DataContext="{Binding CurrentAnalysis}"/>
                     </StackPanel>
                 </StackPanel>
             </ScrollViewer>

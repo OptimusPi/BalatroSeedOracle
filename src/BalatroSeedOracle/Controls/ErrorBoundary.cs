@@ -1,7 +1,6 @@
 using System;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Input.Platform;
 using BalatroSeedOracle.Helpers;
 using CommunityToolkit.Mvvm.Input;
 
@@ -47,9 +46,6 @@ public class ErrorBoundary : ContentControl
             o => o.CopyCommand
         );
 
-    private readonly RelayCommand _retryCommand;
-    private readonly RelayCommand _copyCommand;
-
     public bool HasError
     {
         get => GetValue(HasErrorProperty);
@@ -75,23 +71,17 @@ public class ErrorBoundary : ContentControl
     /// <summary>
     /// Command to clear error and retry (bound by template). Per docs: commands, not events.
     /// </summary>
-    public RelayCommand RetryCommand => _retryCommand;
+    public RelayCommand RetryCommand { get; }
 
     /// <summary>
     /// Command to copy the full error message to the clipboard.
     /// </summary>
-    public RelayCommand CopyCommand => _copyCommand;
+    public AsyncRelayCommand CopyCommand { get; }
 
     public ErrorBoundary()
     {
-        _retryCommand = new RelayCommand(ClearError);
-        _copyCommand = new RelayCommand(CopyError);
-    }
-
-    private void CopyError()
-    {
-        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
-        _ = clipboard?.SetTextAsync(ErrorMessage ?? "");
+        RetryCommand = new RelayCommand(ClearError);
+        CopyCommand = new AsyncRelayCommand(() => ClipboardHelper.CopyAsync(ErrorMessage));
     }
 
     private void ClearError()

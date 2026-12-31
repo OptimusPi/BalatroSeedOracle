@@ -5,6 +5,7 @@
              xmlns:behaviors="using:BalatroSeedOracle.Behaviors"
              xmlns:converters="using:BalatroSeedOracle.Converters"
              xmlns:models="using:BalatroSeedOracle.Models"
+             xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:components="using:BalatroSeedOracle.Components"
              x:Class="BalatroSeedOracle.Components.FilterTabs.VisualBuilderTab"
              x:DataType="vm:VisualBuilderTabViewModel"
@@ -50,6 +51,14 @@
             <Setter Property="IsVisible" Value="True"/>
         </Style>
 
+        <!-- Cards of a hand: the one under the pointer comes to the front. -->
+        <Style Selector="ItemsControl.hand ContentPresenter:pointerover">
+            <Setter Property="ZIndex" Value="1"/>
+        </Style>
+        <Style Selector="Border.nameless components|FilterItemCard Viewbox">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+
         <Style Selector="Border.dropzone-overlay TextBlock > Border.Effect">
             <Setter Property="Effect">
                 <DropShadowEffect Color="{StaticResource ColorBlack}" BlurRadius="12" OffsetX="3" OffsetY="3" Opacity="1"/>
@@ -60,7 +69,7 @@
     <Grid VerticalAlignment="Stretch" ClipToBounds="False">
         <Grid Margin="16,0,16,16" VerticalAlignment="Stretch" ClipToBounds="False">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="135"/>   <!-- Left: Category Buttons -->
+                <ColumnDefinition Width="150"/>   <!-- Left: Category Buttons -->
                 <ColumnDefinition Width="1.1*"/>  <!-- Center: Grouped Items (balanced spacing) -->
                 <ColumnDefinition Width="1.1*"/>  <!-- Right: Drop Zones (balanced spacing) -->
             </Grid.ColumnDefinitions>
@@ -69,7 +78,7 @@
             <Grid Grid.Column="0" Margin="0,0,8,0">
                 <!-- Category buttons with arrow indicator on the left -->
                 <Grid Grid.Row="0">
-                    <StackPanel Spacing="4" x:Name="CategoryNav" DragDrop.AllowDrop="True">
+                    <StackPanel Spacing="4" x:Name="CategoryNav">
                         <!-- Favorites -->
                         <Grid ColumnDefinitions="15,*">
                             <Polygon Grid.Column="0"
@@ -276,8 +285,8 @@
                                  Background="Transparent"
                                  BorderThickness="0"
                                  FontFamily="{StaticResource BalatroFont}"
-                                 FontSize="12"
-                                 Foreground="{StaticResource LightGrey}"/>
+                                 FontSize="14"
+                                 Foreground="{StaticResource VeryLightGrey}"/>
                     </Border>
                 </Grid>
 
@@ -289,7 +298,7 @@
                         CornerRadius="12"
                         Padding="12"
                         ClipToBounds="False"
-                        DragDrop.AllowDrop="True">
+                       >
                     <DockPanel>
                         <!-- Edition/Sticker/Seal Toolbar - Sticky at top of items shelf -->
                         <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0">
@@ -388,7 +397,7 @@
                         <Button Command="{Binding ToggleStickerPerishableCommand}"
                                 Classes="icon-button"
                                 Classes.active="{Binding StickerPerishable}"
-                                ToolTip.Tip="Perishable"
+                                ToolTip.Tip="Perishable (Orange Stake or higher)"
                                 Width="40"
                                 Padding="2"
                                 Margin="0">
@@ -399,7 +408,7 @@
                         <Button Command="{Binding ToggleStickerEternalCommand}"
                                 Classes="icon-button"
                                 Classes.active="{Binding StickerEternal}"
-                                ToolTip.Tip="Eternal"
+                                ToolTip.Tip="Eternal (Black Stake or higher)"
                                 Width="40"
                                 Padding="2"
                                 Margin="0">
@@ -410,7 +419,7 @@
                         <Button Command="{Binding ToggleStickerRentalCommand}"
                                 Classes="icon-button"
                                 Classes.active="{Binding StickerRental}"
-                                ToolTip.Tip="Rental"
+                                ToolTip.Tip="Rental (Gold Stake)"
                                 Width="40"
                                 Padding="2"
                                 Margin="0,0,4,0">
@@ -519,7 +528,7 @@
                                         <ItemsControl ItemsSource="{Binding Items}" ClipToBounds="False">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="models:FilterItem" x:DataType="models:FilterItem">
-                                                    <Grid Margin="1,2,1,8" Height="145" ClipToBounds="False">
+                                                    <Grid Margin="1,2,1,8" ClipToBounds="False">
                                                         <!-- Cards at original size with room for 2-line labels -->
                                                         <Grid.RenderTransform>
                                                             <ScaleTransform ScaleX="{StaticResource CardScaleFactor}" ScaleY="{StaticResource CardScaleFactor}"/>
@@ -540,7 +549,6 @@
                                                                  IsHitTestVisible="True"
                                                                  ToolTip.Tip="{Binding TooltipText}"
                                                                  PointerPressed="OnItemPointerPressed"
-                                                                 PointerEntered="OnCardPointerEntered"
                                                                  VerticalAlignment="Top"
                                                                  Height="95">
                                                             <Border.ContextMenu>
@@ -633,6 +641,7 @@
                     <RowDefinition Height="1.5*"/>  <!-- MUST - Bigger drop zone -->
                     <RowDefinition Height="6"/>     <!-- Spacing -->
                     <RowDefinition Height="1.5*"/>  <!-- SHOULD - Bigger drop zone -->
+                    <RowDefinition Height="Auto"/>  <!-- Whether the filter was saved -->
                 </Grid.RowDefinitions>
 
                 <!-- UNIFIED OPERATOR TRAY at top of right column -->
@@ -648,7 +657,7 @@
                             MinHeight="90"
                             Cursor="Hand"
                             PointerPressed="OnUnifiedTrayPointerPressed"
-                            DragDrop.AllowDrop="True">
+                           >
                         <Grid RowDefinitions="Auto,*">
                             <!-- Simple header - just shows OR/AND label -->
                             <Border Grid.Row="0"
@@ -657,57 +666,49 @@
                                     Padding="8,4">
                                 <TextBlock Text="{Binding UnifiedOperator.OperatorType}"
                                            FontFamily="{StaticResource BalatroFont}"
-                                           FontSize="12"
+                                           FontSize="14"
                                           
                                            Foreground="{StaticResource White}"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"/>
                             </Border>
 
-                            <!-- Card display area (single ItemsControl with programmatic fan/overlap) -->
-                            <Grid Grid.Row="1" Margin="8" ClipToBounds="False">
-                                <ItemsControl x:Name="UnifiedTrayItemsControl" ItemsSource="{Binding UnifiedOperator.Children}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <Canvas/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Width="71" Height="95" Tag="trayCard" Background="Transparent" RenderTransformOrigin="0.5,0.8">
-                                                <Border.RenderTransform>
-                                                    <TransformGroup>
-                                                        <RotateTransform Angle="0"/>
-                                                        <TranslateTransform X="0" Y="0"/>
-                                                    </TransformGroup>
-                                                </Border.RenderTransform>
-                                                <Grid Width="71" Height="95">
-                                                    <!-- Full card with edition/sticker/soul overlays (fixes visual-only edition bug).
-                                                         Viewbox scales the card+label to fit the tray cell instead of overflowing. -->
-                                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-                                                        <components:FilterItemCard DataContext="{Binding}"/>
-                                                    </Viewbox>
-                                                    <!-- Remove-from-tray button (fixes 'can't remove without new filter') -->
-                                                    <Button Content="✕"
-                                                            Width="18" Height="18"
-                                                            Padding="0"
-                                                            FontSize="11"
-                                                            HorizontalAlignment="Right"
-                                                            VerticalAlignment="Top"
-                                                            ZIndex="200"
-                                                            Background="{StaticResource Red}"
-                                                            Foreground="{StaticResource White}"
-                                                            CornerRadius="9"
-                                                            Cursor="Hand"
-                                                            ToolTip.Tip="Remove from clause"
-                                                            Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromTrayCommand}"
-                                                            CommandParameter="{Binding}"/>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Grid>
+                            <!-- The cards, small enough to be seen whole; the name is in the tooltip -->
+                            <ItemsControl Grid.Row="1" Margin="8,2" VerticalAlignment="Center"
+                                          Classes="hand" ItemsSource="{Binding UnifiedOperator.Children}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <controls:HandPanel Gap="6"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="40" Height="54" Classes="zone-card nameless" Background="Transparent"
+                                                ToolTip.Tip="{Binding DisplayName}">
+                                            <Grid>
+                                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                                    <components:FilterItemCard DataContext="{Binding}"/>
+                                                </Viewbox>
+                                                <!-- On the left, the side the next card never covers -->
+                                                <Button Classes="zone-remove"
+                                                        Width="18" Height="18"
+                                                        Padding="0" Margin="0"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Top"
+                                                        Background="{StaticResource Red}"
+                                                        Foreground="{StaticResource White}"
+                                                        CornerRadius="9"
+                                                        ToolTip.Tip="Remove from clause"
+                                                        AutomationProperties.Name="Remove from clause"
+                                                        Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromTrayCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <PathIcon Data="{StaticResource CloseIconData}" Width="12" Height="12"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
                     </Border>
 
@@ -866,7 +867,7 @@
                         Padding="0"
                         ClipToBounds="False"
                         MinHeight="120"
-                        DragDrop.AllowDrop="True">
+                       >
                     <Border.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
@@ -923,7 +924,7 @@
                                       VerticalScrollBarVisibility="Auto"
                                       ClipToBounds="False"
                                       Padding="5">
-                            <ItemsControl ItemsSource="{Binding PagedMust}"
+                            <ItemsControl ItemsSource="{Binding SelectedMust}"
                                           Margin="8,8,8,15"
                                           ClipToBounds="False"
                                          >
@@ -953,7 +954,7 @@
                                                     <Grid ClipToBounds="False">
                                                         <components:FilterOperatorControl/>
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromMustCommand}"
+                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1005,7 +1006,7 @@
                                                         <!-- Remove button: outside the non-hit-testable grid so it can be clicked;
                                                              shown while the card is hovered (zone-card:pointerover style). -->
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].DataContext.RemoveFromMustCommand}"
+                                                                Command="{Binding $parent[UserControl].DataContext.RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1045,7 +1046,7 @@
                         Padding="0"
                         ClipToBounds="False"
                         ZIndex="10"
-                        DragDrop.AllowDrop="True">
+                       >
                     <Border.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
@@ -1089,7 +1090,7 @@
                                       VerticalScrollBarVisibility="Auto"
                                       ClipToBounds="False"
                                       Padding="5">
-                            <ItemsControl ItemsSource="{Binding PagedShould}"
+                            <ItemsControl ItemsSource="{Binding SelectedShould}"
                                           Margin="8,8,8,15"
                                           ClipToBounds="False"
                                          >
@@ -1119,7 +1120,7 @@
                                                     <Grid ClipToBounds="False">
                                                         <components:FilterOperatorControl/>
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromShouldCommand}"
+                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1171,7 +1172,7 @@
                                                         <!-- Remove button: outside the non-hit-testable grid so it can be clicked;
                                                              shown while the card is hovered (zone-card:pointerover style). -->
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].DataContext.RemoveFromShouldCommand}"
+                                                                Command="{Binding $parent[UserControl].DataContext.RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1202,70 +1203,81 @@
                     </Grid>
                 </Border>
 
-                <!-- ItemConfig Full-Screen Mode Overlay - covers categories and item shelf, focuses user on config -->
-                <Grid x:Name="PopupOverlay"
-                      Grid.Column="0"
-                      Grid.ColumnSpan="3"
-                      IsVisible="False"
-                      Background="{StaticResource SemiTransparentBlack}"
-                      ZIndex="1000"
-                      PointerPressed="OnOverlayBackgroundClick"
-                      Margin="-16,0,0,-16">
-                    <Grid ColumnDefinitions="*,400" Margin="20,40">
-                        <!-- Left Side: Item Preview (Raised above the dimming) -->
-                        <Border Grid.Column="0"
-                                ZIndex="10"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Margin="0,0,20,0"
-                                Background="Transparent"
-                                IsHitTestVisible="False">
-                            <StackPanel Spacing="20">
-                                <TextBlock Text="Editing Item" 
-                                           FontFamily="{StaticResource BalatroFont}" 
-                                           FontSize="18" 
-                                           Foreground="{StaticResource White}"
-                                           HorizontalAlignment="Center">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="Black" BlurRadius="10" OffsetX="2" OffsetY="2" Opacity="1"/>
-                                    </TextBlock.Effect>
-                                </TextBlock>
-                                
-                                <ContentControl x:Name="ItemPreviewContent" HorizontalAlignment="Center">
-                                    <ContentControl.RenderTransform>
-                                        <ScaleTransform ScaleX="2.5" ScaleY="2.5"/>
-                                    </ContentControl.RenderTransform>
-                                    <ContentControl.Effect>
-                                        <DropShadowEffect Color="Black" BlurRadius="30" OffsetX="0" OffsetY="10" Opacity="0.8"/>
-                                    </ContentControl.Effect>
-                                </ContentControl>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Right Side: Config Panel -->
-                        <Border Grid.Column="1"
-                                Background="{StaticResource ModalBackground}"
-                                BorderBrush="{StaticResource ModalInnerPanel}"
-                                BorderThickness="3"
-                                CornerRadius="12"
-                                Padding="0"
-                                BoxShadow="{StaticResource DeepBoxShadow}"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                PointerPressed="OnPopupContentClick">
-                            <ContentControl x:Name="PopupContent"/>
-                        </Border>
-                    </Grid>
-                </Grid>
-
-                <!-- Drag-and-drop Adornment Layer - hosted locally to avoid browser-mode AdornerLayer issues -->
-                <Canvas x:Name="DragAdornerLayer"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="3"
-                        IsHitTestVisible="False"
-                        ZIndex="2000"
-                        Background="Transparent"/>
+                <TextBlock Grid.Row="5"
+                           Text="{Binding AutoSaveStatus}"
+                           IsVisible="{Binding AutoSaveStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontFamily="{StaticResource BalatroFont}"
+                           FontSize="14"
+                           Foreground="{StaticResource LightCream}"
+                           HorizontalAlignment="Center"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,4,0,0"/>
             </Grid>
+
+            <!-- A card's settings, over the whole builder -->
+            <Grid x:Name="PopupOverlay"
+                  Grid.Column="0"
+                  Grid.ColumnSpan="3"
+                  IsVisible="False"
+                  Background="{StaticResource SemiTransparentBlack}"
+                  ZIndex="1000"
+                  PointerPressed="OnOverlayBackgroundClick"
+                  Margin="-16,0,-16,-16">
+                <Grid ColumnDefinitions="*,400" Margin="20,40">
+                    <!-- Left Side: Item Preview (Raised above the dimming) -->
+                    <Border Grid.Column="0"
+                            ZIndex="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Margin="0,0,20,0"
+                            Background="Transparent"
+                            IsHitTestVisible="False">
+                        <StackPanel Spacing="20">
+                            <TextBlock Text="Editing Item" 
+                                       FontFamily="{StaticResource BalatroFont}" 
+                                       FontSize="18" 
+                                       Foreground="{StaticResource White}"
+                                       HorizontalAlignment="Center">
+                                <TextBlock.Effect>
+                                    <DropShadowEffect Color="Black" BlurRadius="10" OffsetX="2" OffsetY="2" Opacity="1"/>
+                                </TextBlock.Effect>
+                            </TextBlock>
+                            
+                            <ContentControl x:Name="ItemPreviewContent" HorizontalAlignment="Center">
+                                <ContentControl.RenderTransform>
+                                    <ScaleTransform ScaleX="2.5" ScaleY="2.5"/>
+                                </ContentControl.RenderTransform>
+                                <ContentControl.Effect>
+                                    <DropShadowEffect Color="Black" BlurRadius="30" OffsetX="0" OffsetY="10" Opacity="0.8"/>
+                                </ContentControl.Effect>
+                            </ContentControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right Side: Config Panel -->
+                    <Border Grid.Column="1"
+                            Background="{StaticResource ModalBackground}"
+                            BorderBrush="{StaticResource ModalInnerPanel}"
+                            BorderThickness="3"
+                            CornerRadius="12"
+                            Padding="0"
+                            BoxShadow="{StaticResource DeepBoxShadow}"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            PointerPressed="OnPopupContentClick">
+                        <ContentControl x:Name="PopupContent"/>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Drag-and-drop Adornment Layer - hosted locally to avoid browser-mode AdornerLayer issues -->
+            <Canvas x:Name="DragAdornerLayer"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    IsHitTestVisible="False"
+                    ZIndex="2000"
+                    Background="Transparent"/>
         </Grid>
     </Grid>
 </UserControl>

@@ -39,7 +39,7 @@
         <Style Selector="TextBlock.stat-label">
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}"/>
             <Setter Property="FontSize" Value="18"/>
-            <Setter Property="Foreground" Value="{StaticResource MediumGrey}"/>
+            <Setter Property="Foreground" Value="{StaticResource VeryLightGrey}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
         </Style>
@@ -142,14 +142,15 @@
                     Classes="modal-content-box"
                     Margin="0,0,6,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="0">
+                    <!-- A running search keeps what it was started with. -->
+                    <StackPanel Spacing="0" IsEnabled="{Binding !IsSearching}">
 
                         <!-- Active Filter Display -->
                         <StackPanel Margin="0,0,0,8">
                             <TextBlock Text="Active Filter"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,2"/>
                             <TextBlock Text="{Binding LoadedConfig.Name}"
@@ -172,7 +173,7 @@
                                                 SpinnerType="default"
                                                 Value="{Binding SelectedSearchMode}"
                                                 Minimum="0"
-                                                Maximum="3"
+                                                Maximum="2"
                                                 ReadOnly="True"
                                                 DisplayValues="{Binding SearchModeDisplayValues}"
                                                 HorizontalAlignment="Stretch"
@@ -220,6 +221,7 @@
                         <CheckBox Name="SmartAutoModeCheckBox"
                                   Content="SMART Auto Mode"
                                   IsChecked="{Binding IsSmartAutoMode}"
+                                  IsVisible="{Binding IsSmartAutoVisible}"
                                   Foreground="{StaticResource White}"
                                   FontFamily="{StaticResource BalatroFont}"
                                   FontSize="18"
@@ -243,7 +245,7 @@
                             <TextBlock Text="Seed Name"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,4"/>
                             <TextBox Name="SeedInputBox"
@@ -267,12 +269,13 @@
                             <TextBlock Text="Word List"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,4"/>
                             <ComboBox Name="WordListDropdown"
                                       ItemsSource="{Binding AvailableWordLists}"
                                       SelectedIndex="{Binding SelectedWordListIndex}"
+                                      PlaceholderText="None yet"
                                       HorizontalAlignment="Stretch"
                                       FontFamily="{StaticResource BalatroFont}"
                                       FontSize="18"
@@ -296,6 +299,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Console - simple scrollable TextBox that allows copy/paste -->
@@ -313,9 +317,20 @@
                     </ScrollViewer>
 
                     <!-- Bottom controls area -->
-                    <!-- Single row: Min Score on left, Continue checkbox center, COOK button on right -->
-                    <StackPanel Grid.Row="1"
-                                Margin="0,12,0,0"
+                    <!-- Single row: Min Score, start or stop, edit -->
+                    <CheckBox Grid.Row="1"
+                              Content="{Binding ContinueText}"
+                              IsChecked="{Binding ContinueFromLast}"
+                              IsVisible="{Binding IsContinueVisible}"
+                              Foreground="{StaticResource White}"
+                              FontFamily="{StaticResource BalatroFont}"
+                              FontSize="18"
+                              HorizontalAlignment="Center"
+                              Margin="0,8,0,0"
+                              ToolTip.Tip="This search was stopped part way. Untick to start it over."/>
+
+                    <StackPanel Grid.Row="2"
+                                Margin="0,8,0,0"
                                 Orientation="Horizontal"
                                 HorizontalAlignment="Center"
                                 Spacing="16"
@@ -324,9 +339,10 @@
                             <controls:SpinnerControl Name="MinScoreSpinner"
                                                     Label="Min Score"
                                                     SpinnerType="min-score"
+                                                    IsEnabled="{Binding !IsSearching}"
                                                     Value="{Binding MinScore}"
                                                     Minimum="-1"
-                                                    Maximum="5"
+                                                    Maximum="999999"
                                                     AllowAuto="True"
                                                     Width="180"
                                                     ShadowDirection="south-east"/>
@@ -401,7 +417,7 @@
                                 <TextBlock Text="Threads" Classes="strip-label-text"/>
                             </Border>
                             <Border Grid.Column="1" Classes="strip-value gold">
-                                <TextBlock Text="{Binding ThreadCount}"
+                                <TextBlock Text="{Binding ThreadsUsed}"
                                            Classes="strip-value-text gold"/>
                             </Border>
                         </Grid>

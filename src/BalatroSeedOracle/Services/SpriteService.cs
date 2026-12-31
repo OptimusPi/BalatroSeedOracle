@@ -792,7 +792,11 @@ public class SpriteService
             DebugLogger.LogError("SpriteService", $"Cell ({x},{y}) is outside {atlas.Name} ({bounds.Width}x{bounds.Height})");
             return null;
         }
-        return _cache.GetOrAdd($"crop:{atlas.Name}:{x}:{y}", _ => Cut(atlas.Sheet, rect));
+        var key = $"crop:{atlas.Name}:{x}:{y}";
+        if (_cache.TryGetValue(key, out var cached))
+            return cached;
+        // The stand-in for a failed cut is not kept: only the thread that made it can use it.
+        return Cut(atlas.Sheet, rect) is { } cut ? _cache.GetOrAdd(key, cut) : new CroppedBitmap(atlas.Sheet, rect);
     }
 
     /// <summary>
@@ -800,7 +804,7 @@ public class SpriteService
     /// avoid the copy, but it is an AvaloniaObject owned by the thread that created it, and
     /// these images are cached and shared; a plain bitmap works from any thread.
     /// </summary>
-    private static IImage Cut(Bitmap sheet, PixelRect rect)
+    private static Bitmap? Cut(Bitmap sheet, PixelRect rect)
     {
         try
         {
@@ -815,7 +819,7 @@ public class SpriteService
         catch (Exception ex)
         {
             DebugLogger.LogError("SpriteService", $"Cutting {rect} failed, using a CroppedBitmap: {ex.Message}");
-            return new CroppedBitmap(sheet, rect);
+            return null;
         }
     }
 

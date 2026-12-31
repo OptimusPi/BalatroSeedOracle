@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -154,7 +155,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("eternal"))
+                if (Stickers == null || !Stickers.Contains("eternal", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("eternal");
             }
@@ -164,7 +165,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("perishable"))
+                if (Stickers == null || !Stickers.Contains("perishable", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("perishable");
             }
@@ -174,7 +175,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("rental"))
+                if (Stickers == null || !Stickers.Contains("rental", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("rental");
             }
@@ -273,7 +274,7 @@ namespace BalatroSeedOracle.Models
         /// The engine clause this item was loaded from (see <see cref="ItemConfig.Clause"/>);
         /// null for palette items. Building the filter emits it with the builder's edits applied.
         /// </summary>
-        public Motely.Filters.IMotelyClause? Clause { get; set; }
+        public Motely.Filters.MotelyClause? Clause { get; set; }
 
         private string? _label;
         public string? Label
@@ -318,8 +319,6 @@ namespace BalatroSeedOracle.Models
         }
 
         public int[]? Antes { get; set; }
-        public int[]? ShopSlots { get; set; }
-        public int[]? PackPositions { get; set; }
 
         private string? _edition;
         public string? Edition
@@ -347,16 +346,6 @@ namespace BalatroSeedOracle.Models
                 }
             }
         }
-        public bool IncludeBoosterPacks { get; set; }
-        public bool IncludeShopStream { get; set; }
-        public bool IncludeSkipTags { get; set; }
-
-        // YAML sources array - according to schema: "shop", "pack", "tag", "voucher"
-        public string[]? Sources { get; set; }
-
-        // YAML nested conditions for complex logic
-        public FilterItem[]? AndConditions { get; set; }
-        public FilterItem[]? OrConditions { get; set; }
 
         // Playing card properties
         private string? _rank;
@@ -410,48 +399,6 @@ namespace BalatroSeedOracle.Models
                 if (_seal != value)
                 {
                     _seal = value;
-                    OnPropertyChanged();
-                }
-            }
-        }
-
-        // Debuffed state (for inverted filter logic - "must NOT have this")
-        private bool _isDebuffed;
-        public bool IsDebuffed
-        {
-            get => _isDebuffed;
-            set
-            {
-                if (_isDebuffed != value)
-                {
-                    _isDebuffed = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(DebuffedImage));
-                }
-            }
-        }
-
-        public IImage? DebuffedImage
-        {
-            get
-            {
-                if (!IsDebuffed)
-                    return null;
-
-                return Services.SpriteService.Instance.GetEditionImage("debuffed");
-            }
-        }
-
-        // Inverted filter flag (used for filter export logic)
-        private bool _isInvertedFilter;
-        public bool IsInvertedFilter
-        {
-            get => _isInvertedFilter;
-            set
-            {
-                if (_isInvertedFilter != value)
-                {
-                    _isInvertedFilter = value;
                     OnPropertyChanged();
                 }
             }

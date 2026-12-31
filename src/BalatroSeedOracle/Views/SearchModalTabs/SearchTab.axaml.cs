@@ -63,6 +63,8 @@ namespace BalatroSeedOracle.Views.SearchModalTabs
         )
         {
             base.OnAttachedToVisualTree(e);
+            // Lists may have been made or renamed since the tab was last up.
+            (DataContext as BalatroSeedOracle.ViewModels.SearchModalViewModel)?.RefreshWordLists();
             if (_subscribedViewModel == null && DataContext is INotifyPropertyChanged vm)
             {
                 vm.PropertyChanged += OnViewModelPropertyChanged;

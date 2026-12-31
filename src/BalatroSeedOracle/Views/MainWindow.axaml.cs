@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
@@ -68,12 +69,53 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        DebugLogger.LogImportant("MainWindow", "Window closing - initiating cleanup");
-
-        // Prevent the window from closing immediately
+        // The clean-up ends the process itself, once the filter being edited is seen to.
         e.Cancel = true;
+        if (_askingToClose)
+            return;
+        // Windows is shutting down: there is no time for a question.
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+            CleanupAndExit();
+        else
+            _ = CloseWhenAllowedAsync();
+    }
 
+    private bool _askingToClose;
+
+    private async Task CloseWhenAllowedAsync()
+    {
+        _askingToClose = true;
+        try
+        {
+            if (_mainMenu is not null && !await _mainMenu.MayLeaveDesignerAsync())
+                return;
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.LogError("MainWindow", $"Couldn't ask about unsaved changes: {ex.Message}");
+        }
+        finally
+        {
+            _askingToClose = false;
+        }
+        DebugLogger.LogImportant("MainWindow", "Window closing - initiating cleanup");
         CleanupAndExit();
+    }
+
+    /// <summary>
+    /// F11 is full screen with only the background, and F11 or Escape ends it. Here and not in
+    /// the menu, which gets no keys when nothing in it has the focus.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || _mainMenu?.ViewModel is not { } menu)
+            return;
+        if (e.Key == Key.F11 || (e.Key == Key.Escape && menu.IsVibeOutMode))
+        {
+            menu.ToggleVibeOutModeCommand.Execute(null);
+            e.Handled = true;
+        }
     }
 
     private void OnBuyBalatroClick(object? sender, PointerPressedEventArgs e)
@@ -118,13 +160,28 @@ public partial class MainWindow : Window
         uiScale.ScaleY = scale;
     }
 
+    /// <summary>How the process ends; a test puts something harmless here.</summary>
+    public Action EndProcess { get; init; } = () => Environment.Exit(0);
+
     private void CleanupAndExit()
     {
         try
         {
             DebugLogger.Log("MainWindow", "Starting cleanup");
 
-            // First ensure any running search state is saved
+            DebugLogger.Log("MainWindow", "Starting main menu disposal");
+
+            // This stops a running search and saves how far it got.
+            try
+            {
+                _mainMenu?.Dispose();
+                DebugLogger.Log("MainWindow", "Main menu disposed successfully");
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.LogError("MainWindow", $"Error disposing main menu: {ex.Message}");
+            }
+
             var userProfileService =
                 ServiceHelper.GetService<BalatroSeedOracle.Services.UserProfileService>();
             if (userProfileService is not null)
@@ -134,20 +191,6 @@ public partial class MainWindow : Window
                     "Flushing user profile to save search state..."
                 );
                 userProfileService.FlushProfile();
-            }
-
-            DebugLogger.Log("MainWindow", "Starting main menu disposal");
-
-            // Dispose synchronously - Dispose() is synchronous by design
-            // If disposal takes too long, we'll timeout and force close anyway
-            try
-            {
-                _mainMenu?.Dispose();
-                DebugLogger.Log("MainWindow", "Main menu disposed successfully");
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("MainWindow", $"Error disposing main menu: {ex.Message}");
             }
 
             // Stop the music and close the audio device (Environment.Exit below skips the
@@ -170,7 +213,7 @@ public partial class MainWindow : Window
         finally
         {
             // Force close after cleanup completes
-            Environment.Exit(0);
+            EndProcess();
         }
     }
 }

@@ -68,7 +68,7 @@ public class JamlHoverTooltipService
             {
                 if (builder.Length > 0)
                     builder.AppendLine();
-                builder.Append(marker.Severity == JamlErrorMarkerService.ErrorSeverity.Error ? "Error: " : "Warning: ");
+                builder.Append(marker.Severity == JamlDiagnosticSeverity.Error ? "Error: " : "Warning: ");
                 builder.Append(marker.Message);
             }
 

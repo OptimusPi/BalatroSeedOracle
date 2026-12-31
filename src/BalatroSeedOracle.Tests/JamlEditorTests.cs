@@ -130,6 +130,8 @@ public class JamlCompletionTests
     [InlineData("must:\n  -", "-", false)]
     [InlineData("# a comment ", " ", false)]
     [InlineData("name: My ", " ", false)]
+    [InlineData("must:\n  - joker: Blueprint # t", "t", false)]
+    [InlineData("must:\n  - joker: Blueprint # see: ", " ", false)]
     public void AutoTrigger(string before, string typed, bool expected) =>
         Assert.Equal(expected, JamlLanguage.ShouldAutoTrigger(before, typed));
 
@@ -139,19 +141,6 @@ public class JamlCompletionTests
         Assert.Equal(4, JamlLanguage.TokenStart("  - jok", 7));
         Assert.Equal(10, JamlLanguage.TokenStart("  - boss: ", 10));
         Assert.Equal(10, JamlLanguage.TokenStart("  - boss: Th", 12));
-    }
-
-    [Fact]
-    public void Json_KeyAndValuePositions()
-    {
-        var root = JsonAutocompletionHelper.GetCompletionsForContext("{\n  \"").Select(c => c.Text).ToArray();
-        Assert.Contains("must", root);
-
-        var clause = JsonAutocompletionHelper.GetCompletionsForContext("{\n  \"must\": [\n    { \"").Select(c => c.Text).ToArray();
-        Assert.Contains("joker", clause);
-
-        var value = JsonAutocompletionHelper.GetCompletionsForContext("{ \"must\": [ { \"boss\": \"The").Select(c => c.Text).ToArray();
-        Assert.Contains("TheEye", value);
     }
 }
 
@@ -279,6 +268,13 @@ public class JamlDiagnosticsTests
     }
 
     [Fact]
+    public void AnUnknownClause_IsMarkedFromItsFirstLetter()
+    {
+        var d = Assert.Single(JamlLanguage.Diagnose("must:\n  - tarot: TheFool\n"));
+        Assert.Equal((2, 4, 18), (d.Line, d.StartColumn, d.EndColumn));
+    }
+
+    [Fact]
     public void ImpossibleBossAnte_IsAWarningOnTheBossLine()
     {
         const string text = "name: t\nmust:\n  - joker: Blueprint\n  - boss: TheEye\n    antes: [1]\n";
@@ -376,6 +372,20 @@ public class JamlConfigTextTests
         Assert.DoesNotContain("id:", text);
     }
 
+    [Theory]
+    [InlineData("standardCard: KingOfClubs", "standardCard: KingOfClubs")]
+    [InlineData("standardCard: any\n    rank: Ten\n    suit: Hearts", "standardCard: TenOfHearts")]
+    [InlineData("standardCard: any\n    rank: Ten", "standardCard: any\n    rank: Ten")]
+    [InlineData("startingDraw: AceOfSpades", "startingDraw: AceOfSpades")]
+    [InlineData("erraticRank: Ten", "erraticRank: Ten")]
+    [InlineData("erraticSuit: Hearts", "erraticSuit: Hearts")]
+    public void WritesACardOnce(string clause, string expected)
+    {
+        var text = JamlConfigText.ToJaml(JamlConfigLoader.FromJaml($"must:\n  - {clause}\n")).ReplaceLineEndings("\n");
+        Assert.Contains($"must:\n  - {expected}\nshould:", text);
+        Assert.Equal(text, JamlConfigText.ToJaml(JamlConfigLoader.FromJaml(text)).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void PreservesDateCreated_AndNonEmptyId()
     {
@@ -393,12 +403,59 @@ public class JamlConfigTextTests
         var warnings = FilterCheck.Warnings(config);
         Assert.Single(warnings);
         Assert.Contains("TheEye", warnings[0]);
+        Assert.DoesNotContain("the filter can never match", warnings[0]); // Blueprint still can
+    }
+
+    [Theory]
+    [InlineData("White", "joker: Blueprint", "Eternal", "Black Stake or higher")]
+    [InlineData("Purple", "rareJoker: Blueprint", "Perishable", "Orange Stake or higher")]
+    [InlineData("Orange", "joker: Blueprint", "Rental", "Gold Stake")]
+    [InlineData("Gold", "joker: Ramen", "Eternal", "Ramen can't be Eternal")]
+    [InlineData("Gold", "joker: Blueprint", "Eternal, Perishable", "never both")]
+    [InlineData("Black", "joker: Blueprint", "Eternal", null)]
+    [InlineData("Orange", "joker: Ramen", "Perishable", null)]
+    [InlineData("Gold", "joker: [Ramen, Blueprint]", "Eternal, Rental", null)]
+    public void Warnings_CatchAStickerThatNeverComes(string stake, string clause, string stickers, string? reason)
+    {
+        var text = $"name: t\nstake: {stake}\nmust:\n  - {clause}\n    stickers: [{stickers}]\n";
+        var found = JamlLanguage.Diagnose(text);
+        if (reason is null)
+        {
+            Assert.Empty(found);
+            return;
+        }
+        var warning = Assert.Single(found);
+        Assert.Contains(reason, warning.Message);
+        Assert.Contains("the filter can never match", warning.Message);
+        Assert.Equal(5, warning.Line);
+    }
+
+    [Fact]
+    public void Warnings_CatchANegativePlayingCard()
+    {
+        var warning = Assert.Single(JamlLanguage.Diagnose("name: t\nshould:\n  - standardCard: Any\n    edition: Negative\n"));
+        Assert.Contains("a playing card is never Negative; this clause never counts", warning.Message);
+    }
+
+    [Theory]
+    [InlineData("tag: NegativeTag", "[1]", "tag NegativeTag: it first appears in ante 2; the filter can never match.")]
+    [InlineData("tag: [NegativeTag, RareTag]", "[1]", "this tag never counts.")]
+    [InlineData("tag: NegativeTag", "[1, 2]", null)]
+    [InlineData("tag: RareTag", "[1]", null)]
+    public void Warnings_CatchATagAskedForTooEarly(string clause, string antes, string? reason)
+    {
+        var found = JamlLanguage.Diagnose($"name: t\nmust:\n  - {clause}\n    antes: {antes}\n");
+        if (reason is null)
+            Assert.Empty(found);
+        else
+            Assert.Contains(reason, Assert.Single(found).Message);
     }
 
     private static string ShippedYamlFiltersDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "YamlFilters")))
+        // A run's own data folder has the same name on Windows, so it has to hold filters.
+        while (dir is not null && !(Path.Combine(dir.FullName, "YamlFilters") is var d && Directory.Exists(d) && Directory.EnumerateFiles(d, "*.yaml").Any()))
             dir = dir.Parent;
         Assert.NotNull(dir);
         return Path.Combine(dir!.FullName, "YamlFilters");

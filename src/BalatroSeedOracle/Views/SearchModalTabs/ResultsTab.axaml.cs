@@ -53,11 +53,11 @@ namespace BalatroSeedOracle.Views.SearchModalTabs
             }
         }
 
-        private async void OnExportAllRequested(object? sender, IEnumerable<SearchResult> results)
+        private async void OnExportAllRequested(object? sender, EventArgs e)
         {
             if (DataContext is SearchModalViewModel vm)
             {
-                await vm.ExportSearchResultsAsync(TopLevel.GetTopLevel(this), results);
+                ResultsGrid.ViewModel.Message = await vm.ExportSearchResultsAsync(TopLevel.GetTopLevel(this));
             }
         }
 
@@ -79,17 +79,6 @@ namespace BalatroSeedOracle.Views.SearchModalTabs
             {
                 vm.RequestPopOutResults();
             }
-        }
-
-        /// <summary>
-        /// Public shim retained for SearchModalViewModel which calls this directly to bypass
-        /// ItemsSource async refresh latency. See SearchModalViewModel.LoadExistingResults.
-        /// </summary>
-        public void ForceRefreshResults(
-            System.Collections.Generic.IEnumerable<Models.SearchResult> results
-        )
-        {
-            ResultsGrid?.ForceRefreshResults(results);
         }
     }
 }

@@ -1,15 +1,12 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="using:BalatroSeedOracle.Controls"
-             xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:modals="using:BalatroSeedOracle.Views.Modals"
-             xmlns:views="using:BalatroSeedOracle.Views"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
              xmlns:converters="using:BalatroSeedOracle.Converters"
-             xmlns:material="clr-namespace:IconPacks.Avalonia.Material;assembly=IconPacks.Avalonia.Material"
-             xmlns:feather="clr-namespace:IconPacks.Avalonia.FeatherIcons;assembly=IconPacks.Avalonia.FeatherIcons"
              x:Class="BalatroSeedOracle.Views.BalatroMainMenu"
              x:DataType="vm:BalatroMainMenuViewModel"
              Background="Transparent"
@@ -20,7 +17,6 @@
     </UserControl.KeyBindings>
 
     <UserControl.Resources>
-        <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
     </UserControl.Resources>
 
     <UserControl.Styles>
@@ -146,7 +142,7 @@
                                                        FontFamily="{StaticResource BalatroFont}"
                                                        FontSize="16"
                                                        Foreground="{StaticResource White}"
-                                                       TextTrimming="CharacterEllipsis"
+                                                       TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                                        MaxWidth="150"/>
                                         </StackPanel>
                                         <ProgressBar Minimum="0" Maximum="100"
@@ -156,11 +152,11 @@
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{Binding ProgressText}"
                                                        FontFamily="{StaticResource BalatroFont}"
-                                                       FontSize="13"
+                                                       FontSize="14"
                                                        Foreground="{StaticResource VeryLightGrey}"/>
                                             <TextBlock Text="{Binding ResultsText}"
                                                        FontFamily="{StaticResource BalatroFont}"
-                                                       FontSize="13"
+                                                       FontSize="14"
                                                        Foreground="{StaticResource Gold}"/>
                                         </StackPanel>
                                     </StackPanel>

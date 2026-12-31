@@ -3,17 +3,18 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using BalatroSeedOracle.Helpers;
+using BalatroSeedOracle.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BalatroSeedOracle.ViewModels
 {
     /// <summary>
-    /// ViewModel for the Word Lists modal - manages seed keyword list files.
+    /// ViewModel for the Word Lists modal - edits the lists of seeds under WordLists/.
     /// </summary>
     public partial class WordListsModalViewModel : ObservableObject
     {
-        private readonly string _wordListsPath = Path.GetFullPath("WordLists");
+        private readonly string _wordListsPath;
 
         private string? _currentFile;
         private bool _hasUnsavedChanges;
@@ -31,25 +32,29 @@ namespace BalatroSeedOracle.ViewModels
         private bool _isEditorReadOnly;
 
         [ObservableProperty]
-        private string _statusMessage = "Edit word lists used by filters";
+        private string _statusMessage = "Pick a list to edit, or make a new one";
 
-        public WordListsModalViewModel()
+        public WordListsModalViewModel(string directory = WordLists.Dir)
         {
-            EnsureDirectoryExists();
+            _wordListsPath = Path.GetFullPath(directory);
+            Directory.CreateDirectory(_wordListsPath);
             LoadFileList();
         }
 
         partial void OnSelectedFileChanged(string? value)
         {
-            if (string.IsNullOrEmpty(value))
+            if (string.IsNullOrEmpty(value) || value == _currentFile)
                 return;
 
-            if (_hasUnsavedChanges && !string.IsNullOrEmpty(_currentFile))
+            // Edits go with the list they were made to; if they can't be saved, stay on it.
+            if (!SaveChanges())
             {
-                // No save prompt implemented yet - matches previous behavior (changes discarded)
+                SelectedFile = _currentFile;
+                return;
             }
 
-            LoadFile(value);
+            if (!LoadFile(value))
+                SelectedFile = _currentFile;
         }
 
         partial void OnEditorTextChanged(string value)
@@ -61,61 +66,11 @@ namespace BalatroSeedOracle.ViewModels
             StatusMessage = "Modified - click Save to persist changes";
         }
 
-        private void EnsureDirectoryExists()
-        {
-            if (!Directory.Exists(_wordListsPath))
-            {
-                Directory.CreateDirectory(_wordListsPath);
-                CreateDefaultFiles();
-            }
-        }
-
-        private void CreateDefaultFiles()
-        {
-            var keywordsPath = Path.Combine(_wordListsPath, "keywords.txt");
-            if (!File.Exists(keywordsPath))
-            {
-                File.WriteAllText(
-                    keywordsPath,
-                    @"# Keywords for filter matching
-# One word or phrase per line
-# Lines starting with # are comments
-
-joker
-tarot
-spectral
-voucher
-boss
-tag"
-                );
-            }
-
-            var bannedPath = Path.Combine(_wordListsPath, "banned_words.txt");
-            if (!File.Exists(bannedPath))
-            {
-                File.WriteAllText(
-                    bannedPath,
-                    @"# Words to exclude from filters
-# One word per line
-"
-                );
-            }
-        }
-
         private void LoadFileList()
         {
             Files.Clear();
 
-            var files = Directory
-                .EnumerateFiles(_wordListsPath)
-                .Where(f =>
-                    f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    || f.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
-                )
-                .Select(f => Path.GetFileName(f))
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var file in files)
+            foreach (var file in WordLists.Names(_wordListsPath))
             {
                 Files.Add(file);
             }
@@ -126,13 +81,17 @@ tag"
             }
         }
 
-        private void LoadFile(string fileName)
+        /// <summary>Show a list; false when it can't be read, and what was shown stays.</summary>
+        private bool LoadFile(string fileName)
         {
             try
             {
                 var filePath = Path.Combine(_wordListsPath, fileName);
                 if (!File.Exists(filePath))
-                    return;
+                {
+                    StatusMessage = $"{fileName} is no longer there";
+                    return false;
+                }
 
                 var fileInfo = new FileInfo(filePath);
                 _isLoadingFile = true;
@@ -163,25 +122,31 @@ tag"
 
                 _currentFile = fileName;
                 _hasUnsavedChanges = false;
+                return true;
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("WordListsModalViewModel", $"Error loading file: {ex.Message}");
                 StatusMessage = $"Error loading file: {ex.Message}";
+                return false;
             }
         }
 
         [RelayCommand]
         private void NewFile()
         {
-            var newFileName = $"custom_{DateTime.UtcNow:yyyyMMdd_HHmmss}.txt";
+            // What was typed goes in its own list first.
+            if (!SaveChanges())
+                return;
+
+            var newFileName = UnusedName();
             var newFilePath = Path.Combine(_wordListsPath, newFileName);
 
             try
             {
                 File.WriteAllText(
                     newFilePath,
-                    "# New word list\n# One word or phrase per line\n\n"
+                    "# One seed per line, up to 8 letters and numbers\n\n"
                 );
                 LoadFileList();
 
@@ -198,33 +163,77 @@ tag"
             }
         }
 
+        private string UnusedName()
+        {
+            var name = $"custom_{DateTime.Now:yyyyMMdd_HHmmss}";
+            var unused = name + ".txt";
+            for (var n = 2; File.Exists(Path.Combine(_wordListsPath, unused)); n++)
+                unused = $"{name}_{n}.txt";
+            return unused;
+        }
+
         [RelayCommand]
         private void Save()
         {
-            if (string.IsNullOrEmpty(_currentFile))
+            // A large list shows only its first lines: writing those back would lose the rest.
+            if (IsEditorReadOnly)
+            {
+                StatusMessage = "This list is too large to edit here";
                 return;
+            }
+            if (_currentFile is null && string.IsNullOrWhiteSpace(EditorText))
+            {
+                StatusMessage = "There is nothing to save yet";
+                return;
+            }
+            _hasUnsavedChanges = true;
+            SaveChanges();
+        }
 
+        /// <summary>Write the edits not saved yet; false when they couldn't be written.</summary>
+        public bool SaveChanges()
+        {
+            if (!_hasUnsavedChanges || IsEditorReadOnly)
+                return true;
+            if (_currentFile is null && string.IsNullOrWhiteSpace(EditorText))
+                return true;
+
+            // Typed before there was any list: this is the first one.
+            var name = _currentFile ?? UnusedName();
             try
             {
-                var filePath = Path.Combine(_wordListsPath, _currentFile);
-                File.WriteAllText(filePath, EditorText);
+                JsonFileStore.WriteAllTextAtomic(Path.Combine(_wordListsPath, name), EditorText);
                 _hasUnsavedChanges = false;
-                StatusMessage = $"Saved: {_currentFile}";
+                if (_currentFile is null)
+                {
+                    _currentFile = name;
+                    Files.Add(name);
+                    SelectedFile = name;
+                }
+                StatusMessage = $"Saved: {name}";
+                return true;
             }
             catch (Exception ex)
             {
                 StatusMessage = $"Error saving file: {ex.Message}";
+                return false;
             }
         }
 
         /// <summary>
-        /// Applies clipboard text pasted by the view (clipboard access is a view concern).
+        /// Adds clipboard text to the end of the list (the view reads the clipboard).
         /// </summary>
         public void PasteText(string text)
         {
-            EditorText = text;
+            if (IsEditorReadOnly)
+            {
+                StatusMessage = "This list is too large to edit here";
+                return;
+            }
+            var list = EditorText.TrimEnd('\r', '\n');
+            EditorText = list.Length == 0 ? text : list + "\n" + text;
             _hasUnsavedChanges = true;
-            StatusMessage = "Pasted from clipboard - click Save to persist";
+            StatusMessage = "Pasted at the end - click Save to persist";
         }
 
         public void ReportStatus(string message)

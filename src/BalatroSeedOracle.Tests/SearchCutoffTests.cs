@@ -41,7 +41,7 @@ public class SearchCutoffTests(HeadlessAvaloniaFixture avalonia)
         {
             LifecycleAndRegressionTests.EnsureAppResourcesLoaded(); // the view model builds its tab views
             var profile = new UserProfileService();
-            var vm = new SearchModalViewModel(profile, () => new AnalyzeModalViewModel(SpriteService.Instance, profile));
+            var vm = new SearchModalViewModel(profile);
             if (minScore is { } set)
                 vm.MinScore = set;
             return vm.EngineCutoff;

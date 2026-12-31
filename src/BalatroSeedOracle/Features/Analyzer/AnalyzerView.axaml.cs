@@ -1,8 +1,6 @@
 using System;
-using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Input.Platform;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.ViewModels;
 
@@ -27,47 +25,6 @@ public partial class AnalyzerView : UserControl
         // Make control focusable for hotkeys
         this.Focusable = true;
         this.Loaded += (s, e) => this.Focus();
-
-        this.DataContextChanged += OnDataContextChanged;
-    }
-
-    private AnalyzerViewModel? _subscribedViewModel;
-
-    private void OnDataContextChanged(object? sender, EventArgs e)
-    {
-        if (_subscribedViewModel != null)
-        {
-            _subscribedViewModel.CopyToClipboardRequested -= OnCopyToClipboardRequested;
-            _subscribedViewModel = null;
-        }
-
-        _subscribedViewModel = DataContext as AnalyzerViewModel;
-        if (_subscribedViewModel != null)
-        {
-            _subscribedViewModel.CopyToClipboardRequested += OnCopyToClipboardRequested;
-        }
-    }
-
-    private async void OnCopyToClipboardRequested(object? sender, string text)
-    {
-        await CopyToClipboardAsync(text);
-    }
-
-    public async Task CopyToClipboardAsync(string text)
-    {
-        try
-        {
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel?.Clipboard != null)
-            {
-                await topLevel.Clipboard.SetTextAsync(text);
-                DebugLogger.Log("AnalyzerView", $"Copied to clipboard: {text}");
-            }
-        }
-        catch (Exception ex)
-        {
-            DebugLogger.LogError("AnalyzerView", $"Failed to copy to clipboard: {ex.Message}");
-        }
     }
 
     private void OnKeyDown(object? sender, KeyEventArgs e)

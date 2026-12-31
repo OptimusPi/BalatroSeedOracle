@@ -1,12 +1,16 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using BalatroSeedOracle.Helpers;
@@ -35,13 +39,7 @@ public partial class SortableResultsGrid : UserControl
     public SortableResultsGridViewModel ViewModel { get; }
 
     // Events forwarded from ViewModel
-    public event EventHandler<SearchResult>? AddToFavoritesRequested
-    {
-        add => ViewModel.AddToFavoritesRequested += value;
-        remove => ViewModel.AddToFavoritesRequested -= value;
-    }
-
-    public event EventHandler<IEnumerable<SearchResult>>? ExportAllRequested
+    public event EventHandler? ExportAllRequested
     {
         add => ViewModel.ExportAllRequested += value;
         remove => ViewModel.ExportAllRequested -= value;
@@ -65,25 +63,30 @@ public partial class SortableResultsGrid : UserControl
         DataContext = ViewModel;
 
         InitializeComponent();
-        GridHost.Content = BuildGrid();
-
-        // Wire up clipboard
-        ViewModel.CopyToClipboardRequested += async (s, text) =>
-        {
-            try
+        var grid = BuildGrid();
+        // TreeDataGrid marks the double tap handled before it gets here.
+        grid.AddHandler(
+            DoubleTappedEvent,
+            (_, e) =>
             {
-                var topLevel = TopLevel.GetTopLevel(this);
-                if (topLevel?.Clipboard != null)
-                {
-                    await topLevel.Clipboard.SetTextAsync(text);
-                    DebugLogger.Log("SortableResultsGrid", $"Copied: {text}");
-                }
-            }
-            catch (Exception ex)
+                // A row, not a header or the empty space below the rows.
+                if ((e.Source as StyledElement)?.DataContext is SearchResult result)
+                    ViewModel.Analyze(result);
+            },
+            handledEventsToo: true
+        );
+        grid.AddHandler(
+            KeyDownEvent,
+            (_, e) =>
             {
-                DebugLogger.LogError("SortableResultsGrid", $"Copy failed: {ex.Message}");
-            }
-        };
+                if (e.Key != Key.C || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || !ViewModel.HasSelection)
+                    return;
+                ViewModel.CopySelectedCommand.Execute(null);
+                e.Handled = true;
+            },
+            RoutingStrategies.Tunnel
+        );
+        GridHost.Content = grid;
     }
 
     /// <summary>
@@ -121,9 +124,21 @@ public partial class SortableResultsGrid : UserControl
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SortableResultsGridViewModel.GridSource))
+            {
                 grid.Source = ViewModel.GridSource;
+                ViewModel.SelectedItems.Clear();
+            }
         };
+        grid.SelectionChanged += (_, _) => ShowSelection(ViewModel.GridSource?.RowSelection?.SelectedItems);
         return grid;
+    }
+
+    private void ShowSelection(IEnumerable? selected)
+    {
+        var rows = selected?.OfType<SearchResult>().ToList() ?? [];
+        ViewModel.SelectedItems.Clear();
+        foreach (var row in rows)
+            ViewModel.SelectedItems.Add(row);
     }
 
     private DataGrid BuildFreeGrid()
@@ -138,14 +153,12 @@ public partial class SortableResultsGrid : UserControl
             ItemsSource = ViewModel.DisplayedResults,
             FontSize = 18,
         };
-        grid.SelectionChanged += (_, _) =>
+        grid.SelectionChanged += (_, _) => ShowSelection(grid.SelectedItems);
+        // Unlike TreeDataGrid, this grid forgets its selection when the rows are filled again.
+        ViewModel.RowsRebuilt += selected =>
         {
-            ViewModel.SelectedItems.Clear();
-            foreach (var item in grid.SelectedItems)
-            {
-                if (item is SearchResult result)
-                    ViewModel.SelectedItems.Add(result);
-            }
+            foreach (var row in selected.Where(ViewModel.DisplayedResults.Contains))
+                grid.SelectedItems.Add(row);
         };
         ViewModel.PropertyChanged += (_, e) =>
         {
@@ -236,11 +249,9 @@ public partial class SortableResultsGrid : UserControl
                 newCollection.CollectionChanged += OnItemsSourceCollectionChanged;
 
                 // Initial load
+                ViewModel.ClearResults();
                 if (newCollection.Count > 0)
-                {
-                    ViewModel.ClearResults();
                     ViewModel.AddResults(newCollection);
-                }
             }
             else
             {
@@ -268,7 +279,7 @@ public partial class SortableResultsGrid : UserControl
                 break;
 
             case NotifyCollectionChangedAction.Remove:
-                // Past its cap the live window drops its oldest result for every new one.
+                // Past its cap the live window drops its worst result for every better one.
                 // Drop just that one: reloading the whole window per match floods the UI thread.
                 if (e.OldItems != null)
                 {

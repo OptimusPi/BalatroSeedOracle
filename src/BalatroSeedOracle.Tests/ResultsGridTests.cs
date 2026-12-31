@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BalatroSeedOracle.Controls;
@@ -37,7 +39,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
     private static SearchModalViewModel NewSearchViewModel()
     {
         var profile = new UserProfileService();
-        return new SearchModalViewModel(profile, () => new AnalyzeModalViewModel(SpriteService.Instance, profile));
+        return new SearchModalViewModel(profile);
     }
 
     /// <summary>A handful of results waits 300 ms before it shows; this shows it now.</summary>
@@ -143,6 +145,125 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ASelectedResult_OpensInTheAnalyzer()
+    {
+        var grid = new SortableResultsGridViewModel();
+        string? analyzed = null;
+        grid.AnalyzeRequested += (_, result) => analyzed = result.Seed;
+
+        Assert.False(grid.AnalyzeSelectedCommand.CanExecute(null));
+        grid.SelectedItems.Add(Found("PIROCKS", 2, 2, 0));
+        Assert.True(grid.AnalyzeSelectedCommand.CanExecute(null));
+        grid.AnalyzeSelectedCommand.Execute(null);
+        Assert.Equal("PIROCKS", analyzed);
+    }
+
+    [Fact]
+    public void ClickingARowSelectsIt_AndDoubleClickingAnalyzesIt_InWhicheverGridShows()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var results = new SortableResultsGrid();
+            string? analyzed = null;
+            results.AnalyzeRequested += (_, result) => analyzed = result.Seed;
+            var window = new Window { Content = results, Width = 800, Height = 400 };
+            window.Show();
+            try
+            {
+                results.ForceRefreshResults([Found("ALEEB", 7, 3, 4), Found("PIROCKS", 2, 2, 0)]);
+                Show(results.ViewModel);
+                window.UpdateLayout();
+
+                var cell = results.GetVisualDescendants().OfType<TextBlock>().First(b => b.Text == "PIROCKS");
+                var at = cell.TranslatePoint(new Avalonia.Point(5, 5), window)!.Value;
+                window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+                window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+                Assert.Equal(["PIROCKS"], results.ViewModel.SelectedItems.Select(r => r.Seed));
+                Assert.True(results.ViewModel.CopySelectedCommand.CanExecute(null));
+
+                window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+                window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+                Assert.Equal("PIROCKS", analyzed);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void TheAnalyzer_GoesBackToTheResultsItWasOpenedFrom()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var profile = new UserProfileService();
+            var menu = new BalatroSeedOracle.Views.BalatroMainMenu(
+                new BalatroMainMenuViewModel(
+                    profile,
+                    new SearchModalViewModel(profile),
+                    new FiltersModalViewModel(),
+                    () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
+                )
+            );
+            var results = new StandardModal("SEARCH");
+            menu.ShowModalContent(results, "SEARCH");
+            menu.ShowAnalyzerForSeed("ALEEB", (Motely.Enums.MotelyDeck.Ghost, Motely.Enums.MotelyStake.Gold), ["ALEEB", "PIROCKS"]);
+
+            var shown = menu.FindControl<ContentControl>("ModalContentWrapper")!;
+            var analyzer = Assert.IsType<StandardModal>(shown.Content);
+            Assert.IsType<AnalyzeModal>(analyzer.GetContent());
+
+            analyzer
+                .FindControl<Button>("BackButton")!
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Same(results, shown.Content);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void AnExport_NamesEachTally_AndHasEverySeedFound_NotJustTheOnesShown()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var id = "bso-test-" + Guid.NewGuid().ToString("N");
+            var lake = SeedLakeSink.SeedFilePath(null, id);
+            Directory.CreateDirectory(Path.GetDirectoryName(lake)!);
+            File.WriteAllLines(lake, Enumerable.Range(0, 6000).Select(i => $"SEED{i:D4},{i},1,2"));
+            try
+            {
+                var vm = NewSearchViewModel();
+                vm.SearchResults.Add(Found("SEED5999", 5999, 1, 2));
+                Assert.Single(vm.ResultsToExport()); // nothing more was found than is shown
+
+                typeof(SearchModalViewModel)
+                    .GetField("_lakeId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .SetValue(vm, id);
+                vm.ReconnectFromLake();
+                Assert.Equal(5000, vm.SearchResults.Count);
+                Assert.Equal(6000, vm.ResultsToExport().Count);
+            }
+            finally
+            {
+                File.Delete(lake);
+            }
+            return 0;
+        });
+
+        var lines = SearchModalViewModel
+            .ResultsAsText([Found("ALEEB", 7, 3, 4), new SearchResult { Seed = "BARE" }], Labels)
+            .Split(Environment.NewLine);
+        Assert.Equal("Seed\tScore\tPerkeo\tBlueprint", lines[0]);
+        Assert.Equal("ALEEB\t7\t3\t4", lines[1]);
+        Assert.Equal("BARE\t0\t\t", lines[2]);
+    }
+
+    [Fact]
     public void AResultDroppedFromTheLiveWindow_IsDroppedAlone_WithNoReload()
     {
         avalonia.Run(() =>
@@ -199,6 +320,45 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ASeedSelectedDuringASearch_StaysSelected_WhenBetterOnesArrive()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var live = new ObservableCollection<SearchResult>(Enumerable.Range(0, 40).Select(i => Found($"SEED{i:D4}", i, i, 0)));
+            var results = new SortableResultsGrid { ItemsSource = live };
+            var window = new Window { Content = results, Width = 800, Height = 400 };
+            window.Show();
+            try
+            {
+                Show(results.ViewModel);
+                var chosen = results.ViewModel.DisplayedResults[2];
+                if (results.FindControl<ContentControl>("GridHost")!.Content is DataGrid free)
+                    free.SelectedItem = chosen;
+                else
+                    results.ViewModel.GridSource!.RowSelection!.Select(2);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal([chosen], results.ViewModel.SelectedItems);
+                results.ViewModel.Message = "1 copied";
+
+                live.Add(Found("BEST", 500, 9, 9));
+                live.Add(Found("MIDDLE", 20, 9, 9));
+                live.RemoveAt(0);
+                Show(results.ViewModel);
+
+                Assert.Equal([chosen], results.ViewModel.SelectedItems);
+                Assert.Equal("1 copied", results.ViewModel.Message); // new rows aren't a new choice
+                Assert.Equal(live.OrderByDescending(r => r.TotalScore), results.ViewModel.DisplayedResults);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return 0;
+        });
+    }
+
+    [Fact]
     public void ARefreshThatChangesNoRow_LeavesTheRowsAlone()
     {
         avalonia.Run(() =>
@@ -217,9 +377,16 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(0, rowChanges);
             Assert.Equal(1201, grid.TotalResultCount);
 
-            // A new best seed does change the rows.
+            Assert.Equal("The best 1,000", grid.ResultsCountText);
+            Assert.Equal("Scores 1,200 to 2,199, average 1,699.5", grid.StatsText);
+
+            // A new best seed does change the rows, which leaves what was said about an export.
+            grid.SelectedItems.Add(grid.DisplayedResults[0]);
+            grid.Message = "Exported";
+            grid.SelectedItems.Clear();
             grid.AddResult(Found("BEST", 99999, 9, 9));
             Show(grid);
+            Assert.Equal("Exported", grid.Message);
             Assert.Equal("BEST", grid.DisplayedResults[0].Seed);
             return 0;
         });

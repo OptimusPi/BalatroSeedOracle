@@ -17,118 +17,50 @@ namespace BalatroSeedOracle.ViewModels
     {
         private const int ITEMS_PER_PAGE = 10;
 
-        private readonly UserProfileService? _userProfileService;
         private readonly List<FilterBrowserItem> _allFilters = [];
+        private readonly Func<IEnumerable<string>> _listFilters;
 
         [ObservableProperty]
         private FilterBrowserItem? _selectedFilter;
 
         private int _currentPage = 0;
 
-        [ObservableProperty]
-        private string _mainButtonText = "Select";
-
-        [ObservableProperty]
-        private string _secondaryButtonText = "View";
-
-        [ObservableProperty]
-        private bool _showSecondaryButton = true;
-
-        [ObservableProperty]
-        private bool _showDeleteButton = true;
-
-        /// <summary>
-        /// Y position for the selection triangle (Canvas.Top) in the filter list.
-        /// </summary>
-        [ObservableProperty]
-        private double _selectedItemTriangleY;
-
         // Properties
         public ObservableCollection<FilterBrowserItemViewModel> CurrentPageFilters { get; } = new();
 
-        public bool HasSelectedFilter => SelectedFilter is not null;
-
         public string PageIndicatorText => $"Page {_currentPage + 1}/{TotalPages}";
-        public string StatusText => $"Total {_allFilters.Count} filters";
 
-        private int TotalPages => (int)Math.Ceiling((double)_allFilters.Count / ITEMS_PER_PAGE);
+        private int TotalPages => Math.Max(1, (int)Math.Ceiling((double)_allFilters.Count / ITEMS_PER_PAGE));
 
-        // Commands that parent ViewModels will set (using ICommand for Avalonia property compatibility)
-        public ICommand MainButtonCommand { get; set; } = null!;
-        public ICommand SecondaryButtonCommand { get; set; } = null!;
-        public ICommand DeleteCommand { get; set; } = null!;
-
-        // Events
-        public event EventHandler<FilterBrowserItem>? FilterSelected;
-
-        public PaginatedFilterBrowserViewModel(UserProfileService? userProfileService = null)
+        /// <param name="listFilters">Where the filter files are; tests pass their own folder.</param>
+        public PaginatedFilterBrowserViewModel(Func<IEnumerable<string>>? listFilters = null)
         {
-            _userProfileService = userProfileService;
+            _listFilters = listFilters ?? Services.FilterFiles.List;
             LoadFilters();
         }
 
         partial void OnSelectedFilterChanged(FilterBrowserItem? value)
         {
-            OnPropertyChanged(nameof(HasSelectedFilter));
             UpdateCurrentPageSelection();
         }
 
         [RelayCommand]
-        private async Task SelectFilter(FilterBrowserItemViewModel? filterViewModel)
+        private void SelectFilter(FilterBrowserItemViewModel? row)
         {
-            if (filterViewModel?.FilterBrowserItem is not null)
-            {
-                // Handle CREATE NEW FILTER specially
-                if (filterViewModel.FilterBrowserItem.IsCreateNew)
-                {
-                    try
-                    {
-                        var tempPath = await CreateTempFilter();
-                        var tempFilter = LoadFilterBrowserItem(tempPath);
-                        if (tempFilter is not null)
-                        {
-                            SelectedFilter = tempFilter;
-                            FilterSelected?.Invoke(this, tempFilter);
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugLogger.LogError(
-                            "PaginatedFilterBrowserViewModel",
-                            $"Failed to create temp filter: {ex.Message}"
-                        );
-                    }
-                }
-                else
-                {
-                    SelectedFilter = filterViewModel.FilterBrowserItem;
-                    FilterSelected?.Invoke(this, filterViewModel.FilterBrowserItem);
-                }
-            }
+            if (row is not null)
+                SelectedFilter = row.FilterBrowserItem;
         }
 
-        private async System.Threading.Tasks.Task<string> CreateTempFilter()
+        /// <summary>Selects the filter loaded from this file and turns to the page it is on.</summary>
+        public void ShowFilter(string filePath)
         {
-            var tempPath = Path.Combine(Services.FilterFiles.Dir, "_UNSAVED_CREATION.yaml");
+            var index = _allFilters.FindIndex(f => f.FilePath == filePath);
+            if (index < 0)
+                return;
 
-            // Create basic empty filter structure
-            var emptyFilter = new JamlConfig
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = "New Filter",
-                Description = "Created with Filter Designer",
-                Author = _userProfileService?.GetAuthorName() ?? "Unknown",
-                Deck = Motely.Enums.MotelyDeck.Red,
-                Stake = Motely.Enums.MotelyStake.White,
-                Must = new System.Collections.Generic.List<IMotelyClause>(),
-                Should = new System.Collections.Generic.List<IMotelyClause>(),
-                MustNot = new System.Collections.Generic.List<IMotelyClause>(),
-            };
-
-            var yaml = JamlConfigText.ToJaml(emptyFilter);
-            await File.WriteAllTextAsync(tempPath, yaml);
-
-            return tempPath;
+            _currentPage = index / ITEMS_PER_PAGE;
+            SelectedFilter = _allFilters[index];
+            UpdateCurrentPage();
         }
 
         [RelayCommand(CanExecute = nameof(CanPreviousPage))]
@@ -161,7 +93,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 _allFilters.Clear();
 
-                foreach (var path in Services.FilterFiles.List())
+                foreach (var path in _listFilters())
                 {
                     var filterItem = LoadFilterBrowserItem(path);
                     if (filterItem is not null)
@@ -176,6 +108,8 @@ namespace BalatroSeedOracle.ViewModels
                 foreach (var f in sorted)
                     _allFilters.Add(f);
 
+                // The page being shown may be gone when its last filter was deleted.
+                _currentPage = Math.Min(_currentPage, TotalPages - 1);
                 UpdateCurrentPage();
             }
             catch (Exception ex)
@@ -226,25 +160,11 @@ namespace BalatroSeedOracle.ViewModels
                     MustNotCount = config.MustNot?.Count ?? 0,
                     DeckName = config.Deck.ToString(),
                     StakeName = config.Stake.ToString(),
+                    Cutoff = config.Cutoff,
+                    Must = ItemsOf(config.Must ?? []),
+                    Should = ItemsOf(config.Should ?? []),
+                    MustNot = ItemsOf(config.MustNot ?? []),
                 };
-
-                // Parse Must items
-                if (config.Must is not null)
-                {
-                    item.Must = ParseItemCollections(config.Must);
-                }
-
-                // Parse Should items
-                if (config.Should is not null)
-                {
-                    item.Should = ParseItemCollections(config.Should);
-                }
-
-                // Parse MustNot items
-                if (config.MustNot is not null)
-                {
-                    item.MustNot = ParseItemCollections(config.MustNot);
-                }
 
                 return item;
             }
@@ -258,130 +178,49 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        /// <summary>
-        /// Extracts item names from filter clauses and groups them by category
-        /// </summary>
-        private FilterItemCollections ParseItemCollections(
-            System.Collections.Generic.IList<IMotelyClause> clauses,
-            int? scoreOverride = null
-        )
+        /// <summary>Everything the clauses ask for, in file order, with and/or groups opened up.</summary>
+        private static FilterItems ItemsOf(IEnumerable<MotelyClause> clauses)
         {
-            var collections = new FilterItemCollections();
-
-            foreach (var clause in clauses)
-            {
-                var itemValue = clause.GetValueName();
-
-                if (!string.IsNullOrEmpty(itemValue))
-                {
-                    AddItemToCollection(collections, clause, itemValue, scoreOverride);
-                }
-
-                var childClauses = clause.GetClauses();
-                if (childClauses is not null && childClauses.Length > 0)
-                {
-                    var nestedCollections = ParseItemCollections(
-                        childClauses,
-                        scoreOverride ?? clause.Score
-                    );
-                    collections.Jokers.AddRange(nestedCollections.Jokers);
-                    collections.Consumables.AddRange(nestedCollections.Consumables);
-                    collections.Vouchers.AddRange(nestedCollections.Vouchers);
-                    collections.Tags.AddRange(nestedCollections.Tags);
-                    collections.Bosses.AddRange(nestedCollections.Bosses);
-                    collections.StandardCards.AddRange(nestedCollections.StandardCards);
-                }
-            }
-
-            // Remove duplicates by ItemName while preserving first occurrence's data
-            collections.Jokers = collections
-                .Jokers.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Consumables = collections
-                .Consumables.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Vouchers = collections
-                .Vouchers.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Tags = collections
-                .Tags.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Bosses = collections
-                .Bosses.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.StandardCards = collections
-                .StandardCards.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-
-            return collections;
+            var items = new List<ItemConfig>();
+            Collect(clauses, null, items);
+            return new FilterItems(items);
         }
 
-        /// <summary>
-        /// Adds an item to the appropriate collection based on its type
-        /// Creates a full ItemConfig from the clause data
-        /// </summary>
-        private void AddItemToCollection(
-            FilterItemCollections collections,
-            IMotelyClause clause,
-            string itemValue,
-            int? scoreOverride = null
-        )
+        /// <param name="groupScore">The score of the and/or group the clauses are in, which counts instead of their own.</param>
+        private static void Collect(IEnumerable<MotelyClause> clauses, int? groupScore, List<ItemConfig> items)
         {
-            var typeName = clause.GetTypeName() ?? "";
-            var itemType = typeName.ToLowerInvariant();
-
-            var itemConfig = new ItemConfig
+            foreach (var clause in clauses)
             {
-                ItemKey = itemValue,
-                ItemType = typeName,
-                ItemName = itemValue,
-                Antes = clause.GetAntes().ToList(),
-                Edition = clause.GetEditionString() ?? "none",
-                Seal = clause.GetSealString() ?? "None",
-                Enhancement = clause.GetEnhancementString() ?? "None",
-                Rank = clause is StandardCardClause sc ? sc.Rank?.ToString() : clause is StartingDrawClause sd ? sd.Rank?.ToString() : null,
-                Suit = clause is StandardCardClause sc2 ? sc2.Suit?.ToString() : clause is StartingDrawClause sd2 ? sd2.Suit?.ToString() : null,
-                Score = scoreOverride ?? (clause.Score > 0 ? clause.Score : 1),
-                Label = clause.Label,
-                Stickers = clause.GetStickerStrings()?.ToList(),
-            };
+                if (clause.GetClauses() is { Length: > 0 } children)
+                {
+                    Collect(children, groupScore ?? clause.Score, items);
+                    continue;
+                }
 
-            switch (itemType)
-            {
-                case "joker":
-                case "souljoker":
-                    collections.Jokers.Add(itemConfig);
-                    break;
-
-                case "tarotcard":
-                case "planetcard":
-                case "spectralcard":
-                    collections.Consumables.Add(itemConfig);
-                    break;
-
-                case "voucher":
-                    collections.Vouchers.Add(itemConfig);
-                    break;
-
-                case "tag":
-                case "smallblindtag":
-                case "bigblindtag":
-                    collections.Tags.Add(itemConfig);
-                    break;
-
-                case "boss":
-                    collections.Bosses.Add(itemConfig);
-                    break;
-
-                case "standardcard":
-                    collections.StandardCards.Add(itemConfig);
-                    break;
+                var type = clause.GetTypeName() ?? "";
+                var (rank, suit) = clause switch
+                {
+                    StandardCardClause card => (card.Rank?.ToString(), card.Suit?.ToString()),
+                    StartingDrawClause draw => (draw.Rank?.ToString(), draw.Suit?.ToString()),
+                    _ => (null, null),
+                };
+                // A clause that names nothing (an event roll) is known by its own key.
+                var name = clause.GetValueName() ?? type;
+                items.Add(new ItemConfig
+                {
+                    ItemKey = name,
+                    ItemType = type,
+                    ItemName = name,
+                    Antes = clause is IRollScopedClause ? null : clause.GetAntes().ToList(),
+                    Edition = clause.GetEditionString(),
+                    Seal = clause.GetSealString(),
+                    Enhancement = clause.GetEnhancementString(),
+                    Rank = rank,
+                    Suit = suit,
+                    Score = groupScore ?? clause.Score,
+                    Label = clause.Label,
+                    Stickers = clause.GetStickerStrings()?.ToList(),
+                });
             }
         }
 
@@ -410,7 +249,6 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             OnPropertyChanged(nameof(PageIndicatorText));
-            OnPropertyChanged(nameof(StatusText));
 
             // Update command states
             PreviousPageCommand.NotifyCanExecuteChanged();
@@ -442,7 +280,6 @@ namespace BalatroSeedOracle.ViewModels
         public int MustCount { get; set; }
         public int ShouldCount { get; set; }
         public int MustNotCount { get; set; }
-        public bool IsCreateNew { get; set; } = false;
 
         /// <summary>Why the file doesn't load, when it doesn't; such an item can be edited, not searched.</summary>
         public string? LoadError { get; set; }
@@ -452,48 +289,77 @@ namespace BalatroSeedOracle.ViewModels
         public string DeckName { get; set; } = "Red";
         public string StakeName { get; set; } = "White";
 
-        // Item collections for sprite display
-        public FilterItemCollections Must { get; set; } = new();
-        public FilterItemCollections Should { get; set; } = new();
-        public FilterItemCollections MustNot { get; set; } = new();
+        /// <summary>The filter's own score floor, or null when it sets none.</summary>
+        public int? Cutoff { get; set; }
 
-        // Visibility helpers
-        public bool HasJokers => Must.Jokers.Count > 0 || MustNot.Jokers.Count > 0;
-        public bool HasConsumables => Must.Consumables.Count > 0 || MustNot.Consumables.Count > 0;
-        public bool HasVouchers => Must.Vouchers.Count > 0 || MustNot.Vouchers.Count > 0;
+        public FilterItems Must { get; set; } = new([]);
+        public FilterItems Should { get; set; } = new([]);
+        public FilterItems MustNot { get; set; } = new([]);
 
-        public string FilterId => Path.GetFileNameWithoutExtension(FilePath);
-        public string AuthorText => IsBroken ? "⚠ doesn't load" : $"by {Author}";
-        public string DateText => DateCreated.ToString("MMM dd, yyyy");
+        /// <summary>Its file name with the extension: mine.yaml and mine.jaml are two filters.</summary>
+        public string FilterId => Path.GetFileName(FilePath);
         public string StatsText =>
-            IsCreateNew ? "Start with a blank filter"
-            : IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
+            IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
             : $"Must: {MustCount}, Should: {ShouldCount}, Must Not: {MustNotCount}";
     }
 
-    /// <summary>
-    /// Collections of items grouped by category for sprite display
-    /// </summary>
-    public class FilterItemCollections
+    /// <summary>One part of a filter (must, should or mustNot) as the picker shows it.</summary>
+    public class FilterItems(List<ItemConfig> items)
     {
-        public List<ItemConfig> Jokers { get; set; } = new();
-        public List<ItemConfig> Consumables { get; set; } = new();
-        public List<ItemConfig> Vouchers { get; set; } = new();
-        public List<ItemConfig> Tags { get; set; } = new();
-        public List<ItemConfig> Bosses { get; set; } = new();
-        public List<ItemConfig> StandardCards { get; set; } = new();
+        /// <summary>Every item, for the text list.</summary>
+        public List<ItemConfig> Items { get; } = items;
+
+        private List<FilterItem>? _cards;
 
         /// <summary>
-        /// All items combined for fanned card hand display
+        /// The cards to draw, each once: a clause that takes any of several ("Blueprint,
+        /// Brainstorm") gives one for each, and items with no picture give none.
         /// </summary>
-        public List<ItemConfig> AllItems =>
-            Jokers
-                .Concat(Vouchers)
-                .Concat(Consumables)
-                .Concat(Tags)
-                .Concat(Bosses)
-                .Concat(StandardCards)
+        public List<FilterItem> Cards =>
+            _cards ??= Items
+                .Where(HasPicture)
+                .SelectMany(item => item.ItemName.Split(", ").Select(name => CardOf(item, name)))
+                .DistinctBy(card => (card.Type, card.DisplayName))
                 .ToList();
+
+        private static FilterItem CardOf(ItemConfig item, string name)
+        {
+            var sprites = SpriteService.Instance;
+            var isNegative = string.Equals(item.Edition, "Negative", StringComparison.OrdinalIgnoreCase);
+            return new FilterItem
+            {
+                Name = name,
+                DisplayName = new ItemConfig
+                {
+                    ItemName = name,
+                    ItemType = item.ItemType,
+                    Edition = item.Edition,
+                    Stickers = item.Stickers,
+                    Seal = item.Seal,
+                    Enhancement = item.Enhancement,
+                    Rank = item.Rank,
+                    Suit = item.Suit,
+                }.ToString(),
+                Type = item.ItemType,
+                Category = FiltersModalViewModel.DetermineCategoryFromType(item.ItemType),
+                Edition = item.Edition,
+                Stickers = item.Stickers,
+                ItemImage = item switch
+                {
+                    { Rank: { } rank, Suit: { } suit } => sprites.GetPlayingCardImage(suit, rank, item.Enhancement, item.Seal),
+                    _ when isNegative && name != "Any" && item.ItemType.EndsWith("Joker") => sprites.GetJokerImage(name, "negative"),
+                    _ => sprites.GetItemImage(name, item.ItemType),
+                },
+            };
+        }
+
+        private static bool HasPicture(ItemConfig item) =>
+            item.ItemType switch
+            {
+                "StandardCard" or "StartingDraw" => item.Rank is not null && item.Suit is not null,
+                "ErraticRank" or "ErraticSuit" => false,
+                _ => item.ItemName != item.ItemType,
+            };
     }
 
     public partial class FilterBrowserItemViewModel : ObservableObject
@@ -503,8 +369,5 @@ namespace BalatroSeedOracle.ViewModels
 
         public FilterBrowserItem FilterBrowserItem { get; set; } = null!;
         public string DisplayText { get; set; } = "";
-
-        public string ItemClasses =>
-            FilterBrowserItem.IsCreateNew ? "filter-list-item create-new-item" : "filter-list-item";
     }
 }

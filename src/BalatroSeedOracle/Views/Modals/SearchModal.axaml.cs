@@ -94,14 +94,10 @@ namespace BalatroSeedOracle.Views.Modals
             if (ViewModel == null)
                 return;
 
-            ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested -= OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
 
-            ViewModel.CloseRequested += OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested += OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested += OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested += OnShowDataGridResultsRequested;
         }
 
@@ -110,20 +106,8 @@ namespace BalatroSeedOracle.Views.Modals
             if (ViewModel == null)
                 return;
 
-            ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested -= OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
-        }
-
-        private void OnViewModelCloseRequested(object? sender, EventArgs e)
-        {
-            CloseRequested?.Invoke(this, e);
-        }
-
-        private async void OnCopyToClipboardRequested(object? sender, string text)
-        {
-            await CopyToClipboardAsync(text);
         }
 
         private void OnShowDataGridResultsRequested(
@@ -133,8 +117,9 @@ namespace BalatroSeedOracle.Views.Modals
         {
             try
             {
-                var window = new Windows.DataGridResultsWindow();
-                window.LoadResults(args.Search.SearchResults, args.FilterName);
+                var window = new Windows.DataGridResultsWindow { SearchedWith = args.Search.SearchedWith };
+                // Everything found, not only the newest that the live grid keeps.
+                window.LoadResults(args.Search.ResultsToExport(), args.FilterName, args.Search.TallyLabels);
                 window.Show();
             }
             catch (Exception ex)
@@ -143,23 +128,6 @@ namespace BalatroSeedOracle.Views.Modals
                     "SearchModal",
                     $"Failed to open DataGridResultsWindow: {ex.Message}"
                 );
-            }
-        }
-
-        public async Task CopyToClipboardAsync(string text)
-        {
-            try
-            {
-                var topLevel = TopLevel.GetTopLevel(this);
-                if (topLevel?.Clipboard != null)
-                {
-                    await topLevel.Clipboard.SetTextAsync(text);
-                    DebugLogger.Log("SearchModal", $"Copied to clipboard: {text}");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SearchModal", $"Failed to copy to clipboard: {ex.Message}");
             }
         }
 
@@ -212,48 +180,8 @@ namespace BalatroSeedOracle.Views.Modals
         /// </summary>
         private void WireUpComponentEvents()
         {
-            // CREATE NEW FILTER button callback (FilterSelectorControl is created dynamically by ViewModel)
-            ViewModel.SetNewFilterRequestedCallback(OpenFiltersModal);
-
             // EDIT FILTER button callback - opens FiltersModal with current filter loaded
             ViewModel.SetEditFilterRequestedCallback(EditCurrentFilter);
-
-            // DeckAndStakeSelector is no longer in SearchModal XAML - deck/stake selection
-            // is now handled via SettingsTab with bindings. This code is obsolete.
-        }
-
-        /// <summary>
-        /// Tab click handler - PROPER MVVM: Updates ViewModel instead of directly manipulating UI
-        /// </summary>
-        // Tab click wiring removed: native TabControl handles selection
-
-        /// <summary>
-        /// Opens the FiltersModal via ViewModel's MainMenu reference
-        /// </summary>
-        private void OpenFiltersModal()
-        {
-            try
-            {
-                DebugLogger.Log("SearchModal", "OpenFiltersModal called");
-
-                if (ViewModel.MainMenu != null)
-                {
-                    DebugLogger.Log("SearchModal", "Calling MainMenu.ShowFiltersModal()");
-                    ViewModel.MainMenu.ShowFiltersModal();
-                    DebugLogger.Log("SearchModal", "MainMenu.ShowFiltersModal() completed");
-                }
-                else
-                {
-                    DebugLogger.LogError(
-                        "SearchModal",
-                        "ViewModel.MainMenu is NULL! Can't open FiltersModal"
-                    );
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SearchModal", $"Error opening FiltersModal: {ex.Message}");
-            }
         }
 
         /// <summary>
@@ -283,9 +211,8 @@ namespace BalatroSeedOracle.Views.Modals
 
                 DebugLogger.Log("SearchModal", $"EditCurrentFilter called with path: {filterPath}");
 
-                // Convert filter path to filter ID (remove extension and directory)
-                // Example: "JsonFilters/MyFilter.json" -> "MyFilter"
-                var filterId = System.IO.Path.GetFileNameWithoutExtension(filterPath);
+                // mine.yaml and mine.jaml are two filters, so the extension stays.
+                var filterId = System.IO.Path.GetFileName(filterPath);
 
                 // Close SearchModal
                 CloseRequested?.Invoke(this, EventArgs.Empty);

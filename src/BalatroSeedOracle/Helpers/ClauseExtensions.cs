@@ -21,7 +21,7 @@ public static class ClauseExtensions
     /// <c>"Any"</c> for a category wildcard (<c>joker:</c> with no name), or null when the clause
     /// names no items (and/or, event rolls).
     /// </summary>
-    public static string? GetValueName(this IMotelyClause clause)
+    public static string? GetValueName(this MotelyClause clause)
     {
         var key = JamlConfigText.ClauseKeyFor(clause.GetType());
         if (key is null || FilterVocabulary.ValueEnumType(key) is null)
@@ -40,19 +40,19 @@ public static class ClauseExtensions
     }
 
     /// <summary>The visual-builder item type ("Joker", "SoulJoker", "Tarot", "Boss", "Or", …).</summary>
-    public static string? GetTypeName(this IMotelyClause clause) => JamlClauseExtensions.BuilderTypeFor(clause);
+    public static string? GetTypeName(this MotelyClause clause) => JamlClauseExtensions.BuilderTypeFor(clause);
 
     /// <summary>Edition decoration ("Foil", …) or null when the clause carries none.</summary>
-    public static string? GetEditionString(this IMotelyClause clause) => EnumProperty(clause, "Edition");
+    public static string? GetEditionString(this MotelyClause clause) => EnumProperty(clause, "Edition");
 
     /// <summary>Seal decoration ("Red", …) or null when none.</summary>
-    public static string? GetSealString(this IMotelyClause clause) => EnumProperty(clause, "Seal");
+    public static string? GetSealString(this MotelyClause clause) => EnumProperty(clause, "Seal");
 
     /// <summary>Enhancement decoration ("Gold", …) or null when none.</summary>
-    public static string? GetEnhancementString(this IMotelyClause clause) => EnumProperty(clause, "Enhancement");
+    public static string? GetEnhancementString(this MotelyClause clause) => EnumProperty(clause, "Enhancement");
 
     /// <summary>Sticker names (Eternal, Perishable, Rental), or null when the clause carries none.</summary>
-    public static string[]? GetStickerStrings(this IMotelyClause clause)
+    public static string[]? GetStickerStrings(this MotelyClause clause)
     {
         if (clause.GetType().GetProperty("Stickers")?.GetValue(clause) is not IEnumerable stickers || stickers is string)
             return null;
@@ -61,11 +61,11 @@ public static class ClauseExtensions
     }
 
     /// <summary>Child clauses of an and/or clause, or null for leaf clauses.</summary>
-    public static IMotelyClause[]? GetClauses(this IMotelyClause clause) =>
+    public static MotelyClause[]? GetClauses(this MotelyClause clause) =>
         clause is LogicClause logic ? logic.Clauses : null;
 
     /// <summary>Ante numbers the clause applies to (roll indices for roll-scoped event clauses).</summary>
-    public static int[] GetAntes(this IMotelyClause clause) =>
+    public static int[] GetAntes(this MotelyClause clause) =>
         clause switch
         {
             IAnteScopedClause ante => ante.Antes,
@@ -73,7 +73,7 @@ public static class ClauseExtensions
             _ => [],
         };
 
-    private static string? EnumProperty(IMotelyClause clause, string propertyName) =>
+    private static string? EnumProperty(MotelyClause clause, string propertyName) =>
         clause.GetType().GetProperty(propertyName)?.GetValue(clause) is Enum e ? RawName(e) : null;
 
     private static IEnumerable<string> Names(IEnumerable values)

@@ -3,8 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:models="using:BalatroSeedOracle.Models"
-             xmlns:i="using:Avalonia.Xaml.Interactivity"
-             xmlns:behaviors="using:BalatroSeedOracle.Behaviors"
              xmlns:converters="using:BalatroSeedOracle.Converters"
              mc:Ignorable="d" d:DesignWidth="95" d:DesignHeight="120"
              x:Class="BalatroSeedOracle.Components.FilterItemCard"
@@ -83,18 +81,7 @@
                        IsVisible="{Binding SoulFaceImage, Converter={x:Static ObjectConverters.IsNotNull}}"
                        IsHitTestVisible="False"/>
 
-                <!-- Debuffed overlay (red X for MUST-NOT items) - highest ZIndex -->
-                <Image Source="{Binding DebuffedImage}"
-                       Width="{Binding Category, Converter={x:Static converters:CategoryToWidthConverter.Instance}}"
-                       Height="{Binding Category, Converter={x:Static converters:CategoryToHeightConverter.Instance}}"
-                       Stretch="Uniform"
-                       HorizontalAlignment="Center"
-                       VerticalAlignment="Center"
-                       IsVisible="{Binding DebuffedImage, Converter={x:Static ObjectConverters.IsNotNull}}"
-                       IsHitTestVisible="False"
-                       ZIndex="100"/>
-
-                <!-- Banned overlay (the same red X) for an item inside a Banned Items box.
+                <!-- Banned overlay (a red X) for an item inside a Banned Items box.
                      Drawn here, at the card's own size, so it scales with the card wherever
                      the card is scaled. -->
                 <Image Source="{Binding DebuffedOverlayImage}"
@@ -109,16 +96,18 @@
             </Grid>
         </Border>
 
-        <!-- Card name label: one line, scales down to fit instead of breaking mid-word -->
+        <!-- Card name: breaks only at spaces, onto a second line if long, and scales down to fit -->
         <Viewbox StretchDirection="DownOnly"
                  MaxWidth="71"
-                 MaxHeight="24"
+                 MaxHeight="36"
                  HorizontalAlignment="Center"
                  Margin="0,2,0,6">
             <TextBlock Text="{Binding DisplayName}"
                        FontFamily="{StaticResource BalatroFont}"
                        FontSize="18"
                        Foreground="{StaticResource White}"
+                       MaxWidth="108"
+                       TextWrapping="WrapWithOverflow"
                        TextAlignment="Center"/>
         </Viewbox>
     </StackPanel>

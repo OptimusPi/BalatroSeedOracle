@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using BalatroSeedOracle.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -41,9 +42,16 @@ namespace BalatroSeedOracle.ViewModels
             ConfigPath = configPath;
             _openCallback = openCallback;
 
-            FilterName = configPath is not null
-                ? Path.GetFileNameWithoutExtension(configPath)
-                : "Search";
+            if (configPath is not null)
+                FilterName = Path.GetFileNameWithoutExtension(configPath);
+            TakeFilterName();
+        }
+
+        /// <summary>Show the filter's name as it is now; one whose file is gone keeps the name it had.</summary>
+        public void TakeFilterName()
+        {
+            if (File.Exists(ConfigPath))
+                FilterName = FilterFiles.NameOf(ConfigPath);
         }
 
         [RelayCommand]

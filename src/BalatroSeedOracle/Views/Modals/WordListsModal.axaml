@@ -4,9 +4,9 @@
              x:Class="BalatroSeedOracle.Views.Modals.WordListsModal"
              x:DataType="vm:WordListsModalViewModel">
     
-    <StackPanel Spacing="20" Margin="20">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12" Margin="20">
         <!-- Explanatory Text -->
-        <TextBlock Text="Create lists of seed keywords to search for (like memorable words or phrases). Your filters can reference these lists!"
+        <TextBlock Text="Make lists of seeds to search, like memorable words. Then pick Word List as the search mode."
                   FontFamily="{StaticResource BalatroFont}"
                   FontSize="18"
                   Foreground="{StaticResource VeryLightGrey}"
@@ -17,7 +17,8 @@
                   Margin="0,0,0,8"/>
 
         <!-- Simple file list at the top -->
-        <Border Background="{StaticResource DarkBorder}"
+        <Border Grid.Row="1"
+                Background="{StaticResource DarkBorder}"
                 CornerRadius="12"
                 Padding="16">
             <Grid>
@@ -67,11 +68,11 @@
         </Border>
         
         <!-- Text Editor -->
-        <Border Background="{StaticResource DarkBackground}"
+        <Border Grid.Row="2"
+                Background="{StaticResource DarkBackground}"
                 BorderBrush="{StaticResource ModalBorder}"
                 BorderThickness="2"
-                CornerRadius="8"
-                Height="400">
+                CornerRadius="8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -83,9 +84,9 @@
                         Background="{StaticResource DarkBackground}"
                         CornerRadius="6,6,0,0"
                         Padding="12,8">
-                    <TextBlock Text="One word or phrase per line"
+                    <TextBlock Text="One seed per line, up to 8 letters and numbers"
                                FontSize="18"
-                               Foreground="{StaticResource ModalGrey}"/>
+                               Foreground="{StaticResource VeryLightGrey}"/>
                 </Border>
                 
                 <!-- Editor content -->
@@ -109,10 +110,11 @@
         </Border>
         
         <!-- Status text -->
-        <TextBlock Name="StatusText"
+        <TextBlock Grid.Row="3"
+                   Name="StatusText"
                    Text="{Binding StatusMessage}"
-                   Foreground="{StaticResource ModalGrey}"
+                   Foreground="{StaticResource VeryLightGrey}"
                    FontSize="18"
                    HorizontalAlignment="Center"/>
-    </StackPanel>
+    </Grid>
 </UserControl>

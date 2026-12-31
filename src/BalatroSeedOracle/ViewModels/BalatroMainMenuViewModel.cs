@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using BalatroSeedOracle.Controls;
@@ -68,20 +69,6 @@ namespace BalatroSeedOracle.ViewModels
         [NotifyCanExecuteChangedFor(nameof(ToolCommand))]
         private bool _isModalVisible = false;
 
-        /// <summary>
-        /// The currently active modal content (ViewModel-driven)
-        /// </summary>
-        [ObservableProperty]
-        private object? _activeModal;
-
-        partial void OnIsModalVisibleChanged(bool value)
-        {
-            if (!value)
-            {
-                ActiveModal = null;
-            }
-        }
-
         [ObservableProperty]
         private bool _isVibeOutMode = false;
 
@@ -108,21 +95,37 @@ namespace BalatroSeedOracle.ViewModels
             _analyzeModalFactory =
                 analyzeModalFactory ?? throw new ArgumentNullException(nameof(analyzeModalFactory));
             SearchModalViewModel = searchModalViewModel;
+            SearchModalViewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(SearchModalViewModel.IsSearching) or nameof(SearchModalViewModel.FoundCount))
+                    UpdateSearchIcons();
+            };
             FiltersModalViewModel = filtersModalViewModel;
 
             LoadSettings();
         }
 
+        /// <summary>The settings of the background and its music effects, for this profile.</summary>
+        public AudioVisualizerSettingsModalViewModel CreateVisualizerSettings() => new(_userProfileService);
+
         /// <summary>Creates an AnalyzeModalViewModel via DI factory (no ServiceHelper). Used by View to show analyze modal.</summary>
         public AnalyzeModalViewModel CreateAnalyzeModalViewModel() => _analyzeModalFactory();
-
-        /// <summary>Exposed so parent View can pass factory to child widgets (e.g. DayLatroWidget) that cannot get it from DI.</summary>
-        public Func<AnalyzeModalViewModel> AnalyzeModalFactory => _analyzeModalFactory;
 
         partial void OnIsAnimatingChanged(bool value)
         {
             AnimationIcon = value ? "Pause" : "Play";
             OnIsAnimatingChangedEvent?.Invoke(this, value);
+        }
+
+        private long _volumeChangedAt = Environment.TickCount64;
+
+        partial void OnVolumeChanged(double oldValue, double newValue)
+        {
+            // A drag is many changes in a row: Unmute goes back to where it started, not to its last step.
+            var now = Environment.TickCount64;
+            if (!_loadingSettings && oldValue > 0 && now - _volumeChangedAt > 500)
+                _previousVolume = oldValue;
+            _volumeChangedAt = now;
         }
 
         partial void OnVolumeChanged(double value)
@@ -169,7 +172,6 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>
         /// Raised when volume popup visibility should change
         /// </summary>
-        public event EventHandler<bool>? OnVolumePopupToggle;
 
         /// <summary>
         /// Raised when author edit mode is activated (for focus request)
@@ -200,19 +202,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         private bool CanOpenModal() => !IsModalVisible;
-
-        /// <summary>
-        /// Resolves the filter config file path for a filter ID (.yaml in YAMLFilters/).
-        /// MVVM: path resolution and file checks belong in ViewModel, not View.
-        /// </summary>
-        public string? GetFilterConfigPath(string filterId)
-        {
-            if (string.IsNullOrWhiteSpace(filterId))
-                return null;
-
-            var path = FilterFiles.Resolve(filterId);
-            return File.Exists(path) ? path : null;
-        }
 
         [RelayCommand(CanExecute = nameof(CanOpenModal))]
         private void Editor()
@@ -257,12 +246,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void Settings()
-        {
-            // Settings now opens SettingsModal via ModalRequested event
-        }
-
-        [RelayCommand]
         private void AnimationToggle()
         {
             IsAnimating = !IsAnimating;
@@ -272,7 +255,6 @@ namespace BalatroSeedOracle.ViewModels
         private void MusicToggle()
         {
             IsVolumePopupOpen = !IsVolumePopupOpen;
-            OnVolumePopupToggle?.Invoke(this, IsVolumePopupOpen);
         }
 
         [RelayCommand]
@@ -320,6 +302,10 @@ namespace BalatroSeedOracle.ViewModels
                 AuthorName = newName;
                 DebugLogger.Log("BalatroMainMenuViewModel", $"Author name updated to: {newName}");
             }
+            else
+            {
+                AuthorName = _userProfileService.GetAuthorName();
+            }
             AuthorEditMode = false;
         }
 
@@ -329,23 +315,6 @@ namespace BalatroSeedOracle.ViewModels
             // Restore original value
             AuthorName = _userProfileService.GetAuthorName();
             AuthorEditMode = false;
-        }
-
-        [RelayCommand]
-        private void BuyBalatro()
-        {
-            try
-            {
-                var url = "https://playbalatro.com/";
-                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenuViewModel",
-                    $"Error opening Balatro website: {ex.Message}"
-                );
-            }
         }
 
         #endregion
@@ -493,48 +462,18 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        /// <summary>
-        /// Loads and applies visualizer settings
-        /// </summary>
-        public void LoadAndApplyVisualizerSettings(BalatroShaderBackground? shader)
+        /// <summary>The background as this profile's settings have it.</summary>
+        public ShaderParameters CreateBackground()
         {
-            if (shader is null)
-                return;
-
-            try
+            var settings = _userProfileService.GetProfile().VisualizerSettings ?? new VisualizerSettings();
+            var speed = Math.Clamp(settings.TimeSpeed, 0f, 3f);
+            return ShaderPresetHelper.Load("normal", new ShaderParameters()) with
             {
-                var profile = _userProfileService.GetProfile();
-                var settings = profile.VisualizerSettings ?? new VisualizerSettings();
-
-                if (profile.VisualizerSettings is null)
-                {
-                    profile.VisualizerSettings = settings;
-                    _userProfileService.SaveProfile();
-                }
-
-                // Color selections (themes removed - using direct color control)
-                var mainColorIndex = Math.Clamp(settings.MainColor, 0, 8);
-                ApplyMainColor(shader, mainColorIndex);
-
-                var accentColorIndex = Math.Clamp(settings.AccentColor, 0, 8);
-                ApplyAccentColor(shader, accentColorIndex);
-
-                // Shader parameter preferences
-                var timeSpeed = Math.Clamp(settings.TimeSpeed, 0f, 3f);
-                ApplyTimeSpeed(shader, timeSpeed);
-
-                DebugLogger.Log(
-                    "BalatroMainMenuViewModel",
-                    $"Visualizer settings applied (MainColor={mainColorIndex}, AccentColor={accentColorIndex}, TimeSpeed={timeSpeed:F2})"
-                );
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenuViewModel",
-                    $"Error loading visualizer settings: {ex.Message}"
-                );
-            }
+                MainColor = VisualizerColors.FromIndex(settings.MainColor),
+                AccentColor = VisualizerColors.FromIndex(settings.AccentColor),
+                TimeSpeed = speed,
+                SpinTimeSpeed = speed * ShaderParameters.SpinPerTime,
+            };
         }
 
         /// <summary>
@@ -587,113 +526,6 @@ namespace BalatroSeedOracle.ViewModels
 
         #endregion
 
-        #region Shader Management
-
-        /// <summary>
-        /// Apply main color to shader
-        /// </summary>
-        public void ApplyMainColor(BalatroShaderBackground? shader, int colorIndex)
-        {
-            var color = IndexToSKColor(colorIndex);
-            shader?.SetMainColor(color);
-        }
-
-        public void ApplyMainColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
-        {
-            shader?.SetMainColor(color);
-        }
-
-        /// <summary>
-        /// Apply accent color to shader
-        /// </summary>
-        public void ApplyAccentColor(BalatroShaderBackground? shader, int colorIndex)
-        {
-            var color = IndexToSKColor(colorIndex);
-            shader?.SetAccentColor(color);
-        }
-
-        public void ApplyAccentColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
-        {
-            shader?.SetAccentColor(color);
-        }
-
-        /// <summary>
-        /// Convert color dropdown index to SKColor
-        /// </summary>
-        private SkiaSharp.SKColor IndexToSKColor(int index)
-        {
-            return index switch
-            {
-                0 => new SkiaSharp.SKColor(255, 76, 64), // Red (Balatro Red)
-                1 => new SkiaSharp.SKColor(255, 165, 0), // Orange
-                2 => new SkiaSharp.SKColor(255, 215, 0), // Yellow (Gold)
-                3 => new SkiaSharp.SKColor(0, 255, 127), // Green (Spring Green)
-                4 => new SkiaSharp.SKColor(0, 147, 255), // Blue (Balatro Blue)
-                5 => new SkiaSharp.SKColor(147, 51, 234), // Purple
-                6 => new SkiaSharp.SKColor(139, 69, 19), // Brown (Saddle Brown)
-                7 => new SkiaSharp.SKColor(255, 255, 255), // White
-                8 => new SkiaSharp.SKColor(30, 43, 45), // None (Dark background)
-                _ => new SkiaSharp.SKColor(255, 76, 64), // Default to Red
-            };
-        }
-
-        /// <summary>
-        /// Apply time speed to shader (animation speed multiplier)
-        /// </summary>
-        public void ApplyTimeSpeed(BalatroShaderBackground? shader, float speed)
-        {
-            shader?.SetTime(speed); // Now controls animation speed
-        }
-
-        /// <summary>
-        /// Apply contrast to shader
-        /// </summary>
-        public void ApplyShaderContrast(BalatroShaderBackground? shader, float contrast)
-        {
-            shader?.SetContrast(contrast);
-        }
-
-        /// <summary>
-        /// Apply spin amount to shader
-        /// </summary>
-        public void ApplyShaderSpinAmount(BalatroShaderBackground? shader, float spinAmount)
-        {
-            shader?.SetSpinAmount(spinAmount);
-        }
-
-        /// <summary>
-        /// Apply zoom scale to shader
-        /// </summary>
-        public void ApplyShaderZoomPunch(BalatroShaderBackground? shader, float zoom)
-        {
-            shader?.SetZoomScale(zoom);
-        }
-
-        /// <summary>
-        /// Apply saturation to shader
-        /// </summary>
-        public void ApplyShaderMelodySaturation(BalatroShaderBackground? shader, float saturation)
-        {
-            shader?.SetSaturationAmount(saturation);
-        }
-
-        public void ApplyShaderPixelSize(BalatroShaderBackground? shader, float pixelSize)
-        {
-            shader?.SetPixelSize(pixelSize);
-        }
-
-        public void ApplyShaderSpinEase(BalatroShaderBackground? shader, float spinEase)
-        {
-            shader?.SetSpinEase(spinEase);
-        }
-
-        public void ApplyShaderLoopCount(BalatroShaderBackground? shader, float loopCount)
-        {
-            shader?.SetLoopCount(loopCount);
-        }
-
-        #endregion
-
         #region Desktop Icon Management
 
         /// <summary>
@@ -706,10 +538,10 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
-                // Dedupe: one icon per search
+                // One icon per filter: an icon restored at start has another id than the search.
                 foreach (var existing in ActiveSearchWidgets)
                 {
-                    if (existing.SearchId == searchId)
+                    if (configPath is null || existing.ConfigPath is null ? existing.SearchId == searchId : IsFor(existing, configPath))
                         return;
                 }
 
@@ -718,7 +550,20 @@ namespace BalatroSeedOracle.ViewModels
                     configPath,
                     OnSearchWidgetIconClicked
                 );
+                // Its file is gone: only the search still knows the name.
+                if (
+                    configPath is not null
+                    && SearchModalViewModel.IsWhatIsLeftOf(configPath)
+                    && SearchModalViewModel.LoadedConfig?.Name is { Length: > 0 } name
+                )
+                    icon.FilterName = name;
+                if (
+                    configPath is not null
+                    && _userProfileService.GetSearchStates(configPath).FirstOrDefault() is { TotalBatches: > 0 } state
+                )
+                    icon.ProgressPercent = 100.0 * state.LastCompletedBatch / state.TotalBatches;
                 ActiveSearchWidgets.Add(icon);
+                UpdateSearchIcons();
 
                 DebugLogger.Log(
                     "BalatroMainMenuViewModel",
@@ -732,6 +577,55 @@ namespace BalatroSeedOracle.ViewModels
                     $"Failed to create search desktop icon: {ex.Message}"
                 );
             }
+        }
+
+        private static bool IsFor(SearchWidgetIconViewModel icon, string? configPath) =>
+            icon.ConfigPath is not null
+            && string.Equals(icon.ConfigPath, configPath, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Show how the search is getting on, on the icon it was closed to.</summary>
+        private void UpdateSearchIcons()
+        {
+            var search = SearchModalViewModel;
+            foreach (var icon in ActiveSearchWidgets)
+            {
+                if (search.IsSearching && IsFor(icon, search.CurrentFilterPath))
+                {
+                    icon.IsRunning = true;
+                    icon.ProgressPercent = search.SearchProgress;
+                    icon.ProgressText = search.SearchProgress >= 0.01 ? $"{search.SearchProgress:0.##}%" : "searching";
+                    icon.ResultsText = $"{search.FoundCount:N0} found";
+                }
+                else if (icon.IsRunning)
+                {
+                    icon.IsRunning = false;
+                    icon.ProgressText = search.WasStopped ? "stopped" : "finished";
+                    if (!search.WasStopped)
+                        icon.ProgressPercent = 100;
+                }
+            }
+        }
+
+        /// <summary>
+        /// A deleted filter's icon goes too, except while its search runs: it is the way back to it.
+        /// </summary>
+        public void OnFilterDeleted(string configPath)
+        {
+            if (!SearchModalViewModel.IsSearchingWith(configPath))
+                RemoveSearchDesktopIconsFor(configPath);
+        }
+
+        /// <summary>Filters are renamed in the picker and the designer: called when one closes.</summary>
+        public void TakeFilterNames()
+        {
+            foreach (var icon in ActiveSearchWidgets)
+                icon.TakeFilterName();
+        }
+
+        public void RemoveSearchDesktopIconsFor(string configPath)
+        {
+            foreach (var icon in ActiveSearchWidgets.Where(icon => IsFor(icon, configPath)).ToList())
+                ActiveSearchWidgets.Remove(icon);
         }
 
         /// <summary>
@@ -769,7 +663,12 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
-                RemoveSearchDesktopIcon(icon.SearchId);
+                // It goes once its search is open: that can be refused, and then it is still wanted.
+                if (
+                    string.IsNullOrEmpty(icon.ConfigPath)
+                    || !File.Exists(icon.ConfigPath) && !SearchModalViewModel.IsWhatIsLeftOf(icon.ConfigPath)
+                )
+                    RemoveSearchDesktopIcon(icon.SearchId);
 
                 if (App.GetService<Views.BalatroMainMenu>() is { } mainMenu)
                 {

@@ -1,9 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
@@ -13,7 +12,6 @@ using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using BalatroSeedOracle.Constants;
 using BalatroSeedOracle.Controls;
@@ -29,16 +27,22 @@ namespace BalatroSeedOracle.Views
         private Grid? _modalContainer;
         private Border? _modalOverlay;
         private ContentControl? _modalContentWrapper;
-        private Control? _background;
-        private BalatroShaderBackground? _shaderBackground;
 
-        /// <summary>
-        /// Public accessor for the shader background control (for transition effects)
-        /// </summary>
-        public BalatroShaderBackground? ShaderBackground => _shaderBackground;
+        /// <summary>The moving paint, which a search can recolor as it goes.</summary>
+        public BalatroShaderBackground ShaderBackground => BackgroundControl;
 
         private Grid? _mainContent;
         private UserControl? _activeModalContent;
+        private string? _activeModalTitle;
+
+        /// <summary>A screen another was opened over, and what that one was opened over.</summary>
+        private sealed record Screen(UserControl Content, string? Title, Screen? Behind);
+
+        /// <summary>What Back returns to from a screen that was opened over another.</summary>
+        private Screen? _behind;
+
+        /// <summary>The analyzer opened on a seed of the results, while it is the screen on show.</summary>
+        private StandardModal? _seedAnalyzer;
         private TextBlock? _mainTitleText;
         private Popup? _volumePopup;
 
@@ -47,8 +51,6 @@ namespace BalatroSeedOracle.Views
         private string? _previousModalTitle;
 
         public BalatroMainMenuViewModel ViewModel { get; }
-
-        public Action<UserControl>? RequestContentSwap { get; set; }
 
         /// <summary>
         /// Parameterless constructor required by Avalonia XAML compiler (AVLN3000).
@@ -96,34 +98,9 @@ namespace BalatroSeedOracle.Views
             _modalContainer = ModalContainer;
             _modalOverlay = ModalOverlay;
             _modalContentWrapper = ModalContentWrapper;
-            _background = BackgroundControl;
-            _shaderBackground = _background as BalatroShaderBackground;
             _mainContent = MainContent;
             _volumePopup = VolumePopup;
-
-            if (_modalContainer != null)
-            {
-                _modalContainer.AddHandler(
-                    DragDrop.DragOverEvent,
-                    OnModalContainerDragOver,
-                    RoutingStrategies.Tunnel | RoutingStrategies.Bubble,
-                    true
-                );
-                _modalContainer.AddHandler(
-                    DragDrop.DropEvent,
-                    OnModalContainerDrop,
-                    RoutingStrategies.Tunnel | RoutingStrategies.Bubble,
-                    true
-                );
-            }
         }
-
-        private void OnModalContainerDragOver(object? sender, DragEventArgs e)
-        {
-            e.DragEffects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
-        }
-
-        private void OnModalContainerDrop(object? sender, DragEventArgs e) { }
 
         private void WireViewModelEvents()
         {
@@ -132,19 +109,7 @@ namespace BalatroSeedOracle.Views
             ViewModel.ModalRequested += OnModalRequested;
             ViewModel.HideModalRequested += (s, e) => HideModalContent();
 
-            ViewModel.OnIsAnimatingChangedEvent += (s, isAnimating) =>
-            {
-                if (_shaderBackground != null)
-                {
-                    Dispatcher.UIThread.Post(
-                        () =>
-                        {
-                            _shaderBackground.AnimationEnabled = isAnimating;
-                        },
-                        DispatcherPriority.Render
-                    );
-                }
-            };
+            ViewModel.OnIsAnimatingChangedEvent += (_, isAnimating) => BackgroundControl.AnimationEnabled = isAnimating;
 
             ViewModel.OnAuthorEditActivated += (s, e) =>
             {
@@ -159,26 +124,25 @@ namespace BalatroSeedOracle.Views
             ViewModel.WindowStateChangeRequested += OnWindowStateChangeRequested;
         }
 
+        private WindowState _stateBeforeFullScreen;
+
         private void OnWindowStateChangeRequested(object? sender, bool enterFullscreen)
         {
-            var window = this.VisualRoot as Window;
-            if (window != null)
-            {
-                Dispatcher.UIThread.Post(
-                    () =>
+            if (TopLevel.GetTopLevel(this) is not Window window)
+                return;
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    if (!enterFullscreen)
                     {
-                        if (enterFullscreen)
-                        {
-                            window.WindowState = WindowState.FullScreen;
-                        }
-                        else
-                        {
-                            window.WindowState = WindowState.Normal;
-                        }
-                    },
-                    DispatcherPriority.Render
-                );
-            }
+                        window.WindowState = _stateBeforeFullScreen;
+                        return;
+                    }
+                    _stateBeforeFullScreen = window.WindowState;
+                    window.WindowState = WindowState.FullScreen;
+                },
+                DispatcherPriority.Render
+            );
         }
 
         private void OnModalRequested(object? sender, ModalRequestedEventArgs e)
@@ -257,82 +221,19 @@ namespace BalatroSeedOracle.Views
                             _previousModalContent = filterSelectionModal;
                             _previousModalTitle = "🔍 Select Filter";
 
-                            try
-                            {
-                                var configPath = ViewModel.GetFilterConfigPath(result.FilterId);
-                                if (configPath != null)
-                                {
-                                    HideModalContent();
-                                    await ShowSearchModalWithFilterAsync(configPath);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                if (ViewModel != null)
-                                    ViewModel.IsModalVisible = false;
-                                HideModalContent();
-
-                                DebugLogger.LogError(
-                                    "BalatroMainMenu",
-                                    $"Failed to show search modal with filter: {ex.Message}"
-                                );
-
-                                // Show error using existing modal system
-                                var errorText = $"Failed to load filter:\n\n{ex.Message}";
-                                var errorContent = new StackPanel
-                                {
-                                    Margin = new Thickness(20),
-                                    Children =
-                                    {
-                                        new TextBlock
-                                        {
-                                            Text = "Error",
-                                            FontSize = 24,
-                                            FontWeight = FontWeight.Normal,
-                                            Margin = new Thickness(0, 0, 0, 10),
-                                        },
-                                        new TextBlock
-                                        {
-                                            Text = errorText,
-                                            TextWrapping = TextWrapping.Wrap,
-                                        },
-                                    },
-                                };
-                                var errorControl = new UserControl { Content = errorContent };
-                                ShowModalContent(errorControl, "❌ ERROR");
-                                return;
-                            }
+                            await ShowSearchModalWithFilterAsync(FilterFiles.Resolve(result.FilterId));
                         }
                         break;
 
                     case Models.FilterAction.Edit:
                         if (result.FilterId != null)
                         {
-                            await Dispatcher.UIThread.InvokeAsync(() =>
-                                ShowFiltersModalDirectAsync(result.FilterId)
-                            );
+                            await ShowFiltersModalDirectAsync(result.FilterId);
                         }
                         break;
 
                     case Models.FilterAction.CreateNew:
-                        var filterName = await ShowFilterNameInputDialog();
-                        if (!string.IsNullOrWhiteSpace(filterName))
-                        {
-                            var newFilterId = await CreateNewFilterWithName(filterName);
-                            if (!string.IsNullOrEmpty(newFilterId))
-                            {
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(newFilterId)
-                                );
-                            }
-                        }
-                        else
-                        {
-                            DebugLogger.Log(
-                                "BalatroMainMenu",
-                                "Create filter cancelled - staying in filter selection"
-                            );
-                        }
+                        await CreateAndOpenFilterAsync();
                         break;
                 }
             };
@@ -346,65 +247,48 @@ namespace BalatroSeedOracle.Views
         /// VIEW: UserControl creation and presentation via ShowModalContent
         /// BUSINESS: Filter loading, search state management, desktop icon registration
         /// </summary>
-        internal async Task ShowSearchModalWithFilterAsync(string configPath)
+        public async Task ShowSearchModalWithFilterAsync(string configPath)
         {
             try
             {
-                var searchContent = new Modals.SearchModal(ViewModel.SearchModalViewModel);
-                searchContent.ViewModel.MainMenu = this;
-                searchContent.CloseRequested += (s, e) => HideModalContent();
+                var search = ViewModel.SearchModalViewModel;
+                var isOpen = search.IsSearchingWith(configPath) || search.IsWhatIsLeftOf(configPath);
+                if (!isOpen && !System.IO.File.Exists(configPath))
+                    throw new System.IO.FileNotFoundException($"{System.IO.Path.GetFileName(configPath)} isn't in the {FilterFiles.Dir} folder any more.");
 
-                if (!string.IsNullOrEmpty(configPath))
+                if (!isOpen)
                 {
-                    if (!System.IO.File.Exists(configPath))
+                    if (
+                        search.IsSearching
+                        && !await ModalHelper.ShowConfirmationAsync(
+                            "Stop the running search?",
+                            $"\"{search.LoadedConfig?.Name}\" is still searching, and only one search runs at a time. The seeds it found are kept.",
+                            "Stop it",
+                            TopLevel.GetTopLevel(this) as Window
+                        )
+                    )
                     {
-                        throw new InvalidOperationException($"Filter file not found: {configPath}");
+                        _previousModalContent = null;
+                        _previousModalTitle = null;
+                        return;
                     }
-
-                    bool isSameActiveFilter =
-                        (searchContent.ViewModel.IsMinimized || searchContent.ViewModel.IsSearching)
-                        && string.Equals(
-                            searchContent.ViewModel.CurrentFilterPath,
-                            configPath,
-                            StringComparison.OrdinalIgnoreCase
-                        );
-
-                    if (isSameActiveFilter)
-                    {
-                        searchContent.ViewModel.ReconnectFromLake();
-                    }
-                    else
-                    {
-                        await searchContent.ViewModel.LoadFilterAsync(configPath);
-
-                        if (string.IsNullOrEmpty(searchContent.ViewModel.CurrentFilterPath))
-                        {
-                            throw new InvalidOperationException(
-                                $"ASSERT FAILED: Filter did not load! Path: {configPath}"
-                            );
-                        }
-
-                        if (searchContent.ViewModel.IsMinimized)
-                        {
-                            searchContent.ViewModel.ReconnectFromLake();
-                        }
-                        else
-                        {
-                            searchContent.ViewModel.SelectedTabIndex = 0;
-                        }
-                    }
+                    await search.LoadFilterAsync(configPath);
                 }
                 else
                 {
-                    throw new InvalidOperationException(
-                        $"ASSERT FAILED: Filter file does not exist! Path: {configPath}"
-                    );
+                    search.TakeFilterName();
                 }
 
-                searchContent.ViewModel.CreateShortcutRequested -= OnSearchCreateShortcutRequested;
-                searchContent.ViewModel.CreateShortcutRequested += OnSearchCreateShortcutRequested;
+                var searchContent = new Modals.SearchModal(search);
+                search.MainMenu = this;
+                searchContent.CloseRequested += (s, e) => HideModalContent();
 
-                var modal = new StandardModal("🎰 SEED SEARCH");
+                if (isOpen || search.IsMinimized)
+                    search.ReconnectFromLake();
+                else
+                    search.SelectedTabIndex = 0;
+
+                var modal = new StandardModal("🎰 SEED SEARCH") { Large = true };
                 modal.SetContent(searchContent);
                 modal.BackClicked += (s, e) =>
                 {
@@ -440,22 +324,19 @@ namespace BalatroSeedOracle.Views
                 };
                 // Keep backdrop visible during transition to prevent flicker
                 ShowModalContent(modal, "🎰 SEED SEARCH", keepBackdrop: true);
+                // It is open now; closing it while it searches brings the icon back.
+                ViewModel.RemoveSearchDesktopIconsFor(configPath);
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError(
                     "BalatroMainMenu",
-                    $"Failed to show search modal with filter: {ex.Message}"
+                    $"Failed to show search modal with filter: {ex}"
                 );
-            }
-        }
-
-        private void OnSearchCreateShortcutRequested(object? sender, string cfgPath)
-        {
-            var modalSearchId = ViewModel?.SearchModalViewModel?.CurrentSearchId;
-            if (!string.IsNullOrEmpty(modalSearchId))
-            {
-                ShowSearchDesktopIcon(modalSearchId, cfgPath);
+                // Whatever was open stays open.
+                _previousModalContent = null;
+                _previousModalTitle = null;
+                await ModalHelper.ShowMessageAsync("Can't search with this filter", ex.Message);
             }
         }
 
@@ -478,6 +359,7 @@ namespace BalatroSeedOracle.Views
                 enableDelete: true,
                 enableAnalyze: false
             );
+            filterSelectionVM.FilterDeleted += (s, path) => ViewModel.OnFilterDeleted(path);
             var filterSelectionModal = new FilterSelectionModal(filterSelectionVM);
 
             filterSelectionVM.ModalCloseRequested += async (s, e) =>
@@ -497,52 +379,58 @@ namespace BalatroSeedOracle.Views
                 switch (result.Action)
                 {
                     case Models.FilterAction.CreateNew:
-                        var filterName = await ShowFilterNameInputDialog();
-                        if (!string.IsNullOrWhiteSpace(filterName))
-                        {
-                            var newFilterId = await CreateNewFilterWithName(filterName);
-                            if (!string.IsNullOrEmpty(newFilterId))
-                            {
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(newFilterId)
-                                );
-                            }
-                        }
+                        await CreateAndOpenFilterAsync();
                         break;
                     case Models.FilterAction.Edit:
                         if (result.FilterId != null)
                         {
-                            await Dispatcher.UIThread.InvokeAsync(() =>
-                                ShowFiltersModalDirectAsync(result.FilterId)
-                            );
+                            await ShowFiltersModalDirectAsync(result.FilterId);
                         }
                         break;
                     case Models.FilterAction.Copy:
                         if (result.FilterId != null)
-                        {
-                            var sourcePath = FilterFiles.Resolve(result.FilterId);
-                            var config = FilterFiles.Load(sourcePath, out _);
-                            var defaultCopyName = string.IsNullOrEmpty(config?.Name)
-                                ? "Filter Copy"
-                                : $"{config!.Name} Copy";
-
-                            var copyName = await ShowFilterNameInputDialog(defaultCopyName);
-                            if (!string.IsNullOrWhiteSpace(copyName) && config is not null)
-                            {
-                                var clonedId =
-                                    $"{copyName.Replace(" ", "").ToLower()}_{Guid.NewGuid():N}";
-                                config.Name = copyName;
-                                FilterFiles.Save(config, FilterFiles.Resolve(clonedId));
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(clonedId)
-                                );
-                            }
-                        }
+                            await CopyAndOpenFilterAsync(result.FilterId);
                         break;
                 }
             };
 
             ShowModalContent(filterSelectionModal, "🎨 Select Filter");
+        }
+
+        /// <summary>Ask for a name, start an empty filter under it and open the designer on it.</summary>
+        private async Task CreateAndOpenFilterAsync()
+        {
+            var name = await ShowFilterNameInputDialog();
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            if (CreateNewFilterWithName(name) is { Length: > 0 } id)
+                await ShowFiltersModalDirectAsync(id);
+            else
+                await ModalHelper.ShowMessageAsync("Filter not created", $"Couldn't write \"{name.Trim()}\" to the {FilterFiles.Dir} folder.");
+        }
+
+        /// <summary>Save a copy of a filter under a new name and open the designer on the copy.</summary>
+        private async Task CopyAndOpenFilterAsync(string filterId)
+        {
+            var source = FilterFiles.Resolve(filterId);
+            var config = FilterFiles.Load(source, out var error);
+            if (config is null)
+            {
+                await ModalHelper.ShowMessageAsync("Can't copy this filter", $"It doesn't load yet: {error}\n\nOpen it with Edit to fix it first.");
+                return;
+            }
+
+            var name = await ShowFilterNameInputDialog(string.IsNullOrEmpty(config.Name) ? "Filter Copy" : $"{config.Name} Copy");
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            name = name.Trim();
+            var path = FilterFiles.ResolveNew(name);
+            if (FilterFiles.SaveAs(source, config, name, path))
+                await ShowFiltersModalDirectAsync(System.IO.Path.GetFileName(path));
+            else
+                await ModalHelper.ShowMessageAsync("Filter not copied", $"Couldn't write \"{name}\" to the {FilterFiles.Dir} folder.");
         }
 
         /// <summary>
@@ -560,6 +448,10 @@ namespace BalatroSeedOracle.Views
 
             try
             {
+                var filterPath = FilterFiles.Resolve(filterId);
+                if (!System.IO.File.Exists(filterPath))
+                    throw new System.IO.FileNotFoundException($"{System.IO.Path.GetFileName(filterPath)} isn't in the {FilterFiles.Dir} folder any more.");
+
                 // Back to the REAL FiltersModal with visual item shelf and card display!
                 var filtersModal = new Modals.FiltersModal(ViewModel.FiltersModalViewModel);
 
@@ -575,14 +467,20 @@ namespace BalatroSeedOracle.Views
                 }
 
                 // Wire up RequestClose callback so Finish & Close button works
-                filtersModal.ViewModel.RequestClose = () =>
+                filtersModal.ViewModel.RequestClose = async () =>
                 {
-                    DebugLogger.Log("BalatroMainMenu", "FiltersModal RequestClose invoked");
-                    HideModalContent();
+                    if (await MayLeaveDesignerAsync())
+                        HideModalContent();
                 };
 
-                // Load the filter data (.yaml only)
-                var filterPath = FilterFiles.Resolve(filterId);
+                // "Go to Search": the filter is saved, and the designer stays if the search can't open.
+                filtersModal.ViewModel.RequestNavigateToSearch = async path =>
+                {
+                    _previousModalContent = null;
+                    _previousModalTitle = null;
+                    await ShowSearchModalWithFilterAsync(path);
+                };
+
                 filtersModal.ViewModel.CurrentFilterPath = filterPath;
 
                 DebugLogger.Log(
@@ -597,9 +495,13 @@ namespace BalatroSeedOracle.Views
                 DebugLogger.Log("BalatroMainMenu", $"✅ Filter loaded for editing: {filterId}");
 
                 // THEN show the modal with loaded content
-                var modal = new StandardModal("🎨 Filter Designer");
+                var modal = new StandardModal("🎨 Filter Designer") { Large = true };
                 modal.SetContent(filtersModal);
-                modal.BackClicked += (s, e) => HideModalContent();
+                modal.BackClicked += async (s, e) =>
+                {
+                    if (await MayLeaveDesignerAsync())
+                        HideModalContent();
+                };
                 // Keep backdrop visible during transition to prevent flicker.
                 // The title is passed, or the heading above keeps saying "Select Filter".
                 ShowModalContent(modal, "🎨 Filter Designer", keepBackdrop: true);
@@ -608,115 +510,78 @@ namespace BalatroSeedOracle.Views
             {
                 DebugLogger.LogError(
                     "BalatroMainMenu",
-                    $"ShowFiltersModalDirectAsync failed: {ex.Message}"
+                    $"ShowFiltersModalDirectAsync failed: {ex}"
                 );
-                throw;
+                await ModalHelper.ShowMessageAsync("Can't open this filter", ex.Message);
             }
         }
 
         /// <summary>
-        /// Show Avalonia input dialog for filter name (Browser-compatible)
-        /// MIXED: Creates FilterNameInputDialog UserControl, manages modal stack for cancel/restore
-        /// VIEW: UserControl creation and presentation via ShowModalContent
-        /// BUSINESS: Modal stack management, default name generation, dialog result handling
+        /// True when no designer is open, or nothing in it would be lost, or the person chose to
+        /// save (and it was saved) or not to.
         /// </summary>
-        private async Task<string?> ShowFilterNameInputDialog(string? defaultName = null)
+        public async Task<bool> MayLeaveDesignerAsync()
         {
-            // Save current modal state to restore if cancelled
-            var previousContent = _activeModalContent;
-            var previousTitle = _mainTitleText?.Text;
+            if (OpenDesigner() is not { } designer || !designer.HasUnsavedChanges())
+                return true;
 
-            // Generate default name if not provided
-            string defaultText;
-            if (!string.IsNullOrEmpty(defaultName))
+            switch (await ModalHelper.AskToSaveAsync("Save your changes?", $"\"{designer.FilterName}\" has changes that aren't saved.", TopLevel.GetTopLevel(this) as Window))
             {
-                defaultText = defaultName;
+                case UnsavedChoice.Discard:
+                    return true;
+                case UnsavedChoice.Save:
+                    designer.SaveCurrentFilterCommand.Execute(null);
+                    if (designer.SaveError is not { } error)
+                        return true;
+                    await ModalHelper.ShowMessageAsync("Not saved", error);
+                    return false;
+                default:
+                    return false;
             }
-            else
-            {
-                var randomNames = new[]
-                {
-                    "Epic Filter",
-                    "Lucky Find",
-                    "Mega Search",
-                    "Sweet Combo",
-                    "Power Play",
-                    "Golden Run",
-                    "Chaos Filter",
-                    "Master Build",
-                    "Pro Strat",
-                    "Wildcard Hunt",
-                    "Dream Seed",
-                    "Perfect Setup",
-                    "Boss Crusher",
-                    "Money Maker",
-                    "Victory Path",
-                };
-                defaultText = randomNames[new Random().Next(randomNames.Length)];
-            }
-
-            var dialog = new FilterNameInputDialog(
-                defaultName == null ? "Create New Filter" : "Copy Filter",
-                defaultName == null ? "CREATE" : "COPY",
-                defaultText
-            );
-
-            // Show it
-            ShowModalContent(dialog, defaultName == null ? "Create Filter" : "Copy Filter");
-
-            // Wait for user input
-            var result = await dialog.GetResultAsync();
-
-            // If cancelled, restore previous modal
-            if (result == null && previousContent != null)
-            {
-                ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-            }
-
-            return result;
         }
 
-        /// <summary>
-        /// Create a new filter with the given name
-        /// BUSINESS: Filter file creation, YAML generation, file I/O
-        /// NOTE: This is business logic that could be moved to a service or ViewModel
-        /// </summary>
-        private async Task<string?> CreateNewFilterWithName(string filterName)
+        /// <summary>The designer, on show or behind the screen that is.</summary>
+        private FiltersModalViewModel? OpenDesigner()
         {
-            try
-            {
-                var filtersDir = Services.FilterFiles.Dir;
+            static FiltersModalViewModel? In(UserControl? content) =>
+                (content as StandardModal)?.GetContent() is Modals.FiltersModal { ViewModel: { } designer } ? designer : null;
 
-                System.IO.Directory.CreateDirectory(filtersDir);
+            var found = In(_activeModalContent);
+            for (var screen = _behind; found is null && screen is not null; screen = screen.Behind)
+                found = In(screen.Content);
+            return found;
+        }
 
-                // Generate unique ID
-                var filterId = $"{filterName.Replace(" ", "").ToLower()}_{Guid.NewGuid():N}";
-                var filterPath = System.IO.Path.Combine(filtersDir, filterId + ".yaml");
+        /// <summary>Ask for a new filter's name, or a copy's; null when cancelled.</summary>
+        private static Task<string?> ShowFilterNameInputDialog(string? copyName = null) =>
+            copyName is null
+                ? ModalHelper.PromptAsync("New filter", RandomFilterNames[Random.Shared.Next(RandomFilterNames.Length)], "Create")
+                : ModalHelper.PromptAsync("Copy filter", copyName, "Copy");
 
-                // JAML is the source format — write it literally instead of building a
-                // JamlConfig just to serialize it back out. JamlConfig has no created date;
-                // the filter browser takes it from the file's timestamp.
-                var safeName = filterName.Replace("\"", "\\\"");
-                var yaml =
-                    $"name: \"{safeName}\"\n"
-                    + "description: Created with visual filter builder\n"
-                    + "author: pifreak\n"
-                    + "deck: Red\n"
-                    + "stake: White\n"
-                    + "must: []\n"
-                    + "should: []\n"
-                    + "mustNot: []\n";
+        private static readonly string[] RandomFilterNames =
+        [
+            "Epic Filter",
+            "Lucky Find",
+            "Mega Search",
+            "Sweet Combo",
+            "Power Play",
+            "Golden Run",
+            "Chaos Filter",
+            "Master Build",
+            "Pro Strat",
+            "Wildcard Hunt",
+            "Dream Seed",
+            "Perfect Setup",
+            "Boss Crusher",
+            "Money Maker",
+            "Victory Path",
+        ];
 
-                await System.IO.File.WriteAllTextAsync(filterPath, yaml);
-
-                DebugLogger.Log("BalatroMainMenu", $"✅ Created new filter: {filterId}");
-                return filterId;
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("BalatroMainMenu", $"Failed to create filter: {ex.Message}");
-                return null;
-            }
+        /// <summary>Starts an empty filter under this name, by the profile's author; its id, or null.</summary>
+        private static string? CreateNewFilterWithName(string filterName)
+        {
+            var author = App.GetService<UserProfileService>()?.GetAuthorName() ?? "";
+            return System.IO.Path.GetFileName(FilterFiles.CreateNew(filterName.Trim(), author));
         }
 
         /// <summary>
@@ -756,88 +621,43 @@ namespace BalatroSeedOracle.Views
             ShowModalContent(modal, "WORD LISTS");
         }
 
-        /// <summary>
-        /// Show word lists modal from Settings (with back navigation to Settings)
-        /// VIEW-ONLY: Creates WordListsModal UserControl with back navigation stack management
-        /// </summary>
-        public void ShowWordListsModalFromSettings()
+        /// <summary>Show the word lists; Back returns to the screen they were opened from.</summary>
+        public void ShowWordListsModalFromSettings() => ShowOver("WORD LISTS", new Modals.WordListsModal());
+
+        /// <summary>Show the credits; Back returns to the screen they were opened from.</summary>
+        public void ShowCreditsModal() =>
+            ShowOver("CREDITS", new Modals.CreditsModal(new ViewModels.CreditsModalViewModel()));
+
+        /// <summary>Show a screen on top of the one that is open; Back returns to that one.</summary>
+        private void ShowOver(string title, UserControl content)
         {
-            // Save Settings modal for back navigation
-            if (_activeModalContent != null)
-            {
-                _previousModalContent = _activeModalContent;
-                _previousModalTitle = "SETTINGS";
-            }
-
-            var wordListsModal = new Modals.WordListsModal();
-            var modal = new StandardModal("WORD LISTS");
-            modal.SetContent(wordListsModal);
-            modal.BackClicked += (s, e) =>
-            {
-                // Check if we have a previous modal to return to
-                if (_previousModalContent != null && _previousModalTitle != null)
-                {
-                    // Return to Settings modal
-                    var previousContent = _previousModalContent;
-                    var previousTitle = _previousModalTitle;
-
-                    // Clear stack for next navigation
-                    _previousModalContent = null;
-                    _previousModalTitle = null;
-
-                    // Restore previous modal
-                    ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-                }
-                else
-                {
-                    // No previous modal - close entirely
-                    HideModalContent();
-                }
-            };
-            // Keep backdrop visible during transition to prevent flicker
-            ShowModalContent(modal, "WORD LISTS", keepBackdrop: true);
+            var modal = new StandardModal(title);
+            modal.SetContent(content);
+            ShowOver(title, modal);
         }
 
-        /// <summary>
-        /// Show credits modal from Settings (with back navigation to Settings)
-        /// VIEW-ONLY: Creates CreditsModal UserControl with back navigation stack management
-        /// </summary>
-        public void ShowCreditsModal()
+        private void ShowOver(string title, StandardModal modal)
         {
-            // Save Settings modal for back navigation
-            if (_activeModalContent != null)
+            // Another seed takes the place of the last one, or each would be one more step back.
+            var behind = _activeModalContent is null ? null
+                : _activeModalContent == _seedAnalyzer ? _behind
+                : new Screen(_activeModalContent, _activeModalTitle, _behind);
+            modal.BackClicked += (_, _) =>
             {
-                _previousModalContent = _activeModalContent;
-                _previousModalTitle = "SETTINGS";
-            }
-
-            var creditsModal = new Modals.CreditsModal(new ViewModels.CreditsModalViewModel());
-            var modal = new StandardModal("CREDITS");
-            modal.SetContent(creditsModal);
-            modal.BackClicked += (s, e) =>
-            {
-                // Check if we have a previous modal to return to
-                if (_previousModalContent != null && _previousModalTitle != null)
+                if (behind is null)
                 {
-                    // Return to Settings modal
-                    var previousContent = _previousModalContent;
-                    var previousTitle = _previousModalTitle;
-
-                    // Clear stack for next navigation
-                    _previousModalContent = null;
-                    _previousModalTitle = null;
-
-                    // Restore previous modal
-                    ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-                }
-                else
-                {
-                    // No previous modal - close entirely
                     HideModalContent();
+                    return;
                 }
+                ShowModalContent(behind.Content, behind.Title, keepBackdrop: true);
+                _behind = behind.Behind;
+                // A running search went off screen behind the analyzer: catch its grid up.
+                if (FindSearchModalIn(behind.Content)?.ViewModel is { IsMinimized: true } search)
+                    search.ReconnectFromLake();
             };
-            // Keep backdrop visible during transition to prevent flicker
-            ShowModalContent(modal, "CREDITS", keepBackdrop: true);
+            // The backdrop stays up in between, or it flickers.
+            ShowModalContent(modal, title, keepBackdrop: true);
+            _behind = behind;
         }
 
         /// <summary>
@@ -877,28 +697,20 @@ namespace BalatroSeedOracle.Views
         /// </summary>
         public void ShowAudioVisualizerSettingsModal()
         {
-            _previousModalContent = null;
-            _previousModalTitle = null;
-
-            var userProfileService = App.GetService<UserProfileService>()
-                ?? throw new InvalidOperationException("UserProfileService not registered");
-            var viewModel = new ViewModels.AudioVisualizerSettingsModalViewModel(userProfileService);
+            var viewModel = ViewModel.CreateVisualizerSettings();
+            viewModel.MainColorChangedEvent += (_, index) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with { MainColor = VisualizerColors.FromIndex(index) };
+            viewModel.AccentColorChangedEvent += (_, index) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with { AccentColor = VisualizerColors.FromIndex(index) };
+            viewModel.TimeSpeedChangedEvent += (_, speed) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with
+                {
+                    TimeSpeed = speed,
+                    SpinTimeSpeed = speed * Models.ShaderParameters.SpinPerTime,
+                };
             var audioVisualizerSettingsModal = new Modals.AudioVisualizerSettingsModal();
             audioVisualizerSettingsModal.DataContext = viewModel;
-            var modal = new StandardModal("AUDIO VISUALIZER");
-            modal.SetContent(audioVisualizerSettingsModal);
-            modal.BackClicked += (s, ev) => HideModalContent();
-            ShowModalContent(modal, "AUDIO VISUALIZER");
-        }
-
-        /// <summary>
-        /// Show Filter Selection modal
-        /// VIEW-ONLY: Delegates to ShowSearchModal (FilterSelectionModal is part of Search flow)
-        /// </summary>
-        public void ShowFilterSelectionModal()
-        {
-            // FilterSelectionModal is part of the Search flow
-            ShowSearchModal();
+            ShowOver("AUDIO VISUALIZER", audioVisualizerSettingsModal);
         }
 
         /// <summary>
@@ -915,7 +727,7 @@ namespace BalatroSeedOracle.Views
                     "BalatroMainMenu requires ViewModel with CreateAnalyzeModalViewModel."
                 );
             var analyzeModal = new AnalyzeModal(analyzeVm);
-            var modal = new StandardModal("ANALYZE");
+            var modal = new StandardModal("ANALYZE") { Large = true };
             modal.SetContent(analyzeModal);
             modal.BackClicked += (s, ev) => HideModalContent();
             ShowModalContent(modal, "SEED ANALYZER");
@@ -926,11 +738,7 @@ namespace BalatroSeedOracle.Views
         /// </summary>
         private void OnLoaded(object? sender, RoutedEventArgs e)
         {
-            // Load visualizer settings
-            if (_background is BalatroShaderBackground shader)
-            {
-                ViewModel.LoadAndApplyVisualizerSettings(shader);
-            }
+            BackgroundControl.Parameters = ViewModel.CreateBackground();
 
             // Check for resumable search
             ViewModel.CheckAndRestoreSearchIcon(ShowSearchDesktopIcon);
@@ -972,16 +780,12 @@ namespace BalatroSeedOracle.Views
 
         private void OnMusicVisualizerTick(object? sender, EventArgs e)
         {
-            var shader = _shaderBackground;
-            if (shader is null)
-                return;
             var music = MusicService.IsInstanceCreated ? MusicService.Instance : null;
             if (music is null || !music.IsStarted)
             {
                 if (_musicOffsetsActive)
                 {
-                    shader.SetAudioReactiveOffsets(0f, 0f, 0f);
-                    shader.SetPsychedelicAudio(0f, 0f, 0f);
+                    BackgroundControl.Music = default;
                     _musicOffsetsActive = false;
                 }
                 return;
@@ -991,10 +795,9 @@ namespace BalatroSeedOracle.Views
             if (settings is null)
                 return;
             _musicVisualizer.Update(music.GetGroupLevel);
-            var offsets = _musicVisualizer.Map(settings);
-            shader.SetAudioReactiveOffsets(offsets.Spin, offsets.Zoom, offsets.Saturation);
             var k = Math.Clamp(settings.AudioIntensity, 0f, 2f);
-            shader.SetPsychedelicAudio(
+            BackgroundControl.Music = new BackgroundMusic(
+                _musicVisualizer.Map(settings),
                 _musicVisualizer.Level(MusicGroup.Melody) * k,
                 _musicVisualizer.Level(MusicGroup.Chords) * k,
                 _musicVisualizer.Level(MusicGroup.Bass) * k
@@ -1117,6 +920,9 @@ namespace BalatroSeedOracle.Views
 
             // Store active content reference
             _activeModalContent = content;
+            _activeModalTitle = title;
+            _behind = null;
+            _seedAnalyzer = null;
 
             // Set initial states BEFORE making visible or adding content
             // Backdrop appears INSTANTLY (no fade) - Balatro style
@@ -1190,143 +996,27 @@ namespace BalatroSeedOracle.Views
         }
 
         /// <summary>
-        /// Smoothly transition from current modal to new modal (Balatro-style)
-        /// VIEW-ONLY: Animation-only transition logic
+        /// Open the analyzer on a seed, over whatever is showing; Back returns there.
         /// </summary>
-        private async Task TransitionToNewModalAsync(UserControl newContent, string? title)
+        /// <param name="seeds">The list the seed came from, in on-screen order, for Left/Right paging.</param>
+        public void ShowAnalyzerForSeed(
+            string seed,
+            (Motely.Enums.MotelyDeck Deck, Motely.Enums.MotelyStake Stake) searchedWith,
+            IReadOnlyList<string>? seeds = null
+        )
         {
-            try
-            {
-                if (
-                    _modalContainer == null
-                    || _modalContentWrapper == null
-                    || _modalContentWrapper.Content == null
-                )
-                    return;
+            var analyzer = ViewModel.CreateAnalyzeModalViewModel();
+            analyzer.SetDeckAndStake(searchedWith.Deck, searchedWith.Stake);
+            var analyzeModal = new Modals.AnalyzeModal(analyzer);
+            if (seeds is { Count: > 1 })
+                analyzeModal.SetSeedsAndAnalyze(seed, seeds);
+            else
+                analyzeModal.SetSeedAndAnalyze(seed);
 
-                var oldContent = _modalContentWrapper.Content as Control;
-                if (oldContent == null)
-                    return;
-
-                // Slide down out of view - no fade, no scale/spin. Balatro slides overlays
-                // off; the new one slides in via ShowModalWithAnimationAsync afterward.
-                var fallAnimation = new Avalonia.Animation.Animation
-                {
-                    Duration = TimeSpan.FromMilliseconds(UIConstants.GravityAnimationDurationMs),
-                    Easing = new BackEaseIn(), // slight anticipation, then slides down
-                    Children =
-                    {
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(0),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, 0d),
-                            },
-                        },
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(1),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, UIConstants.ModalExitOffset),
-                            },
-                        },
-                    },
-                };
-
-                var transformGroup = new TransformGroup();
-                transformGroup.Children.Add(new TranslateTransform(0, 0));
-                oldContent.RenderTransform = transformGroup;
-                oldContent.RenderTransformOrigin = new RelativePoint(
-                    0.5,
-                    0.5,
-                    RelativeUnit.Relative
-                );
-
-                await fallAnimation.RunAsync(oldContent);
-
-                _modalContentWrapper.Content = null;
-                await ShowModalWithAnimationAsync(newContent, title);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"TransitionToNewModalAsync failed: {ex.Message}"
-                );
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Show modal with pop-up bounce animation (Balatro-style)
-        /// VIEW-ONLY: Animation-only presentation logic
-        /// </summary>
-        private async Task ShowModalWithAnimationAsync(UserControl content, string? title)
-        {
-            try
-            {
-                if (
-                    _modalContainer == null
-                    || _modalContentWrapper == null
-                    || _modalOverlay == null
-                )
-                    return;
-
-                _modalContentWrapper.Content = content;
-                _modalContainer.IsVisible = true;
-                _activeModalContent = content;
-                _modalOverlay.Opacity = UIConstants.FullOpacity; // Keep overlay visible during transition
-
-                if (!string.IsNullOrEmpty(title))
-                {
-                    SetTitle(title);
-                }
-
-                // Balatro-style slide-up: content stays fully opaque and full-scale; only the
-                // vertical position eases from a short offset below the resting spot up to 0,
-                // with a slight spring overshoot. No opacity fade, no scale pop.
-                var popAnimation = new Avalonia.Animation.Animation
-                {
-                    Duration = TimeSpan.FromMilliseconds(UIConstants.BounceAnimationDurationMs),
-                    Easing = new BackEaseOut(), // gentle spring overshoot, like Balatro's VT settle
-                    Children =
-                    {
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(0),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, UIConstants.ModalSlideOffset),
-                            },
-                        },
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(1),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, 0d),
-                            },
-                        },
-                    },
-                };
-
-                var transformGroup = new TransformGroup();
-                transformGroup.Children.Add(new TranslateTransform(0, 0));
-                content.RenderTransform = transformGroup;
-                content.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-
-                await popAnimation.RunAsync(content);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"ShowModalWithAnimationAsync failed: {ex.Message}"
-                );
-                throw;
-            }
+            var modal = new StandardModal("ANALYZE") { Large = true };
+            modal.SetContent(analyzeModal);
+            ShowOver("SEED ANALYZER", modal);
+            _seedAnalyzer = modal;
         }
 
         /// <summary>
@@ -1367,12 +1057,15 @@ namespace BalatroSeedOracle.Views
             // which causes audio buffer underruns
             _modalContainer.IsVisible = false;
             _activeModalContent = null;
+            _behind = null;
+            _seedAnalyzer = null;
             SetTitle("");
 
             // Re-enable buttons by clearing modal state
             if (ViewModel != null)
             {
                 ViewModel.IsModalVisible = false;
+                ViewModel.TakeFilterNames();
             }
 
             // Clear content on background thread to avoid blocking audio
@@ -1406,63 +1099,6 @@ namespace BalatroSeedOracle.Views
         #endregion
 
 
-        #region Shader Management
-
-        /// <summary>
-        /// Apply all shader parameters at once via ShaderParameters model
-        /// VIEW-ONLY: Delegates to shader background control
-        /// </summary>
-        /// <summary>
-        /// The last parameters pushed through <see cref="ApplyShaderParameters"/> — the
-        /// starting point for event-FX transitions so they blend from wherever the shader
-        /// actually is instead of a hardcoded state.
-        /// </summary>
-        public Models.ShaderParameters CurrentShaderParameters { get; private set; } =
-            Extensions.VisualizerPresetExtensions.CreateDefaultNormalParameters();
-
-        public void ApplyShaderParameters(Models.ShaderParameters parameters)
-        {
-            try
-            {
-                CurrentShaderParameters = parameters;
-                if (_shaderBackground != null)
-                {
-                    _shaderBackground.SetTime(parameters.TimeSpeed);
-                    _shaderBackground.SetSpinTime(parameters.SpinTimeSpeed);
-                    _shaderBackground.SetMainColor(parameters.MainColor);
-                    _shaderBackground.SetAccentColor(parameters.AccentColor);
-                    _shaderBackground.SetBackgroundColor(parameters.BackgroundColor);
-                    _shaderBackground.SetContrast(parameters.Contrast);
-                    _shaderBackground.SetSpinAmount(parameters.SpinAmount);
-                    _shaderBackground.SetParallax(parameters.ParallaxX, parameters.ParallaxY);
-                    _shaderBackground.SetZoomScale(parameters.ZoomScale);
-                    _shaderBackground.SetSaturationAmount(parameters.SaturationAmount);
-                    _shaderBackground.SetSaturationAmount2(parameters.SaturationAmount2);
-                    _shaderBackground.SetPixelSize(parameters.PixelSize);
-                    _shaderBackground.SetSpinEase(parameters.SpinEase);
-                    _shaderBackground.SetLoopCount(parameters.LoopCount);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"Failed to apply shader parameters: {ex.Message}"
-                );
-            }
-        }
-
-        /// <summary>
-        /// Get the BalatroShaderBackground control for direct shader access
-        /// Used by ViewModel for direct shader parameter manipulation
-        /// </summary>
-        public BalatroShaderBackground? GetShaderBackground()
-        {
-            return _background as BalatroShaderBackground;
-        }
-
-        #endregion
-
         #region Desktop Icon Management
 
         /// <summary>
@@ -1474,65 +1110,13 @@ namespace BalatroSeedOracle.Views
             ViewModel.ShowSearchDesktopIcon(searchId, configPath);
         }
 
-        /// <summary>
-        /// Removes a search desktop icon - delegated to ViewModel
-        /// VIEW-ONLY: Wrapper for ViewModel method
-        /// </summary>
-        public void RemoveSearchDesktopIcon(string searchId)
-        {
-            ViewModel.RemoveSearchDesktopIcon(searchId);
-        }
-
         #endregion
 
         #region Cleanup
 
-        public void Dispose() { }
+        /// <summary>The app is closing: stop a running search and save how far it got.</summary>
+        public void Dispose() => ViewModel.SearchModalViewModel.Dispose();
 
-        #endregion
-
-        #region Keyboard Input
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-
-            // F11 to toggle Vibe Out Mode (fullscreen visualizer)
-            if (e.Key == Key.F11)
-            {
-                ViewModel?.ToggleVibeOutModeCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            // ESC to exit Vibe Out Mode
-            if (e.Key == Key.Escape && ViewModel?.IsVibeOutMode == true)
-            {
-                ViewModel.ToggleVibeOutModeCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
-
-        #endregion
-
-        #region Filter Management Helpers
-
-        /// <summary>
-        /// Get the parent window (needed for modal dialogs)
-        /// </summary>
-        public Window GetWindow()
-        {
-            return TopLevel.GetTopLevel(this) as Window
-                ?? throw new InvalidOperationException("Could not find parent window");
-        }
-
-        /// <summary>
-        /// Clone a filter and return the new filter ID
-        /// </summary>
-        /// <summary>
-        /// Get filter name from filter ID
-        /// </summary>
         #endregion
 
         #region Author TextBox Handlers

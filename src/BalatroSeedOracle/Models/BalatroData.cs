@@ -227,8 +227,8 @@ namespace BalatroSeedOracle.Models
 
         public static readonly Dictionary<string, string> DeckDescriptions = new()
         {
-            { "Red", "+1 discards every round" },
-            { "Blue", "+1 hands every round" },
+            { "Red", "+1 discard every round" },
+            { "Blue", "+1 hand every round" },
             { "Yellow", "Start with extra $10" },
             { "Green", "$2 per remaining hand/discard\nEnd of round (no interest)" },
             { "Black", "+1 Joker slot\n-1 hand every round" },
@@ -267,6 +267,7 @@ namespace BalatroSeedOracle.Models
             // Joker sprite name to display name mapping
             var jokerDisplayNames = new Dictionary<string, string>
             {
+                { "topuptag", "Top-up Tag" },
                 { "joker", "Joker" },
                 { "greedyjoker", "Greedy Joker" },
                 { "lustyjoker", "Lusty Joker" },
@@ -332,7 +333,7 @@ namespace BalatroSeedOracle.Models
                 { "redcard", "Red Card" },
                 { "madness", "Madness" },
                 { "squarejoker", "Square Joker" },
-                { "seance", "Seance" },
+                { "seance", "Séance" },
                 { "riffraff", "Riff-Raff" },
                 { "vampire", "Vampire" },
                 { "shortcut", "Shortcut" },
@@ -448,36 +449,8 @@ namespace BalatroSeedOracle.Models
                 return displayName;
             }
 
-            // Fallback: try to format the sprite name
-            return FormatUtils.FormatDisplayName(spriteName);
-        }
-
-        /// <summary>
-        /// Gets the correct item ID
-        /// </summary>
-        public static string GetCorrectItemId(string itemId)
-        {
-            return itemId;
-        }
-
-        /// <summary>
-        /// Checks if an item exists in the specified category
-        /// </summary>
-        public static bool ItemExists(string type, string itemId)
-        {
-            itemId = GetCorrectItemId(itemId);
-
-            return type switch
-            {
-                "Joker" => Jokers.ContainsKey(itemId),
-                "Tarot" => TarotCards.ContainsKey(itemId),
-                "Spectral" => SpectralCards.ContainsKey(itemId),
-                "Voucher" => Vouchers.ContainsKey(itemId),
-                "Tag" => Tags.ContainsKey(itemId),
-                "Boss" => BossBlinds.ContainsKey(itemId),
-                "Planet" => PlanetCards.ContainsKey(itemId),
-                _ => false,
-            };
+            // Fallback: format the engine's name ("FourOfClubs" -> "Four of Clubs")
+            return FormatUtils.FormatDisplayName(spriteName).Replace(" Of ", " of ");
         }
 
         public static readonly List<string> LegendaryJokers = new List<string>();

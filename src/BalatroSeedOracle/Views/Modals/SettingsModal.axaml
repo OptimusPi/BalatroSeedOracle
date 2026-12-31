@@ -5,31 +5,13 @@
              x:Class="BalatroSeedOracle.Views.Modals.SettingsModal"
              x:DataType="vm:SettingsModalViewModel"
              d:DataContext="{d:DesignInstance Type=vm:SettingsModalViewModel}"
-             MinWidth="600"
-             MinHeight="550">
+             MinWidth="600">
 
     <!-- NO BORDER! StandardModal already provides the border! -->
     <Grid Margin="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="16"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="16"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
-
-        <!-- Header -->
-        <TextBlock Grid.Row="0"
-                   Text="SETTINGS"
-                   FontFamily="{StaticResource BalatroFont}"
-                   FontSize="18"
-                   Foreground="{StaticResource Gold}"
-                   HorizontalAlignment="Center"/>
-
         <!-- Settings Content - Simple vertical stack like Balatro -->
-        <ScrollViewer Grid.Row="2"
-                      VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12" HorizontalAlignment="Center" VerticalAlignment="Center">
                 
                 <Button Content="Word Lists"
                         Classes="btn-red"
@@ -38,6 +20,14 @@
                         FontSize="18"
                         FontFamily="{StaticResource BalatroFont}"
                         Command="{Binding OpenWordListsCommand}"/>
+
+                <Button Content="Background &amp; Music Effects"
+                        Classes="btn-red"
+                        Width="320"
+                        Height="50"
+                        FontSize="18"
+                        FontFamily="{StaticResource BalatroFont}"
+                        Command="{Binding OpenVisualizerCommand}"/>
 
                 <Button Content="Open Filters Folder"
                         Classes="btn-red"

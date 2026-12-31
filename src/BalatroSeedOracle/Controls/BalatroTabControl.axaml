@@ -21,10 +21,10 @@
                                  Canvas.Top="0"/>
                     </Canvas>
 
+                    <!-- Items and SelectedIndex are set in code, in that order: bound here, it picked the
+                         first tab before it knew which one was asked for. -->
                     <TabControl Grid.Row="1"
-                                Name="PART_TabControl"
-                                ItemsSource="{TemplateBinding Items}"
-                                SelectedIndex="{TemplateBinding SelectedIndex, Mode=TwoWay}">
+                                Name="PART_TabControl">
                         <TabControl.Styles>
                             <!-- Override TabItem Template to be fully rounded Balatro buttons with shadows -->
                             <Style Selector="TabItem">

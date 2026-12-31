@@ -50,6 +50,25 @@ public class SpriteServiceTests(HeadlessAvaloniaFixture avalonia)
 {
     private static SpriteService Sprites => SpriteService.Instance;
 
+    [Fact]
+    public void APictureThatCouldNotBeCut_IsCutTheNextTime()
+    {
+        var cache = (System.Collections.Concurrent.ConcurrentDictionary<string, IImage>)typeof(SpriteService)
+            .GetField("_cache", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(Sprites)!;
+        string[] Tags() => cache.Keys.Where(k => k.StartsWith("crop:tags:", StringComparison.Ordinal)).ToArray();
+        var name = nameof(MotelyTag.NegativeTag);
+        avalonia.Run(() => Sprites.GetTagImage(name)); // the sheets are loaded
+        foreach (var key in Tags())
+            cache.TryRemove(key, out _);
+
+        // Outside Run there is nothing to draw with, and this isn't the screen's thread.
+        Sprites.GetTagImage(name);
+
+        Assert.Empty(Tags());
+        Assert.IsAssignableFrom<Bitmap>(avalonia.Run(() => Sprites.GetTagImage(name)));
+        Assert.Single(Tags());
+    }
+
     public static TheoryData<string, string> EngineNames()
     {
         var data = new TheoryData<string, string>();
@@ -166,7 +185,7 @@ public class SpriteServiceTests(HeadlessAvaloniaFixture avalonia)
     [Fact]
     public void AnalyzerUsesTarotLookupForPlanetsAndSpectrals()
     {
-        // AnalyzeModalViewModel.GetItemSprite routes planets and spectrals through GetTarotImage.
+        // Planets and spectrals are looked up through GetTarotImage too.
         AssertRealImage(avalonia.Run(() => Sprites.GetTarotImage("Pluto")), "Pluto via tarot");
         AssertRealImage(avalonia.Run(() => Sprites.GetTarotImage("BlackHole")), "BlackHole via tarot");
     }

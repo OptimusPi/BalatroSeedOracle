@@ -1,7 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
-             xmlns:controls="using:BalatroSeedOracle.Controls"
              x:Class="BalatroSeedOracle.Features.Analyzer.AnteTreeView"
              x:DataType="vm:AnalyzerViewModel">
     
@@ -38,7 +37,7 @@
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                                     <TextBlock Text="BOSS:"
                                                FontSize="18"
-                                               Foreground="{StaticResource LightGrey}"/>
+                                               Foreground="{StaticResource VeryLightGrey}"/>
                                     <TextBlock Text="{Binding BossName}"
                                                FontSize="18"
                                                Foreground="{StaticResource White}"
@@ -49,7 +48,7 @@
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                                     <TextBlock Text="VOUCHER:"
                                                FontSize="18"
-                                               Foreground="{StaticResource LightGrey}"/>
+                                               Foreground="{StaticResource VeryLightGrey}"/>
                                     <TextBlock Text="{Binding VoucherName}"
                                                FontSize="18"
                                                Foreground="{StaticResource White}"/>
@@ -60,7 +59,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="SMALL:"
                                                    FontSize="18"
-                                                   Foreground="{StaticResource MediumGrey}"/>
+                                                   Foreground="{StaticResource VeryLightGrey}"/>
                                         <TextBlock Text="{Binding SmallBlindTag.TagName}"
                                                    FontSize="18"
                                                    Foreground="{StaticResource White}"/>
@@ -68,7 +67,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="BIG:"
                                                    FontSize="18"
-                                                   Foreground="{StaticResource MediumGrey}"/>
+                                                   Foreground="{StaticResource VeryLightGrey}"/>
                                         <TextBlock Text="{Binding BigBlindTag.TagName}"
                                                    FontSize="18"
                                                    Foreground="{StaticResource White}"/>
@@ -79,7 +78,7 @@
                                 <TextBlock Grid.Row="4"
                                            Text="{Binding ShopItemsCountText}"
                                            FontSize="18"
-                                           Foreground="{StaticResource MediumGrey}"
+                                           Foreground="{StaticResource VeryLightGrey}"
                                            Margin="0,4,0,0"/>
                             </Grid>
                         </Border>
@@ -90,9 +89,9 @@
             <!-- Empty State -->
             <TextBlock Text="No analysis available"
                        FontSize="18"
-                       Foreground="{StaticResource MediumGrey}"
+                       Foreground="{StaticResource VeryLightGrey}"
                        HorizontalAlignment="Center"
-                       IsVisible="{Binding !DisplayAnalysis}"/>
+                       IsVisible="{Binding DisplayAnalysis, Converter={x:Static ObjectConverters.IsNull}}"/>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

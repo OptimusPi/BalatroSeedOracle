@@ -2,7 +2,7 @@
 
 A desktop app for finding and reading Balatro seeds. You describe the seed you want in JAML
 (Jimbo Ante Markup Language), and the Motely engine sweeps the seed space for it with SIMD.
-Built with Avalonia on .NET 10.
+Built with Avalonia on .NET 11.
 
 Not affiliated with LocalThunk or Playstack. [Buy Balatro](https://www.playbalatro.com/).
 
