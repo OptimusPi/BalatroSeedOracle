@@ -128,7 +128,7 @@ namespace BalatroSeedOracle.ViewModels
                 && !Path.GetFileName(CurrentFilterPath).StartsWith("_UNSAVED_", StringComparison.OrdinalIgnoreCase)
             )
             {
-                reason = "Opened from a file: use Save Filter to write it.";
+                reason = CardsChanged ? "Not saved yet: Save Filter is on the Validate Filter tab." : "";
                 return null;
             }
             if (string.IsNullOrWhiteSpace(FilterName))
@@ -279,6 +279,7 @@ namespace BalatroSeedOracle.ViewModels
             }
             SaveError = null;
             LoadedConfig = config;
+            MarkSaved();
             BsoLogger.Log("FiltersModalViewModel", $"✅ Filter saved: {CurrentFilterPath}");
 
             // If we saved to a new non-_UNSAVED_ path, clean up the old temp file.
@@ -294,6 +295,38 @@ namespace BalatroSeedOracle.ViewModels
             )
             {
                 FilterFiles.Delete(originalPath);
+            }
+        }
+
+        /// <summary>The filter's text when it was opened or last saved; null when nothing is open.</summary>
+        private string? _savedText;
+
+        /// <summary>What is in the designer now is what is in the file.</summary>
+        public void MarkSaved() => _savedText = CurrentText();
+
+        /// <summary>Whether leaving the designer now would lose something.</summary>
+        public bool HasUnsavedChanges()
+        {
+            // Text typed in the code editor joins the rest when that tab is left; it counts now.
+            if (SelectedTabIndex == 2 && YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
+                SaveYAMLEditorToState(yamlVm);
+            return CardsChanged;
+        }
+
+        private bool CardsChanged => _savedText is not null && _savedText != CurrentText();
+
+        private string CurrentText()
+        {
+            if (UnreadableCode is not null)
+                return UnreadableCode;
+            try
+            {
+                // A filter with no id gets a new one every time it is built.
+                return JamlConfigText.ToJaml(BuildConfigFromCurrentState() with { Id = "" });
+            }
+            catch (Exception ex)
+            {
+                return ex.Message; // cards the engine refuses can't be what was saved
             }
         }
 
@@ -316,6 +349,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 BsoLogger.LogError("FiltersModalViewModel", $"Filter does not load: {loadError}");
                 OpenUnreadable(File.ReadAllText(CurrentFilterPath), loadError);
+                MarkSaved();
                 return;
             }
 
@@ -329,6 +363,7 @@ namespace BalatroSeedOracle.ViewModels
 
             // Update Visual Builder with FilterItem objects
             await UpdateVisualBuilderFromItemConfigs();
+            MarkSaved();
 
             BsoLogger.Log("FiltersModalViewModel", "Visual reloaded from saved file");
         }

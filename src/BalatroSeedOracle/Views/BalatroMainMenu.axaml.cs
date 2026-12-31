@@ -575,7 +575,11 @@ namespace BalatroSeedOracle.Views
                 // THEN show the modal with loaded content
                 var modal = new StandardModal("🎨 Filter Designer");
                 modal.SetContent(filtersModal);
-                modal.BackClicked += (s, e) => HideModalContent();
+                modal.BackClicked += async (s, e) =>
+                {
+                    if (await MayLeaveDesignerAsync())
+                        HideModalContent();
+                };
                 // Keep backdrop visible during transition to prevent flicker.
                 // The title is passed, or the heading above keeps saying "Select Filter".
                 ShowModalContent(modal, "🎨 Filter Designer", keepBackdrop: true);
@@ -587,6 +591,34 @@ namespace BalatroSeedOracle.Views
                     $"ShowFiltersModalDirectAsync failed: {ex}"
                 );
                 await ModalHelper.ShowMessageAsync("Can't open this filter", ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// True when no designer is open, or nothing in it would be lost, or the person chose to
+        /// save (and it was saved) or not to.
+        /// </summary>
+        public async Task<bool> MayLeaveDesignerAsync()
+        {
+            if (
+                _activeModalContent is not StandardModal modal
+                || modal.GetContent() is not Modals.FiltersModal { ViewModel: { } designer }
+                || !designer.HasUnsavedChanges()
+            )
+                return true;
+
+            switch (await ModalHelper.AskToSaveAsync("Save your changes?", $"\"{designer.FilterName}\" has changes that aren't saved.", TopLevel.GetTopLevel(this) as Window))
+            {
+                case UnsavedChoice.Discard:
+                    return true;
+                case UnsavedChoice.Save:
+                    designer.SaveCurrentFilterCommand.Execute(null);
+                    if (designer.SaveError is not { } error)
+                        return true;
+                    await ModalHelper.ShowMessageAsync("Not saved", error);
+                    return false;
+                default:
+                    return false;
             }
         }
 

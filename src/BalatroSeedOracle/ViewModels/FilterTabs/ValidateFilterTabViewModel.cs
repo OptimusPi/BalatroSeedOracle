@@ -172,6 +172,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             // It has a file now: the next save writes the same one.
             _parentViewModel.LoadedConfig = config;
             _parentViewModel.CurrentFilterPath = filePath;
+            _parentViewModel.MarkSaved();
             return true;
         }
 

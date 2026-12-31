@@ -22,6 +22,17 @@ public static class ModalHelper
     public static Task<bool> ShowConfirmationAsync(string title, string message, string confirm) =>
         ShowAsync(title, Message(message), confirm, "Cancel");
 
+    /// <summary>
+    /// Ask what to do with unsaved changes. Escape and closing the dialog mean stay, so nothing is
+    /// thrown away without its own button being pressed.
+    /// </summary>
+    public static async Task<UnsavedChoice> AskToSaveAsync(string title, string message, Window? owner)
+    {
+        var discarded = false;
+        var save = await ShowAsync(title, Message(message), "Save", "Keep editing", danger: false, ("Don't save", () => discarded = true), owner);
+        return save ? UnsavedChoice.Save : discarded ? UnsavedChoice.Discard : UnsavedChoice.Stay;
+    }
+
     /// <summary>The trimmed text, or null when it was cancelled or left empty.</summary>
     public static async Task<string?> PromptAsync(string title, string text, string confirm)
     {
@@ -40,16 +51,16 @@ public static class ModalHelper
             TextWrapping = TextWrapping.Wrap,
         };
 
-    private static async Task<bool> ShowAsync(string title, Func<Control> content, string? confirm, string close, bool danger = true)
+    private static async Task<bool> ShowAsync(string title, Func<Control> content, string? confirm, string close, bool danger = true, (string Text, Action Chosen)? other = null, Window? owner = null)
     {
         if (!Dispatcher.UIThread.CheckAccess())
-            return await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(title, content, confirm, close, danger));
+            return await Dispatcher.UIThread.InvokeAsync(() => ShowAsync(title, content, confirm, close, danger, other, owner));
 
         try
         {
-            var dialog = Build(title, content(), confirm, close, danger);
-            if (TopLevelHelper.GetTopLevel() is Window { IsVisible: true } owner)
-                return await dialog.ShowDialog<bool?>(owner) == true;
+            var dialog = Build(title, content(), confirm, close, danger, other);
+            if ((owner ?? TopLevelHelper.GetTopLevel()) is Window { IsVisible: true } window)
+                return await dialog.ShowDialog<bool?>(window) == true;
 
             DebugLogger.LogError(nameof(ModalHelper), $"No window to show '{title}' on");
         }
@@ -60,8 +71,11 @@ public static class ModalHelper
         return false;
     }
 
-    /// <summary>The dialog itself. It closes with true for the confirming button.</summary>
-    public static Window Build(string title, Control content, string? confirm, string close, bool danger)
+    /// <summary>
+    /// The dialog itself. It closes with true for the confirming button, and with false for the
+    /// others, after calling <paramref name="other"/>'s action when it was that one.
+    /// </summary>
+    public static Window Build(string title, Control content, string? confirm, string close, bool danger, (string Text, Action Chosen)? other = null)
     {
         var dialog = new Window
         {
@@ -86,8 +100,13 @@ public static class ModalHelper
         };
         if (confirm is not null)
             buttons.Children.Add(Button(confirm, danger ? "btn-red" : "btn-blue", isDefault: !danger, result: true));
+        if (other is { } third)
+        {
+            var button = Button(third.Text, "btn-red", isDefault: false, result: false, third.Chosen);
+            buttons.Children.Add(button);
+        }
         // Enter never confirms something destructive.
-        buttons.Children.Add(Button(close, danger ? "btn-blue" : "btn-red", isDefault: danger, result: false));
+        buttons.Children.Add(Button(close, danger ? "btn-blue" : other is null ? "btn-red" : "btn-orange", isDefault: danger, result: false));
 
         var header = new Border
         {
@@ -128,13 +147,25 @@ public static class ModalHelper
             };
         return dialog;
 
-        Button Button(string text, string style, bool isDefault, bool result)
+        Button Button(string text, string style, bool isDefault, bool result, Action? chosen = null)
         {
             var button = new Button { Content = text, Classes = { style }, MinWidth = 120, Height = 45, IsDefault = isDefault };
-            button.Click += (_, _) => dialog.Close(result);
+            button.Click += (_, _) =>
+            {
+                chosen?.Invoke();
+                dialog.Close(result);
+            };
             return button;
         }
     }
 
     private static IBrush? Brush(string key) => Application.Current?.FindResource(key) as IBrush;
+}
+
+/// <summary>What to do with changes that aren't saved.</summary>
+public enum UnsavedChoice
+{
+    Stay,
+    Save,
+    Discard,
 }

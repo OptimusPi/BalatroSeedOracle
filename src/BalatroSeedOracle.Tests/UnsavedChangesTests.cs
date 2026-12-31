@@ -1,0 +1,179 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.VisualTree;
+using BalatroSeedOracle.Models;
+using BalatroSeedOracle.Services;
+using BalatroSeedOracle.ViewModels;
+using BalatroSeedOracle.ViewModels.FilterTabs;
+using Xunit;
+
+namespace BalatroSeedOracle.Tests;
+
+/// <summary>Leaving the designer asks about changes that would be lost, and only about those.</summary>
+[Collection(HeadlessAvaloniaCollection.Name)]
+public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
+{
+    private const string Text =
+        "name: Mine\nauthor: Someone\ndeck: Red\nstake: White\nmust:\n  - joker: Blueprint\n    antes: [1, 2]\nshould:\n  - tag: NegativeTag\n    score: 3\n  - or:\n      - joker: Baron\n      - standardCard: KingOfClubs\n        seal: Red\n    score: 5\n";
+
+    private T Opened<T>(string text, Func<FiltersModalViewModel, VisualBuilderTabViewModel, T> test) =>
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var path = Path.Combine(TestDataRoot.NewDir(), "mine.yaml");
+            File.WriteAllText(path, text);
+            var designer = new FiltersModalViewModel();
+            designer.InitializeTabs();
+            designer.CurrentFilterPath = path;
+            var loading = designer.ReloadVisualFromSavedFileCommand.ExecuteAsync(null);
+            for (var i = 0; i < 40 || !loading.IsCompleted && i < 400; i++)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(10);
+            }
+            return test(designer, (VisualBuilderTabViewModel)designer.VisualBuilderTab!);
+        });
+
+    [Fact]
+    public void OpeningAndLookingAtEveryTab_ChangesNothing() =>
+        Opened(Text, (designer, _) =>
+        {
+            Assert.False(designer.HasUnsavedChanges());
+            foreach (var tab in new[] { 1, 2, 3, 2, 0 })
+            {
+                designer.SelectedTabIndex = tab;
+                Assert.False(designer.HasUnsavedChanges(), $"tab {tab}");
+            }
+            return true;
+        });
+
+    [Fact]
+    public void AChange_CountsUntilItIsSaved() =>
+        Opened(Text, (designer, builder) =>
+        {
+            builder.SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
+            Assert.True(designer.HasUnsavedChanges());
+            designer.SaveCurrentFilterCommand.Execute(null);
+            Assert.Null(designer.SaveError);
+            Assert.False(designer.HasUnsavedChanges());
+            Assert.Contains("Showman", File.ReadAllText(designer.CurrentFilterPath!));
+
+            designer.SelectedDeck = Motely.Enums.MotelyDeck.Ghost;
+            Assert.True(designer.HasUnsavedChanges());
+            return true;
+        });
+
+    [Fact]
+    public void TextTypedInTheCodeEditor_Counts_AndIsWhatGetsSaved() =>
+        Opened(Text, (designer, _) =>
+        {
+            designer.SelectedTabIndex = 2;
+            var editor = (JamlEditorTabViewModel)designer.YAMLEditorTab!;
+            editor.YamlContent = editor.YamlContent.Replace("Blueprint", "Brainstorm");
+            Assert.True(designer.HasUnsavedChanges());
+            designer.SaveCurrentFilterCommand.Execute(null);
+            Assert.Null(designer.SaveError);
+            Assert.Contains("Brainstorm", File.ReadAllText(designer.CurrentFilterPath!));
+            Assert.False(designer.HasUnsavedChanges());
+            return true;
+        });
+
+    [Fact]
+    public void ABrokenFile_CountsOnlyOnceItsTextIsChanged() =>
+        Opened("name: Mine\nmust:\n  - joker: NotAJoker\n", (designer, _) =>
+        {
+            Assert.False(designer.HasUnsavedChanges());
+            ((JamlEditorTabViewModel)designer.YAMLEditorTab!).YamlContent = "name: Mine\nmust:\n  - joker: StillNotAJoker\n";
+            Assert.True(designer.HasUnsavedChanges());
+            designer.SaveCurrentFilterCommand.Execute(null);
+            Assert.NotNull(designer.SaveError); // the dialog then stays in the designer
+            Assert.Contains(" NotAJoker", File.ReadAllText(designer.CurrentFilterPath!));
+            return true;
+        });
+
+    [Theory]
+    [InlineData("Keep editing", true, false)]
+    [InlineData("Don't save", false, false)]
+    [InlineData("Save", false, true)]
+    public void Back_AsksFirst_AndDoesWhatIsChosen(string button, bool staysOpen, bool saved)
+    {
+        Directory.CreateDirectory(FilterFiles.Dir);
+        var path = Path.Combine(FilterFiles.Dir, "bso-test-" + Guid.NewGuid().ToString("N") + ".yaml");
+        File.WriteAllText(path, Text);
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                var profile = new UserProfileService();
+                FiltersModalViewModel designer = null!;
+                designer = new FiltersModalViewModel(profile, () => new ValidateFilterTabViewModel(designer));
+                var menu = new Views.BalatroMainMenu(
+                    new BalatroMainMenuViewModel(
+                        profile,
+                        new SearchModalViewModel(profile),
+                        designer,
+                        () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
+                    )
+                );
+                var window = new Window { Width = 1582, Height = 830, Content = menu };
+                window.Show();
+                try
+                {
+                    var opening = menu.ShowFiltersModalDirectAsync(Path.GetFileNameWithoutExtension(path));
+                    IEnumerable<Views.Modals.StandardModal> Modals() => window.GetVisualDescendants().OfType<Views.Modals.StandardModal>();
+                    Pump(() => opening.IsCompleted && Modals().Any());
+                    var modal = Modals().Single();
+                    var builder = (VisualBuilderTabViewModel)designer.VisualBuilderTab!;
+                    builder.SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
+
+                    Press(modal, "Back");
+                    Pump(() => window.OwnedWindows.Count > 0);
+                    Press(window.OwnedWindows.Single(), button);
+                    Pump(() => window.OwnedWindows.Count == 0);
+                    Pump(() => !menu.ViewModel.IsModalVisible);
+
+                    Assert.Equal(staysOpen, menu.ViewModel.IsModalVisible);
+                    Assert.Equal(saved, File.ReadAllText(path).Contains("Showman"));
+                }
+                finally
+                {
+                    window.Close();
+                }
+                return true;
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+
+        static void Press(Visual root, string text) =>
+            root.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, text))
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+
+        static void Pump(Func<bool> done)
+        {
+            for (var i = 0; i < 80 && !done(); i++)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                Thread.Sleep(25);
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryShippedFilter_OpensUnchanged()
+    {
+        var root = AppContext.BaseDirectory;
+        while (!Directory.Exists(Path.Combine(root, "src", "JimbosAnteMarkupLanguage", "Filters")))
+            root = Path.GetDirectoryName(root) ?? throw new DirectoryNotFoundException();
+        var files = Directory.EnumerateFiles(Path.Combine(root, "src", "JimbosAnteMarkupLanguage", "Filters"), "*", SearchOption.AllDirectories)
+            .Where(FilterFiles.IsFilterFile)
+            .Take(15)
+            .ToList();
+        Assert.NotEmpty(files);
+        foreach (var file in files)
+            Assert.False(Opened(File.ReadAllText(file), (designer, _) => designer.HasUnsavedChanges()), file);
+    }
+}

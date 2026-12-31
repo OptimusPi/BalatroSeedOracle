@@ -2112,6 +2112,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 if (!saved)
                     return;
 
+                _parentViewModel.MarkSaved();
                 await Task.Delay(2000);
                 Dispatcher.UIThread.Post(() =>
                 {

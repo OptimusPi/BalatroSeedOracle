@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.ComponentModel;
 using System.Diagnostics;
 using Avalonia.Controls;
@@ -68,11 +69,36 @@ public partial class MainWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        DebugLogger.LogImportant("MainWindow", "Window closing - initiating cleanup");
-
-        // Prevent the window from closing immediately
+        // The clean-up ends the process itself, once the filter being edited is seen to.
         e.Cancel = true;
+        if (_askingToClose)
+            return;
+        // Windows is shutting down: there is no time for a question.
+        if (e.CloseReason == WindowCloseReason.OSShutdown)
+            CleanupAndExit();
+        else
+            _ = CloseWhenAllowedAsync();
+    }
 
+    private bool _askingToClose;
+
+    private async Task CloseWhenAllowedAsync()
+    {
+        _askingToClose = true;
+        try
+        {
+            if (_mainMenu is not null && !await _mainMenu.MayLeaveDesignerAsync())
+                return;
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.LogError("MainWindow", $"Couldn't ask about unsaved changes: {ex.Message}");
+        }
+        finally
+        {
+            _askingToClose = false;
+        }
+        DebugLogger.LogImportant("MainWindow", "Window closing - initiating cleanup");
         CleanupAndExit();
     }
 
