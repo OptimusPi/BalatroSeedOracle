@@ -94,11 +94,9 @@ namespace BalatroSeedOracle.Views.Modals
             if (ViewModel == null)
                 return;
 
-            ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
 
-            ViewModel.CloseRequested += OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested += OnMinimizeToDesktopRequested;
             ViewModel.ShowDataGridResultsRequested += OnShowDataGridResultsRequested;
         }
@@ -108,14 +106,8 @@ namespace BalatroSeedOracle.Views.Modals
             if (ViewModel == null)
                 return;
 
-            ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
-        }
-
-        private void OnViewModelCloseRequested(object? sender, EventArgs e)
-        {
-            CloseRequested?.Invoke(this, e);
         }
 
         private void OnShowDataGridResultsRequested(

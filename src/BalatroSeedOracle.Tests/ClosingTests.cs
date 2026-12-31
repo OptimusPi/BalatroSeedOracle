@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -103,6 +104,64 @@ public sealed class ClosingTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(ends, ended());
             Assert.Equal(saved, File.ReadAllText(path).Contains("Showman"));
         });
+
+    [Fact]
+    public void GoToSearch_SavesTheFilter_AndOpensTheSearchOnIt() =>
+        InApp("must:\n  - joker: Blueprint\n", (window, path, _, _) =>
+        {
+            var menu = window.MainMenu!;
+            var opening = menu.ShowFiltersModalDirectAsync(Path.GetFileName(path));
+            for (var i = 0; i < 80 && !opening.IsCompleted; i++)
+                Pump(1);
+            var designer = menu.ViewModel.FiltersModalViewModel;
+            ((VisualBuilderTabViewModel)designer.VisualBuilderTab!).SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
+            designer.SelectedTabIndex = 3;
+            Pump(5);
+
+            window.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Go to Search") && b.IsEffectivelyVisible)
+                .Command!.Execute(null);
+            Pump(20);
+
+            Assert.Contains("Showman", File.ReadAllText(path));
+            var search = window.GetVisualDescendants().OfType<Views.Modals.SearchModal>().Single(m => m.IsEffectivelyVisible);
+            Assert.Equal(Path.GetFullPath(path), Path.GetFullPath(search.ViewModel.CurrentFilterPath!));
+            Assert.Equal(2, search.ViewModel.LoadedConfig!.Must.Count);
+        });
+
+    [Fact]
+    public void AFilterFileDroppedOnTheImportBox_IsImported() =>
+        InApp("must:\n  - joker: Blueprint\n", (window, path, _, _) =>
+        {
+            window.MainMenu!.ShowFiltersModal();
+            Pump(10);
+            var modal = window.GetVisualDescendants().OfType<Views.Modals.FilterSelectionModal>().Single();
+            modal.ViewModel!.SelectedFilter = null;
+            Pump(5);
+            var box = modal.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "ImportDropZone");
+            Assert.True(box.IsEffectivelyVisible);
+
+            var name = Path.GetFileNameWithoutExtension(path) + "-dropped";
+            var shared = Path.Combine(TestDataRoot.NewDir(), "shared.yaml");
+            File.WriteAllText(shared, $"name: {name}\nmust:\n  - joker: Perkeo\n");
+            var data = new Avalonia.Input.DataTransfer();
+            data.Add(Avalonia.Input.DataTransferItem.CreateFile(StorageFile(shared)));
+            var at = box.TranslatePoint(new Avalonia.Point(10, 10), window)!.Value;
+            foreach (var step in new[] { Avalonia.Input.Raw.RawDragEventType.DragEnter, Avalonia.Input.Raw.RawDragEventType.DragOver, Avalonia.Input.Raw.RawDragEventType.Drop })
+                Avalonia.Headless.HeadlessWindowExtensions.DragDrop(window, at, step, data, Avalonia.Input.DragDropEffects.Copy);
+            Pump(10);
+
+            var imported = FilterFiles.Resolve(name);
+            Assert.True(File.Exists(imported));
+            File.Delete(imported);
+            Assert.Equal(name, modal.ViewModel.SelectedFilter?.Name);
+        });
+
+    /// <summary>A file on disk as the app is given it, which only Avalonia can make.</summary>
+    private static Avalonia.Platform.Storage.IStorageFile StorageFile(string path) =>
+        (Avalonia.Platform.Storage.IStorageFile)Activator.CreateInstance(
+            typeof(Avalonia.Platform.Storage.IStorageFile).Assembly.GetTypes().Single(t => t.Name == "BclStorageFile"),
+            new FileInfo(path)
+        )!;
 
     [Fact]
     public void AnOpenResultsWindow_DoesNotKeepTheAppAlive() =>

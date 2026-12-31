@@ -34,6 +34,7 @@ namespace BalatroSeedOracle.ViewModels
     {
         private readonly UserProfileService? _userProfileService;
         private readonly Func<ValidateFilterTabViewModel>? _validateTabFactory;
+        private ValidateFilterTabViewModel? _validateTab;
 
         [ObservableProperty]
         private string _searchFilter = "";
@@ -79,6 +80,7 @@ namespace BalatroSeedOracle.ViewModels
         private int _itemKeyCounter = 0;
 
         // Callbacks for child view models
+        /// <summary>Opens the search on the filter file it is given.</summary>
         public Action<string>? RequestNavigateToSearch { get; set; }
         public Action? RequestClose { get; set; }
 
@@ -406,24 +408,11 @@ namespace BalatroSeedOracle.ViewModels
         // ===== TAB VISIBILITY MANAGEMENT (MVVM) =====
 
         /// <summary>
-        /// Refresh Save tab data when switching to it
+        /// Check the filter again when the last tab is entered
         /// </summary>
-        private void RefreshSaveTabData()
+        private void CheckFilter()
         {
-            // Find the Validate Filter tab and refresh its data
-            if (
-                TabItems
-                    .FirstOrDefault(t => t.Content is Components.FilterTabs.ValidateFilterTab)
-                    ?.Content
-                    is Components.FilterTabs.ValidateFilterTab validateFilterTab
-                && validateFilterTab.DataContext
-                    is FilterTabs.ValidateFilterTabViewModel validateVm
-            )
-            {
-                validateVm.PreFillFilterData();
-                validateVm.Validate();
-                BsoLogger.Log("FiltersModalViewModel", "Refreshed Validate Filter tab data");
-            }
+            _validateTab?.Validate();
         }
 
         /// <summary>
@@ -477,8 +466,8 @@ namespace BalatroSeedOracle.ViewModels
                         yamlVm.AutoGenerateFromVisual();
                     }
                     break;
-                case 3: // Entering Validate Filter - refresh its data
-                    RefreshSaveTabData();
+                case 3: // Entering Validate Filter
+                    CheckFilter();
                     break;
             }
         }
@@ -551,10 +540,8 @@ namespace BalatroSeedOracle.ViewModels
             {
                 Id = string.IsNullOrEmpty(loaded?.Id) ? Guid.NewGuid().ToString("N") : loaded.Id,
                 Name = string.IsNullOrWhiteSpace(FilterName) ? "Untitled Filter" : FilterName,
-                Description =
-                    string.IsNullOrEmpty(FilterDescription) && loaded is { Description: null }
-                        ? null
-                        : FilterDescription,
+                // An empty box means no description, not `description: ""` written into the file.
+                Description = string.IsNullOrWhiteSpace(FilterDescription) ? null : FilterDescription,
                 Author = _originalAuthor ?? author,
                 DateCreated = loaded?.DateCreated,
                 Deck = SelectedDeck,
@@ -798,7 +785,10 @@ namespace BalatroSeedOracle.ViewModels
             ClearAllSelections();
 
             // Load basic properties
-            FilterName = config.Name ?? "Untitled";
+            FilterName =
+                !string.IsNullOrWhiteSpace(config.Name) ? config.Name
+                : Path.GetFileNameWithoutExtension(CurrentFilterPath) is { Length: > 0 } fileName ? fileName
+                : "Untitled";
             FilterDescription = config.Description ?? "";
 
             // Store original metadata to preserve on save
@@ -971,6 +961,8 @@ namespace BalatroSeedOracle.ViewModels
             (VisualBuilderTab as FilterTabs.VisualBuilderTabViewModel)?.Dispose();
             (DeckStakeTab as FilterTabs.DeckStakeTabViewModel)?.Dispose();
             (YAMLEditorTab as FilterTabs.JamlEditorTabViewModel)?.Dispose();
+            _validateTab?.Dispose();
+            _validateTab = null;
             VisualBuilderTab = DeckStakeTab = YAMLEditorTab = null;
             UnreadableCode = null;
             _written = null;
@@ -1014,16 +1006,8 @@ namespace BalatroSeedOracle.ViewModels
             TabItems.Add(new TabItemViewModel("JAML EDITOR", yamlEditorTab));
 
             // Validate Filter tab
-            var validateFilterViewModel =
-                _validateTabFactory?.Invoke() ?? new ValidateFilterTabViewModel(this);
-            var validateFilterTab = new Components.FilterTabs.ValidateFilterTab
-            {
-                DataContext = validateFilterViewModel,
-            };
-
-            // Initialize the ValidateFilterTab with current filter data
-            validateFilterViewModel.PreFillFilterData();
-
+            _validateTab = _validateTabFactory?.Invoke() ?? new ValidateFilterTabViewModel(this);
+            var validateFilterTab = new Components.FilterTabs.ValidateFilterTab { DataContext = _validateTab };
             TabItems.Add(new TabItemViewModel("VALIDATE FILTER", validateFilterTab));
 
             // Ensure initial tab content and visibility are set

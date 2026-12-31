@@ -602,7 +602,6 @@ namespace BalatroSeedOracle.ViewModels
 
         #region Events
 
-        public event EventHandler? CloseRequested;
         public event EventHandler<(
             string searchId,
             string? configPath,
@@ -1169,13 +1168,6 @@ namespace BalatroSeedOracle.ViewModels
         private void EditFilter()
         {
             _editFilterRequestedAction?.Invoke(CurrentFilterPath);
-        }
-
-        [RelayCommand]
-        private void Close()
-        {
-            BsoLogger.Log("SearchModalViewModel", "Closing modal");
-            CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
         /// <summary>

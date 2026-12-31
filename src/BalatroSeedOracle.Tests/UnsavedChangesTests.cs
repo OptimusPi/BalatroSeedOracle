@@ -91,6 +91,62 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
             return true;
         });
 
+    private static ValidateFilterTabViewModel Finish(FiltersModalViewModel designer)
+    {
+        designer.SelectedTabIndex = 3;
+        return (ValidateFilterTabViewModel)((Control)designer.TabItems[3].Content!).DataContext!;
+    }
+
+    [Fact]
+    public void ANameAndDescriptionTypedOnTheLastTab_Count_AndAreSaved() =>
+        Opened(Text, (designer, _) =>
+        {
+            var finish = Finish(designer);
+            finish.FilterName = "Renamed";
+            finish.FilterDescription = "Two copies";
+            Assert.True(designer.HasUnsavedChanges());
+
+            // Still there after a look at the code, which has them too.
+            designer.SelectedTabIndex = 2;
+            Assert.Contains("name: Renamed", ((JamlEditorTabViewModel)designer.YAMLEditorTab!).YamlContent);
+            Assert.Equal(("Renamed", "Two copies"), (Finish(designer).FilterName, Finish(designer).FilterDescription));
+
+            designer.SaveCurrentFilterCommand.Execute(null);
+            var saved = File.ReadAllText(designer.CurrentFilterPath!);
+            Assert.Contains("name: Renamed", saved);
+            Assert.Contains("description: Two copies", saved);
+            Assert.False(designer.HasUnsavedChanges());
+            return true;
+        });
+
+    [Fact]
+    public void ANameSavedOnTheLastTab_StaysWhenACardChangesAfterwards() =>
+        Opened(Text, (designer, builder) =>
+        {
+            var finish = Finish(designer);
+            finish.FilterName = "Renamed";
+            finish.SaveCurrentFilterCommand.Execute(null);
+            Assert.False(designer.HasUnsavedChanges());
+
+            designer.SelectedTabIndex = 0;
+            builder.SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
+            designer.SaveCurrentFilterCommand.Execute(null);
+            Assert.Contains("name: Renamed", File.ReadAllText(designer.CurrentFilterPath!));
+            return true;
+        });
+
+    [Fact]
+    public void AnEmptiedDescription_LeavesTheFile() =>
+        Opened(Text.Replace("author:", "description: Old\nauthor:"), (designer, _) =>
+        {
+            var finish = Finish(designer);
+            finish.FilterDescription = "";
+            finish.SaveCurrentFilterCommand.Execute(null);
+            Assert.DoesNotContain("description", File.ReadAllText(designer.CurrentFilterPath!));
+            Assert.False(designer.HasUnsavedChanges());
+            return true;
+        });
+
     private const string Annotated =
         "# My best filter\nname: Mine\nmust:\n  # either is fine\n  - jokers: [Blueprint, Brainstorm]   # copy cats\n    antes: [1, 2]\n";
 

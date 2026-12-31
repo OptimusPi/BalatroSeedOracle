@@ -464,6 +464,14 @@ namespace BalatroSeedOracle.Views
                         HideModalContent();
                 };
 
+                // "Go to Search": the filter is saved, and the designer stays if the search can't open.
+                filtersModal.ViewModel.RequestNavigateToSearch = async path =>
+                {
+                    _previousModalContent = null;
+                    _previousModalTitle = null;
+                    await ShowSearchModalWithFilterAsync(path);
+                };
+
                 filtersModal.ViewModel.CurrentFilterPath = filterPath;
 
                 DebugLogger.Log(

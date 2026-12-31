@@ -22,30 +22,16 @@ namespace BalatroSeedOracle.Views.Modals
         public FilterSelectionModalViewModel? ViewModel =>
             DataContext as FilterSelectionModalViewModel;
 
-        public event EventHandler? CloseRequested;
-
         /// <summary>Parameterless ctor for XAML DataTemplate only (DataContext set by binding to FilterSelectionModalViewModel).</summary>
         public FilterSelectionModal()
         {
             InitializeComponent();
-            this.Loaded += OnLoaded;
         }
 
         public FilterSelectionModal(FilterSelectionModalViewModel viewModel)
         {
             DataContext = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             InitializeComponent();
-            this.Loaded += OnLoaded;
-        }
-
-        private void OnLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        {
-            // Wire up drag-drop for import zone
-            if (ImportDropZone != null)
-            {
-                ImportDropZone.AddHandler(DragDrop.DropEvent, OnFilterDrop);
-                ImportDropZone.AddHandler(DragDrop.DragOverEvent, OnFilterDragOver);
-            }
         }
 
         private void OnFilterDragOver(object? sender, DragEventArgs e)
@@ -94,6 +80,9 @@ namespace BalatroSeedOracle.Views.Modals
         private void InitializeComponent()
         {
             AvaloniaXamlLoader.Load(this);
+            var dropZone = this.FindControl<Border>("ImportDropZone")!;
+            dropZone.AddHandler(DragDrop.DropEvent, OnFilterDrop);
+            dropZone.AddHandler(DragDrop.DragOverEvent, OnFilterDragOver);
         }
 
         private FilterSelectionModalViewModel? _subscribedViewModel;
@@ -107,7 +96,6 @@ namespace BalatroSeedOracle.Views.Modals
             if (_subscribedViewModel is not null)
             {
                 DebugLogger.Log("FilterSelectionModal", "  Unsubscribing from old ViewModel");
-                _subscribedViewModel.ModalCloseRequested -= OnModalCloseRequested;
                 _subscribedViewModel.DeleteConfirmationRequested -= OnDeleteConfirmationRequested;
                 _subscribedViewModel.RenameRequested -= OnRenameRequested;
                 _subscribedViewModel = null;
@@ -121,7 +109,6 @@ namespace BalatroSeedOracle.Views.Modals
                     "FilterSelectionModal",
                     $"  Subscribing to new ViewModel - EnableSearch={newVm.EnableSearch}"
                 );
-                newVm.ModalCloseRequested += OnModalCloseRequested;
                 newVm.DeleteConfirmationRequested += OnDeleteConfirmationRequested;
                 newVm.RenameRequested += OnRenameRequested;
             }
@@ -146,12 +133,6 @@ namespace BalatroSeedOracle.Views.Modals
             if (await ModalHelper.PromptAsync("Rename filter", currentName, "Rename") is { } name
                 && ViewModel?.ConfirmRename(name) is { } error)
                 await ModalHelper.ShowMessageAsync("Not renamed", error);
-        }
-
-        private void OnModalCloseRequested(object? sender, EventArgs e)
-        {
-            DebugLogger.Log("FilterSelectionModal", "Close requested from ViewModel");
-            CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private async void OnBrowseFilterClick(

@@ -1,11 +1,11 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
 using BalatroSeedOracle.Constants;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Services;
@@ -14,21 +14,10 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BalatroSeedOracle.ViewModels.FilterTabs
 {
-    public partial class ValidateFilterTabViewModel : ObservableObject
+    /// <summary>The designer's last tab: name the filter, see whether it will search, save it and go on.</summary>
+    public partial class ValidateFilterTabViewModel : ObservableObject, IDisposable
     {
-        private readonly FiltersModalViewModel _parentViewModel;
-
-        [ObservableProperty]
-        [NotifyCanExecuteChangedFor(nameof(SaveCurrentFilterCommand))]
-        [NotifyCanExecuteChangedFor(nameof(ExportFilterCommand))]
-        [NotifyCanExecuteChangedFor(nameof(GoToSearchCommand))]
-        private string _filterName = "";
-
-        [ObservableProperty]
-        private string _filterDescription = "";
-
-        [ObservableProperty]
-        private string _currentFileName = "_UNSAVED_CREATION.yaml";
+        private readonly FiltersModalViewModel _designer;
 
         [ObservableProperty]
         private string _statusMessage = "Ready to validate filter";
@@ -36,50 +25,37 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         [ObservableProperty]
         private IBrush _statusColor = UIColors.StatusIdle;
 
-        public ValidateFilterTabViewModel(FiltersModalViewModel parentViewModel)
+        public ValidateFilterTabViewModel(FiltersModalViewModel designer)
         {
-            _parentViewModel = parentViewModel;
-
-            // PRE-FILL filter name and description if available
-            PreFillFilterData();
+            _designer = designer;
+            _designer.PropertyChanged += OnDesignerChanged;
         }
 
-        /// <summary>
-        /// Pre-fill filter name and description from current filter if available
-        /// </summary>
-        public void PreFillFilterData()
+        public void Dispose() => _designer.PropertyChanged -= OnDesignerChanged;
+
+        // The designer's own name and description, so every tab and every way to save has the same.
+        public string FilterName
         {
-            // Try to get filter name from parent's loaded config
-            if (
-                _parentViewModel.LoadedConfig is not null
-                && !string.IsNullOrWhiteSpace(_parentViewModel.LoadedConfig.Name)
-            )
-            {
-                FilterName = _parentViewModel.LoadedConfig.Name;
-                FilterDescription = _parentViewModel.LoadedConfig.Description ?? "";
-            }
-            // Fall back to loaded filter file name
-            else if (!string.IsNullOrWhiteSpace(_parentViewModel.CurrentFilterPath))
-            {
-                FilterName = Path.GetFileNameWithoutExtension(
-                    _parentViewModel.CurrentFilterPath
-                );
-            }
-            // Fall back to parent's current name/description (for new unsaved filters)
-            else
-            {
-                if (!string.IsNullOrWhiteSpace(_parentViewModel.FilterName))
-                {
-                    FilterName = _parentViewModel.FilterName;
-                }
+            get => _designer.FilterName;
+            set => _designer.FilterName = value;
+        }
 
-                if (!string.IsNullOrWhiteSpace(_parentViewModel.FilterDescription))
-                {
-                    FilterDescription = _parentViewModel.FilterDescription;
-                }
-            }
+        public string FilterDescription
+        {
+            get => _designer.FilterDescription;
+            set => _designer.FilterDescription = value;
+        }
 
-            DebugLogger.Log("ValidateFilterTab", $"Pre-filled: {FilterName}");
+        private void OnDesignerChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(FiltersModalViewModel.FilterDescription))
+                OnPropertyChanged(nameof(FilterDescription));
+            if (e.PropertyName != nameof(FiltersModalViewModel.FilterName))
+                return;
+            OnPropertyChanged(nameof(FilterName));
+            SaveCurrentFilterCommand.NotifyCanExecuteChanged();
+            ExportFilterCommand.NotifyCanExecuteChanged();
+            GoToSearchCommand.NotifyCanExecuteChanged();
         }
 
         /// <summary>
@@ -93,7 +69,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             JamlConfig config;
             try
             {
-                config = BuildConfigFromCurrentState();
+                config = _designer.BuildConfigFromCurrentState();
             }
             catch (Exception ex)
             {
@@ -102,7 +78,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             }
 
             var text = JamlConfigText.ToJaml(config);
-            if (!BalatroSeedOracle.Helpers.FilterCheck.TryCheck(text, out var checkedConfig, out _, out var error))
+            if (!FilterCheck.TryCheck(text, out var checkedConfig, out _, out var error))
             {
                 UpdateStatus($"✗ This filter won't search: {error}", true);
                 return;
@@ -111,7 +87,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             var summary =
                 $"✓ Valid: {checkedConfig.Must.Count} must, {checkedConfig.Should.Count} should, "
                 + $"{checkedConfig.MustNot.Count} mustNot; the search plan builds.";
-            var warnings = BalatroSeedOracle.Helpers.FilterCheck.Warnings(checkedConfig);
+            var warnings = FilterCheck.Warnings(checkedConfig);
             if (warnings.Count == 0)
             {
                 UpdateStatus(summary, false);
@@ -123,60 +99,24 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             DebugLogger.Log("ValidateFilterTab", $"Status: {StatusMessage}");
         }
 
-        #region Command Implementations
-
         [RelayCommand(CanExecute = nameof(CanSave))]
-        private void SaveCurrentFilter() => TrySaveCurrentFilter();
+        private void SaveCurrentFilter() => TrySave();
 
-        /// <summary>
-        /// Save the filter as it stands; false when it was not saved, with the reason in the
-        /// status line (the engine's own message when the filter doesn't build).
-        /// </summary>
-        private bool TrySaveCurrentFilter()
+        /// <summary>False when it was not saved, with the reason in the status line.</summary>
+        private bool TrySave()
         {
-            if (string.IsNullOrWhiteSpace(FilterName))
+            _designer.SaveCurrentFilterCommand.Execute(null);
+            if (_designer.SaveError is { } error)
             {
-                UpdateStatus("Please enter a filter name", true);
+                UpdateStatus($"✗ Not saved: {error}", true);
                 return false;
             }
-
-            JamlConfig config;
-            try
-            {
-                config = BuildConfigFromCurrentState();
-            }
-            catch (Exception ex)
-            {
-                UpdateStatus($"✗ Not saved: {ex.Message}", true);
-                return false;
-            }
-
-            // The file that was opened, not a path built from the name: "The Waterbear" opened from
-            // waterbear.yaml would otherwise be written beside it as a second filter.
-            var filePath = _parentViewModel.SaveTarget();
-            if (!FilterFiles.SaveText(() => _parentViewModel.TextOf(config), filePath))
-            {
-                UpdateStatus($"✗ Not saved: couldn't write {Path.GetFileName(filePath)}", true);
-                return false;
-            }
-
-            CurrentFileName = Path.GetFileName(filePath);
-            UpdateStatus($"✓ Filter saved: {CurrentFileName}", false);
-            DebugLogger.Log("ValidateFilterTab", $"Filter saved to: {filePath}");
-
-            // It has a file now: the next save writes the same one.
-            _parentViewModel.LoadedConfig = config;
-            _parentViewModel.CurrentFilterPath = filePath;
-            _parentViewModel.MarkSaved();
+            UpdateStatus($"✓ Filter saved: {Path.GetFileName(_designer.CurrentFilterPath)}", false);
             return true;
         }
 
         [RelayCommand]
-        private void FinishAndClose()
-        {
-            DebugLogger.Log("ValidateFilterTab", "Finish & Close button clicked");
-            _parentViewModel.RequestClose?.Invoke();
-        }
+        private void FinishAndClose() => _designer.RequestClose?.Invoke();
 
         [RelayCommand]
         private async Task CopyJson()
@@ -184,7 +124,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             string yaml;
             try
             {
-                yaml = _parentViewModel.TextOf(BuildConfigFromCurrentState());
+                yaml = _designer.TextOf(_designer.BuildConfigFromCurrentState());
             }
             catch (Exception ex)
             {
@@ -198,54 +138,27 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 UpdateStatus("✓ JAML copied to clipboard", false);
         }
 
+        /// <summary>Save, and search with what was saved. A filter that didn't save is not searched.</summary>
         [RelayCommand(CanExecute = nameof(CanSave))]
         private void GoToSearch()
         {
-            // Save the filter first; a filter that didn't save is not searched (the reason is
-            // in the status line).
-            if (!TrySaveCurrentFilter())
-                return;
-
-            // Get the filter filename to pass to search modal
-            var filterFileName = CurrentFileName;
-            if (string.IsNullOrWhiteSpace(filterFileName))
-            {
-                filterFileName = Path.GetFileName(FilterFiles.Resolve(FilterName.Trim()));
-            }
-
-            // Close the filter modal and open search modal with this filter
-            _parentViewModel.RequestClose?.Invoke();
-            _parentViewModel.RequestNavigateToSearch?.Invoke(filterFileName);
-
-            DebugLogger.Log(
-                "ValidateFilterTab",
-                $"Navigating to search modal with filter: {filterFileName}"
-            );
+            if (TrySave())
+                _designer.RequestNavigateToSearch?.Invoke(_designer.CurrentFilterPath!);
         }
 
         [RelayCommand(CanExecute = nameof(CanSave))]
         private async Task ExportFilter()
         {
-            JamlConfig config;
             string yaml;
             try
             {
-                config = BuildConfigFromCurrentState();
-                yaml = _parentViewModel.TextOf(config);
+                yaml = _designer.TextOf(_designer.BuildConfigFromCurrentState());
             }
             catch (Exception ex)
             {
                 UpdateStatus($"✗ Not exported: {ex.Message}", true);
                 return;
             }
-
-            if (string.IsNullOrWhiteSpace(config.Name))
-            {
-                UpdateStatus("Please enter a filter name before exporting", true);
-                return;
-            }
-
-            var exportFileName = $"{config.Name}.yaml";
 
             var topLevel = TopLevelHelper.GetTopLevel();
             if (topLevel?.StorageProvider is null || !topLevel.StorageProvider.CanSave)
@@ -260,11 +173,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     new FilePickerSaveOptions
                     {
                         Title = "Export Filter",
-                        SuggestedFileName = exportFileName,
-                        FileTypeChoices =
-                        [
-                            new FilePickerFileType("JAML") { Patterns = Services.FilterFiles.PickerPatterns },
-                        ],
+                        // As a file name: "Win or bust?" can't be one.
+                        SuggestedFileName = Path.GetFileName(FilterFiles.Resolve(FilterName)),
+                        FileTypeChoices = [new FilePickerFileType("JAML") { Patterns = FilterFiles.PickerPatterns }],
                     }
                 );
                 if (file is null)
@@ -280,31 +191,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             }
         }
 
-        private bool CanSave()
-        {
-            return !string.IsNullOrWhiteSpace(FilterName);
-        }
-
-        #endregion
-
-        #region Helper Methods
-
-        private JamlConfig BuildConfigFromCurrentState()
-        {
-            // MUST run on UI thread to access ObservableCollections
-            return Dispatcher.UIThread.Invoke(() =>
-            {
-                // Use the parent's robust implementation
-                var config = _parentViewModel.BuildConfigFromCurrentState();
-
-                // Override name and description from this tab's inputs
-                config.Name = string.IsNullOrEmpty(FilterName) ? "Untitled Filter" : FilterName;
-                // An empty box means no description, not `description: ""` written into the file.
-                config.Description = string.IsNullOrWhiteSpace(FilterDescription) ? null : FilterDescription;
-
-                return config;
-            });
-        }
+        private bool CanSave() => !string.IsNullOrWhiteSpace(FilterName);
 
         private void UpdateStatus(string message, bool isError)
         {
@@ -312,7 +199,5 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             StatusColor = isError ? UIColors.StatusBad : UIColors.StatusGood;
             DebugLogger.Log("ValidateFilterTab", $"Status: {message} (Error: {isError})");
         }
-
-        #endregion
     }
 }
