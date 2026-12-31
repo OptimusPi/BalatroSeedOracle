@@ -832,9 +832,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
                     vm.RemoveItem(dragged);
                     return dragged;
                 }
-                var copy = CloneFilterItem(dragged);
-                vm.ApplyShelfSettings(copy);
-                return copy;
+                return CloneFilterItem(dragged);
             }
 
             if (group is null && Over(UnifiedTray))

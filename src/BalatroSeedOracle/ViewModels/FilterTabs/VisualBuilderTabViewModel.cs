@@ -173,6 +173,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             StickerPerishable = false;
             StickerEternal = false;
             StickerRental = false;
+            foreach (var card in AllCards.Where(c => c.Edition is not null || c.Stickers is not null || c.Seal is not null))
+                Decorate(card);
 
             DebugLogger.Log(
                 "VisualBuilderTab",
@@ -340,8 +342,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             _ = LoadGameDataAsync();
         }
 
-        private readonly Dictionary<string, List<ItemGroup>> _groupedItemsCache = new();
-
         [RelayCommand]
         private void SelectCategory(string category)
         {
@@ -398,24 +398,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SearchFilter = "";
             SelectedMainCategory = category;
 
-            // Use cached items if available for the empty search state
-            if (_groupedItemsCache.TryGetValue(category, out var cachedItems))
-            {
-                GroupedItems.Clear();
-                foreach (var item in cachedItems)
-                {
-                    GroupedItems.Add(item);
-                }
-            }
-            else
-            {
-                // Rebuild and cache
-                RebuildGroupedItems();
-                if (string.IsNullOrEmpty(SearchFilter))
-                {
-                    _groupedItemsCache[category] = GroupedItems.ToList();
-                }
-            }
+            RebuildGroupedItems();
 
             // Ensure collections are populated when switching categories
             if (FilteredJokers.Count == 0)
@@ -1659,368 +1642,97 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         #endregion
 
-        #region Phase 3: Edition/Sticker/Seal Commands
+        #region Edition, sticker and seal buttons
 
-        /// <summary>
-        /// Sets edition for currently visible shelf items (NOT favorites) AND future drops
-        /// Visual feedback so user knows what edition they're selecting
-        /// </summary>
+        /// <summary>Choose the edition of the shelf's cards; the chosen one again clears it.</summary>
         [RelayCommand]
         public void SetEdition(string edition)
         {
-            // Toggle: clicking the already-selected edition clears it back to default,
-            // mirroring how stickers toggle off on re-click.
-            if (edition == SelectedEdition && edition != "None")
-            {
-                edition = "None";
-            }
-
-            SelectedEdition = edition;
-
-            // Apply to currently visible shelf items (for visual feedback)
-            // BUT skip favorited items to avoid mutating the user's saved favorites
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    // Skip favorited items — they should keep their own edition
-                    if (item.IsFavorite)
-                        continue;
-
-                    // Set edition (None → null, otherwise the edition name)
-                    item.Edition = edition == "None" ? null : edition;
-
-                    // Reload joker sprite with the new edition (SpriteService handles everything!)
-                    if (item.Type == "Joker" || item.Type == "SoulJoker")
-                    {
-                        var editionParam = edition == "None" ? null : edition.ToLowerInvariant();
-                        item.ItemImage = SpriteService.Instance.GetJokerImage(
-                            item.Name,
-                            edition: editionParam
-                        );
-                    }
-                }
-            }
-
-            DebugLogger.Log(
-                "SetEdition",
-                $"Edition '{edition}' applied to visible shelf items (excluding Favorites)"
-            );
+            SelectedEdition = edition == SelectedEdition ? "None" : edition;
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Perishable sticker for all items in drop zones AND future items
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerPerishable()
         {
             StickerPerishable = !StickerPerishable;
-
-            // Mutual exclusivity: Turn off Eternal when Perishable is enabled
-            if (StickerPerishable && StickerEternal)
-            {
-                StickerEternal = false;
-                DebugLogger.Log("VisualBuilderTab", "Turned off Eternal (mutual exclusivity)");
-            }
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Perishable sticker: {StickerPerishable} - applied to all items"
-            );
+            if (StickerPerishable)
+                StickerEternal = false; // a joker is never both
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Eternal sticker for all items in drop zones AND future items (respects CanBeEternal logic)
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerEternal()
         {
             StickerEternal = !StickerEternal;
-
-            // Mutual exclusivity: Turn off Perishable when Eternal is enabled
-            if (StickerEternal && StickerPerishable)
-            {
+            if (StickerEternal)
                 StickerPerishable = false;
-                DebugLogger.Log("VisualBuilderTab", "Turned off Perishable (mutual exclusivity)");
-            }
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Eternal sticker: {StickerEternal} - applied to all items"
-            );
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Toggles Rental sticker for all items in drop zones AND future items
-        /// </summary>
         [RelayCommand]
         public void ToggleStickerRental()
         {
             StickerRental = !StickerRental;
-
-            // Apply to all existing items
-            ApplyStickersToAllItems();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Rental sticker: {StickerRental} - applied to all items"
-            );
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Sets the seal for currently visible StandardCard items in the shelf AND future drops
-        /// Does NOT modify items already in drop zones
-        /// </summary>
         [RelayCommand]
         public void SetSeal(string seal)
         {
-            // Don't trigger animation if seal didn't actually change
-            if (SelectedSeal == seal)
-            {
-                DebugLogger.Log("VisualBuilderTab", $"Seal already set to '{seal}' - skipping");
-                return;
-            }
-
             SelectedSeal = seal;
-
-            // Apply to currently visible items only (GroupedItems)
-            // BUT skip favorited items - don't modify user's saved favorites!
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    if (item.IsFavorite)
-                        continue;
-
-                    // Only apply seal to StandardCards
-                    if (item.Type == "StandardCard")
-                    {
-                        item.Seal = seal == "None" ? null : seal;
-
-                        // Reload sprite with seal overlay using the card's Suit and Rank properties
-                        var sealParam = seal == "None" ? null : seal;
-                        var suit = !string.IsNullOrEmpty(item.Suit) ? item.Suit : "Hearts";
-                        var rank = !string.IsNullOrEmpty(item.Rank) ? item.Rank : "Ace";
-
-                        // Reload card image with seal overlay
-                        item.ItemImage = SpriteService.Instance.GetPlayingCardImage(
-                            suit,
-                            rank,
-                            enhancement: item.Enhancement,
-                            seal: sealParam,
-                            edition: item.Edition
-                        );
-                    }
-                }
-            }
-
-            DebugLogger.Log(
-                "SetSeal",
-                $"Seal '{seal}' applied and sprites reloaded for visible StandardCard shelf items (excluding Favorites)"
-            );
+            DecorateShelf();
         }
 
-        /// <summary>
-        /// Checks if an item can have the Eternal sticker based on CanBeEternal logic
-        /// Jokers, Consumables, and Vouchers can be eternal; Tags cannot
-        /// </summary>
-        public bool CanItemBeEternal(FilterItem item)
+        private void DecorateShelf()
         {
-            return item.Type switch
-            {
-                "Joker" or "SoulJoker" => true,
-                "Tarot" or "Planet" or "Spectral" => true,
-                "Voucher" => true,
-                "SmallBlindTag" or "BigBlindTag" => false,
-                "Boss" => false,
-                "StandardCard" => true,
-                _ => false,
-            };
+            foreach (var card in GroupedItems.SelectMany(group => group.Items))
+                Decorate(card);
         }
 
-        /// <summary>
-        /// Applies stickers to all items in shelf AND drop zones
-        /// Respects Eternal restrictions for specific jokers and Soul Jokers
-        /// </summary>
-        private void ApplyStickersToAllItems()
+        /// <summary>Jokers that end or sell themselves: the game never makes them Eternal.</summary>
+        private static readonly HashSet<string> NeverEternal = new(StringComparer.OrdinalIgnoreCase)
         {
-            // Soul Jokers (Legendary) - CANNOT have ANY stickers (Perishable, Rental, or Eternal)
-            var soulJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
+            "Cavendish", "DietCola", "GrosMichel", "IceCream", "InvisibleJoker", "Luchador",
+            "MrBones", "Popcorn", "Ramen", "Seltzer", "TurtleBean",
+        };
 
-            // Jokers that CANNOT be Eternal (from Balatro game logic) - but CAN have Perishable/Rental
-            var eternalRestrictedJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        /// <summary>
+        /// Give a card on the shelf the edition, stickers and seal the buttons are set to. What the
+        /// card shows there is what it has when it is dropped; cards in the filter are left alone.
+        /// </summary>
+        private void Decorate(FilterItem card)
+        {
+            var edition = SelectedEdition == "None" ? null : SelectedEdition;
+            if (card.Type is "Joker" or "SoulJoker")
             {
-                "Cavendish",
-                "DietCola",
-                "GrosMichel",
-                "IceCream",
-                "InvisibleJoker",
-                "Luchador",
-                "MrBones",
-                "Popcorn",
-                "Ramen",
-                "Seltzer",
-                "TurtleBean",
-            };
+                card.Edition = edition;
+                // Negative is a picture of its own; the others are drawn over the card.
+                card.ItemImage = SpriteService.Instance.GetJokerImage(card.Name, edition == "Negative" ? "negative" : null);
 
-            // Apply to ALL items in the shelf (DIRECT property update - no ItemConfigs needed!)
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
+                var stickers = new List<string>();
+                if (card.Type == "Joker") // a legendary joker never has one
                 {
-                    // Skip favorited items - don't modify user's saved favorites!
-                    if (item.IsFavorite)
-                        continue;
-
-                    // CRITICAL FIX: Update item.Stickers directly to trigger image binding update
-                    var stickers = new List<string>();
-
-                    // Soul Jokers (Legendary) CANNOT have ANY stickers
-                    bool isSoulJoker = soulJokers.Contains(item.Name);
-
-                    // Perishable and Eternal are mutually exclusive
-                    if (StickerPerishable && !isSoulJoker)
-                    {
+                    if (StickerPerishable)
                         stickers.Add("perishable");
-                    }
-                    else if (
-                        StickerEternal
-                        && !isSoulJoker
-                        && CanItemBeEternal(item)
-                        && !eternalRestrictedJokers.Contains(item.Name)
-                    )
-                    {
+                    else if (StickerEternal && !NeverEternal.Contains(card.Name))
                         stickers.Add("eternal");
-                    }
-
-                    if (StickerRental && !isSoulJoker)
-                    {
+                    if (StickerRental)
                         stickers.Add("rental");
-                    }
-
-                    item.Stickers = stickers.Count > 0 ? stickers : null;
                 }
+                card.Stickers = stickers.Count > 0 ? stickers : null;
             }
-
-            // Helper buttons only affect shelf items, NOT drop zones
-            DebugLogger.Log("VisualBuilderTab", $"Stickers applied to shelf items only");
-        }
-
-        /// <summary>
-        /// Give a card taken from the shelf the edition, stickers and seal chosen there. Only then:
-        /// a card already in the filter keeps what it has, wherever it is moved.
-        /// </summary>
-        public void ApplyShelfSettings(FilterItem item)
-        {
-            // Apply Edition. A card that already carries one (a favorite with its own) keeps it.
-            var edition =
-                !string.IsNullOrEmpty(item.Edition) && item.Edition != "None"
-                    ? item.Edition.ToLowerInvariant()
-                    : SelectedEdition != "None"
-                        ? SelectedEdition.ToLowerInvariant()
-                        : null;
-            if (edition is not null)
+            else if (card.Type == "StandardCard")
             {
-                item.Edition = edition;
-
-                // For Negative edition, reload the base ItemImage from negative sprite sheet
-                if (
-                    edition == "negative"
-                    && (item.Type == "Joker" || item.Type == "SoulJoker")
-                )
-                {
-                    item.ItemImage = SpriteService.Instance.GetJokerImage(
-                        item.Name,
-                        edition: "negative"
-                    );
-                }
+                card.Edition = edition;
+                card.Seal = SelectedSeal == "None" ? null : SelectedSeal;
+                card.ItemImage = SpriteService.Instance.GetPlayingCardImage(
+                    string.IsNullOrEmpty(card.Suit) ? "Hearts" : card.Suit,
+                    string.IsNullOrEmpty(card.Rank) ? "Ace" : card.Rank,
+                    enhancement: card.Enhancement,
+                    seal: card.Seal
+                );
             }
-
-            // Apply Stickers with Eternal restrictions
-            var eternalRestrictedJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Cavendish",
-                "DietCola",
-                "GrosMichel",
-                "IceCream",
-                "InvisibleJoker",
-                "Luchador",
-                "MrBones",
-                "Popcorn",
-                "Ramen",
-                "Seltzer",
-                "TurtleBean",
-                // Soul Jokers also cannot be Eternal
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
-
-            // Which stickers the card asks for: its own when it already carries some (a favorite),
-            // else the shelf toggles. The one rule set below
-            // applies either way, so a shelf card carrying Perishable and Rental together lands
-            // in the zone, and in the filter, with Perishable only.
-            bool wantPerishable, wantEternal, wantRental;
-            if (item.Stickers is { Count: > 0 } own)
-            {
-                wantPerishable = own.Contains("perishable", StringComparer.OrdinalIgnoreCase);
-                wantEternal = own.Contains("eternal", StringComparer.OrdinalIgnoreCase);
-                wantRental = own.Contains("rental", StringComparer.OrdinalIgnoreCase);
-            }
-            else
-            {
-                wantPerishable = StickerPerishable;
-                wantEternal = StickerEternal;
-                wantRental = StickerRental;
-            }
-
-            var stickers = new List<string>();
-
-            // Perishable and Eternal are mutually exclusive
-            if (wantPerishable)
-            {
-                stickers.Add("perishable");
-            }
-            else if (wantEternal && CanItemBeEternal(item))
-            {
-                // Check if specific joker is restricted from Eternal
-                bool isRestrictedJoker =
-                    (item.Type == "Joker" || item.Type == "SoulJoker")
-                    && eternalRestrictedJokers.Contains(item.Name);
-
-                if (!isRestrictedJoker)
-                {
-                    stickers.Add("eternal");
-                }
-            }
-
-            // Rental can combine with Eternal but not Perishable
-            if (wantRental && !wantPerishable)
-            {
-                stickers.Add("rental");
-            }
-
-            // null when none, so a card whose own stickers were all invalid is cleaned up too.
-            item.Stickers = stickers.Count > 0 ? stickers : null;
-
-            // Apply Seal (for StandardCards only); the card's own seal wins, as above.
-            if (item.Type == "StandardCard" && string.IsNullOrEmpty(item.Seal) && SelectedSeal != "None")
-                item.Seal = SelectedSeal;
         }
 
         #endregion

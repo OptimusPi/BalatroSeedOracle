@@ -84,8 +84,8 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
     public void ACardMovedToTheOtherBox_KeepsWhatItHad_AndTakesNothingFromTheShelf() =>
         WithDesigner(Two, d =>
         {
-            d.Cards.SelectedEdition = "Negative";
-            d.Cards.StickerEternal = true;
+            d.Cards.SetEditionCommand.Execute("Negative");
+            d.Cards.ToggleStickerEternalCommand.Execute(null);
             Pump(10);
 
             d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("ShouldDropZone")));
@@ -135,7 +135,7 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
     public void AShelfCard_IsAddedWithTheShelfsEdition_AndStaysOnTheShelf() =>
         WithDesigner("name: Empty\ndeck: Red\nstake: White\n", d =>
         {
-            d.Cards.SelectedEdition = "Negative";
+            d.Cards.SetEditionCommand.Execute("Negative");
             Pump(20);
             var shelf = d.Named("ItemGridBorder").GetVisualDescendants().OfType<FilterItemCard>()
                 .First(c => c.IsEffectivelyVisible && c.DataContext is FilterItem { Type: "Joker" });
@@ -192,7 +192,7 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
         WithDesigner(Two, d =>
         {
             d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("UnifiedTray")));
-            d.Cards.SelectedEdition = "Negative";
+            d.Cards.SetEditionCommand.Execute("Negative");
             d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("ShouldDropZone")));
             Assert.Equal(2, d.Cards.SelectedShould.Count);
             Assert.DoesNotContain("egative", d.Saved());
@@ -234,5 +234,70 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
             Assert.Empty(config.Must);
             Assert.Equal(2, config.MustNot.Count);
             Assert.Single(d.Cards.SelectedMust);
+        });
+
+    private static FilterItem Shelf(Designer d, string name) => d.Cards.AllJokers.First(c => c.Name == name);
+
+    private static void DragFromShelf(Designer d, FilterItem card)
+    {
+        var shown = d.Named("ItemGridBorder").GetVisualDescendants().OfType<FilterItemCard>().First(c => c.DataContext == card);
+        shown.BringIntoView();
+        Pump(10);
+        d.Drag(d.In(shown), d.In(d.Named("MustDropZone")));
+    }
+
+    [Theory]
+    [InlineData("Blueprint", "Perishable,Rental")]
+    [InlineData("Perkeo", "")] // legendary jokers never have a sticker
+    public void AShelfCard_IsDroppedWithTheStickersItShows(string name, string stickers) =>
+        WithDesigner("name: Empty\ndeck: Red\nstake: Gold\n", d =>
+        {
+            d.Cards.ToggleStickerPerishableCommand.Execute(null);
+            d.Cards.ToggleStickerRentalCommand.Execute(null);
+            Pump(5);
+            DragFromShelf(d, Shelf(d, name));
+            var clause = Assert.Single(d.Filter.BuildConfigFromCurrentState().Must);
+            Assert.Equal(stickers, string.Join(",", clause.GetStickerStrings() ?? []), ignoreCase: true);
+            Assert.Equal(stickers, string.Join(",", d.Cards.SelectedMust[0].Stickers ?? []), ignoreCase: true);
+        });
+
+    [Fact]
+    public void AFavorite_ShowsTheChosenEdition_AndAnotherCategoryStartsAfresh() =>
+        WithDesigner("name: Empty\ndeck: Red\nstake: White\n", d =>
+        {
+            var blueprint = Shelf(d, "Blueprint");
+            d.Cards.SelectCategoryCommand.Execute("Favorites");
+            d.Cards.SelectCategoryCommand.Execute("Joker");
+            d.Cards.AddToFavoritesCommand.Execute(blueprint);
+            try
+            {
+                d.Cards.SetEditionCommand.Execute("Negative");
+                Assert.Equal("Negative", blueprint.Edition);
+
+                d.Cards.SelectCategoryCommand.Execute("Favorites");
+                Assert.Contains(blueprint, d.Cards.GroupedItems.SelectMany(g => g.Items));
+                Assert.Equal("None", d.Cards.SelectedEdition);
+                Assert.Null(blueprint.Edition);
+                Assert.Null(Shelf(d, "Baron").Edition);
+            }
+            finally
+            {
+                d.Cards.RemoveFromFavoritesCommand.Execute(blueprint);
+            }
+        });
+
+    [Fact]
+    public void ACardFoundBySearching_IsDroppedAsItLooks() =>
+        WithDesigner("name: Empty\ndeck: Red\nstake: White\n", d =>
+        {
+            d.Cards.SetEditionCommand.Execute("Negative");
+            d.Cards.SearchFilter = "Fool";
+            Pump(10);
+            var fool = d.Cards.GroupedItems.SelectMany(g => g.Items).FirstOrDefault(c => c.Name == "TheFool");
+            Assert.True(fool is not null, string.Join(", ", d.Cards.GroupedItems.SelectMany(g => g.Items).Select(c => c.Name)));
+            Assert.Null(fool.Edition);
+            DragFromShelf(d, fool);
+            Assert.Null(Assert.Single(d.Cards.SelectedMust).Edition);
+            Assert.DoesNotContain("egative", d.Saved());
         });
 }
