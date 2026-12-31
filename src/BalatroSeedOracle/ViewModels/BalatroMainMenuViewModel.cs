@@ -291,6 +291,10 @@ namespace BalatroSeedOracle.ViewModels
                 AuthorName = newName;
                 DebugLogger.Log("BalatroMainMenuViewModel", $"Author name updated to: {newName}");
             }
+            else
+            {
+                AuthorName = _userProfileService.GetAuthorName();
+            }
             AuthorEditMode = false;
         }
 

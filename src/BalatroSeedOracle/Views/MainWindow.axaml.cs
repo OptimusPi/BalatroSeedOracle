@@ -102,6 +102,22 @@ public partial class MainWindow : Window
         CleanupAndExit();
     }
 
+    /// <summary>
+    /// F11 is full screen with only the background, and F11 or Escape ends it. Here and not in
+    /// the menu, which gets no keys when nothing in it has the focus.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || _mainMenu?.ViewModel is not { } menu)
+            return;
+        if (e.Key == Key.F11 || (e.Key == Key.Escape && menu.IsVibeOutMode))
+        {
+            menu.ToggleVibeOutModeCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
     private void OnBuyBalatroClick(object? sender, PointerPressedEventArgs e)
     {
         try

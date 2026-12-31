@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
-using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
@@ -14,7 +12,6 @@ using Avalonia.Layout;
 using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.Threading;
 using BalatroSeedOracle.Constants;
 using BalatroSeedOracle.Controls;
@@ -37,6 +34,15 @@ namespace BalatroSeedOracle.Views
         private Grid? _mainContent;
         private UserControl? _activeModalContent;
         private string? _activeModalTitle;
+
+        /// <summary>A screen another was opened over, and what that one was opened over.</summary>
+        private sealed record Screen(UserControl Content, string? Title, Screen? Behind);
+
+        /// <summary>What Back returns to from a screen that was opened over another.</summary>
+        private Screen? _behind;
+
+        /// <summary>The analyzer opened on a seed of the results, while it is the screen on show.</summary>
+        private StandardModal? _seedAnalyzer;
         private TextBlock? _mainTitleText;
         private Popup? _volumePopup;
 
@@ -118,26 +124,25 @@ namespace BalatroSeedOracle.Views
             ViewModel.WindowStateChangeRequested += OnWindowStateChangeRequested;
         }
 
+        private WindowState _stateBeforeFullScreen;
+
         private void OnWindowStateChangeRequested(object? sender, bool enterFullscreen)
         {
-            var window = this.VisualRoot as Window;
-            if (window != null)
-            {
-                Dispatcher.UIThread.Post(
-                    () =>
+            if (TopLevel.GetTopLevel(this) is not Window window)
+                return;
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    if (!enterFullscreen)
                     {
-                        if (enterFullscreen)
-                        {
-                            window.WindowState = WindowState.FullScreen;
-                        }
-                        else
-                        {
-                            window.WindowState = WindowState.Normal;
-                        }
-                    },
-                    DispatcherPriority.Render
-                );
-            }
+                        window.WindowState = _stateBeforeFullScreen;
+                        return;
+                    }
+                    _stateBeforeFullScreen = window.WindowState;
+                    window.WindowState = WindowState.FullScreen;
+                },
+                DispatcherPriority.Render
+            );
         }
 
         private void OnModalRequested(object? sender, ModalRequestedEventArgs e)
@@ -517,11 +522,7 @@ namespace BalatroSeedOracle.Views
         /// </summary>
         public async Task<bool> MayLeaveDesignerAsync()
         {
-            if (
-                _activeModalContent is not StandardModal modal
-                || modal.GetContent() is not Modals.FiltersModal { ViewModel: { } designer }
-                || !designer.HasUnsavedChanges()
-            )
+            if (OpenDesigner() is not { } designer || !designer.HasUnsavedChanges())
                 return true;
 
             switch (await ModalHelper.AskToSaveAsync("Save your changes?", $"\"{designer.FilterName}\" has changes that aren't saved.", TopLevel.GetTopLevel(this) as Window))
@@ -537,6 +538,18 @@ namespace BalatroSeedOracle.Views
                 default:
                     return false;
             }
+        }
+
+        /// <summary>The designer, on show or behind the screen that is.</summary>
+        private FiltersModalViewModel? OpenDesigner()
+        {
+            static FiltersModalViewModel? In(UserControl? content) =>
+                (content as StandardModal)?.GetContent() is Modals.FiltersModal { ViewModel: { } designer } ? designer : null;
+
+            var found = In(_activeModalContent);
+            for (var screen = _behind; found is null && screen is not null; screen = screen.Behind)
+                found = In(screen.Content);
+            return found;
         }
 
         /// <summary>Ask for a new filter's name, or a copy's; null when cancelled.</summary>
@@ -618,18 +631,33 @@ namespace BalatroSeedOracle.Views
         /// <summary>Show a screen on top of the one that is open; Back returns to that one.</summary>
         private void ShowOver(string title, UserControl content)
         {
-            var (behind, behindTitle) = (_activeModalContent, _activeModalTitle);
             var modal = new StandardModal(title);
             modal.SetContent(content);
+            ShowOver(title, modal);
+        }
+
+        private void ShowOver(string title, StandardModal modal)
+        {
+            // Another seed takes the place of the last one, or each would be one more step back.
+            var behind = _activeModalContent is null ? null
+                : _activeModalContent == _seedAnalyzer ? _behind
+                : new Screen(_activeModalContent, _activeModalTitle, _behind);
             modal.BackClicked += (_, _) =>
             {
                 if (behind is null)
+                {
                     HideModalContent();
-                else
-                    ShowModalContent(behind, behindTitle, keepBackdrop: true);
+                    return;
+                }
+                ShowModalContent(behind.Content, behind.Title, keepBackdrop: true);
+                _behind = behind.Behind;
+                // A running search went off screen behind the analyzer: catch its grid up.
+                if (FindSearchModalIn(behind.Content)?.ViewModel is { IsMinimized: true } search)
+                    search.ReconnectFromLake();
             };
             // The backdrop stays up in between, or it flickers.
             ShowModalContent(modal, title, keepBackdrop: true);
+            _behind = behind;
         }
 
         /// <summary>
@@ -893,6 +921,8 @@ namespace BalatroSeedOracle.Views
             // Store active content reference
             _activeModalContent = content;
             _activeModalTitle = title;
+            _behind = null;
+            _seedAnalyzer = null;
 
             // Set initial states BEFORE making visible or adding content
             // Backdrop appears INSTANTLY (no fade) - Balatro style
@@ -983,162 +1013,10 @@ namespace BalatroSeedOracle.Views
             else
                 analyzeModal.SetSeedAndAnalyze(seed);
 
-            var (behind, behindTitle) = (_activeModalContent, _activeModalTitle);
             var modal = new StandardModal("ANALYZE") { Large = true };
             modal.SetContent(analyzeModal);
-            modal.BackClicked += (_, _) =>
-            {
-                if (behind is null)
-                {
-                    HideModalContent();
-                    return;
-                }
-                ShowModalContent(behind, behindTitle, keepBackdrop: true);
-                // A running search went off screen behind the analyzer: catch its grid up.
-                if (FindSearchModalIn(behind)?.ViewModel is { IsMinimized: true } search)
-                    search.ReconnectFromLake();
-            };
-            ShowModalContent(modal, "SEED ANALYZER");
-        }
-
-        /// <summary>
-        /// Smoothly transition from current modal to new modal (Balatro-style)
-        /// VIEW-ONLY: Animation-only transition logic
-        /// </summary>
-        private async Task TransitionToNewModalAsync(UserControl newContent, string? title)
-        {
-            try
-            {
-                if (
-                    _modalContainer == null
-                    || _modalContentWrapper == null
-                    || _modalContentWrapper.Content == null
-                )
-                    return;
-
-                var oldContent = _modalContentWrapper.Content as Control;
-                if (oldContent == null)
-                    return;
-
-                // Slide down out of view - no fade, no scale/spin. Balatro slides overlays
-                // off; the new one slides in via ShowModalWithAnimationAsync afterward.
-                var fallAnimation = new Avalonia.Animation.Animation
-                {
-                    Duration = TimeSpan.FromMilliseconds(UIConstants.GravityAnimationDurationMs),
-                    Easing = new BackEaseIn(), // slight anticipation, then slides down
-                    Children =
-                    {
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(0),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, 0d),
-                            },
-                        },
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(1),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, UIConstants.ModalExitOffset),
-                            },
-                        },
-                    },
-                };
-
-                var transformGroup = new TransformGroup();
-                transformGroup.Children.Add(new TranslateTransform(0, 0));
-                oldContent.RenderTransform = transformGroup;
-                oldContent.RenderTransformOrigin = new RelativePoint(
-                    0.5,
-                    0.5,
-                    RelativeUnit.Relative
-                );
-
-                await fallAnimation.RunAsync(oldContent);
-
-                _modalContentWrapper.Content = null;
-                await ShowModalWithAnimationAsync(newContent, title);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"TransitionToNewModalAsync failed: {ex.Message}"
-                );
-                throw;
-            }
-        }
-
-        /// <summary>
-        /// Show modal with pop-up bounce animation (Balatro-style)
-        /// VIEW-ONLY: Animation-only presentation logic
-        /// </summary>
-        private async Task ShowModalWithAnimationAsync(UserControl content, string? title)
-        {
-            try
-            {
-                if (
-                    _modalContainer == null
-                    || _modalContentWrapper == null
-                    || _modalOverlay == null
-                )
-                    return;
-
-                _modalContentWrapper.Content = content;
-                _modalContainer.IsVisible = true;
-                _activeModalContent = content;
-                _modalOverlay.Opacity = UIConstants.FullOpacity; // Keep overlay visible during transition
-
-                if (!string.IsNullOrEmpty(title))
-                {
-                    SetTitle(title);
-                }
-
-                // Balatro-style slide-up: content stays fully opaque and full-scale; only the
-                // vertical position eases from a short offset below the resting spot up to 0,
-                // with a slight spring overshoot. No opacity fade, no scale pop.
-                var popAnimation = new Avalonia.Animation.Animation
-                {
-                    Duration = TimeSpan.FromMilliseconds(UIConstants.BounceAnimationDurationMs),
-                    Easing = new BackEaseOut(), // gentle spring overshoot, like Balatro's VT settle
-                    Children =
-                    {
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(0),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, UIConstants.ModalSlideOffset),
-                            },
-                        },
-                        new Avalonia.Animation.KeyFrame
-                        {
-                            Cue = new Cue(1),
-                            Setters =
-                            {
-                                new Setter(TranslateTransform.YProperty, 0d),
-                            },
-                        },
-                    },
-                };
-
-                var transformGroup = new TransformGroup();
-                transformGroup.Children.Add(new TranslateTransform(0, 0));
-                content.RenderTransform = transformGroup;
-                content.RenderTransformOrigin = new RelativePoint(0.5, 0.5, RelativeUnit.Relative);
-
-                await popAnimation.RunAsync(content);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"ShowModalWithAnimationAsync failed: {ex.Message}"
-                );
-                throw;
-            }
+            ShowOver("SEED ANALYZER", modal);
+            _seedAnalyzer = modal;
         }
 
         /// <summary>
@@ -1179,6 +1057,8 @@ namespace BalatroSeedOracle.Views
             // which causes audio buffer underruns
             _modalContainer.IsVisible = false;
             _activeModalContent = null;
+            _behind = null;
+            _seedAnalyzer = null;
             SetTitle("");
 
             // Re-enable buttons by clearing modal state
@@ -1236,31 +1116,6 @@ namespace BalatroSeedOracle.Views
 
         /// <summary>The app is closing: stop a running search and save how far it got.</summary>
         public void Dispose() => ViewModel.SearchModalViewModel.Dispose();
-
-        #endregion
-
-        #region Keyboard Input
-
-        protected override void OnKeyDown(KeyEventArgs e)
-        {
-            base.OnKeyDown(e);
-
-            // F11 to toggle Vibe Out Mode (fullscreen visualizer)
-            if (e.Key == Key.F11)
-            {
-                ViewModel?.ToggleVibeOutModeCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-
-            // ESC to exit Vibe Out Mode
-            if (e.Key == Key.Escape && ViewModel?.IsVibeOutMode == true)
-            {
-                ViewModel.ToggleVibeOutModeCommand.Execute(null);
-                e.Handled = true;
-                return;
-            }
-        }
 
         #endregion
 
