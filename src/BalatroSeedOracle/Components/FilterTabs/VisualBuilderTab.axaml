@@ -69,7 +69,7 @@
             <Grid Grid.Column="0" Margin="0,0,8,0">
                 <!-- Category buttons with arrow indicator on the left -->
                 <Grid Grid.Row="0">
-                    <StackPanel Spacing="4" x:Name="CategoryNav" DragDrop.AllowDrop="True">
+                    <StackPanel Spacing="4" x:Name="CategoryNav">
                         <!-- Favorites -->
                         <Grid ColumnDefinitions="15,*">
                             <Polygon Grid.Column="0"
@@ -289,7 +289,7 @@
                         CornerRadius="12"
                         Padding="12"
                         ClipToBounds="False"
-                        DragDrop.AllowDrop="True">
+                       >
                     <DockPanel>
                         <!-- Edition/Sticker/Seal Toolbar - Sticky at top of items shelf -->
                         <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0">
@@ -649,7 +649,7 @@
                             MinHeight="90"
                             Cursor="Hand"
                             PointerPressed="OnUnifiedTrayPointerPressed"
-                            DragDrop.AllowDrop="True">
+                           >
                         <Grid RowDefinitions="Auto,*">
                             <!-- Simple header - just shows OR/AND label -->
                             <Border Grid.Row="0"
@@ -867,7 +867,7 @@
                         Padding="0"
                         ClipToBounds="False"
                         MinHeight="120"
-                        DragDrop.AllowDrop="True">
+                       >
                     <Border.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
@@ -954,7 +954,7 @@
                                                     <Grid ClipToBounds="False">
                                                         <components:FilterOperatorControl/>
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromMustCommand}"
+                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1006,7 +1006,7 @@
                                                         <!-- Remove button: outside the non-hit-testable grid so it can be clicked;
                                                              shown while the card is hovered (zone-card:pointerover style). -->
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].DataContext.RemoveFromMustCommand}"
+                                                                Command="{Binding $parent[UserControl].DataContext.RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1046,7 +1046,7 @@
                         Padding="0"
                         ClipToBounds="False"
                         ZIndex="10"
-                        DragDrop.AllowDrop="True">
+                       >
                     <Border.Transitions>
                         <Transitions>
                             <DoubleTransition Property="Height" Duration="0:0:0.25" Easing="CubicEaseOut"/>
@@ -1120,7 +1120,7 @@
                                                     <Grid ClipToBounds="False">
                                                         <components:FilterOperatorControl/>
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromShouldCommand}"
+                                                                Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"
@@ -1172,7 +1172,7 @@
                                                         <!-- Remove button: outside the non-hit-testable grid so it can be clicked;
                                                              shown while the card is hovered (zone-card:pointerover style). -->
                                                         <Button Classes="zone-remove"
-                                                                Command="{Binding $parent[UserControl].DataContext.RemoveFromShouldCommand}"
+                                                                Command="{Binding $parent[UserControl].DataContext.RemoveItemCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Background="{StaticResource Red}"
                                                                 Foreground="White"

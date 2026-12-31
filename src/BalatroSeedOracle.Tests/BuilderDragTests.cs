@@ -1,0 +1,238 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using BalatroSeedOracle.Components;
+using BalatroSeedOracle.Components.FilterTabs;
+using BalatroSeedOracle.Helpers;
+using BalatroSeedOracle.Models;
+using BalatroSeedOracle.ViewModels;
+using BalatroSeedOracle.ViewModels.FilterTabs;
+using Motely.Filters;
+using Xunit;
+
+namespace BalatroSeedOracle.Tests;
+
+/// <summary>Building a filter with the mouse: where a dragged card ends up, and what it keeps.</summary>
+[Collection(HeadlessAvaloniaCollection.Name)]
+public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
+{
+    private const string Two =
+        "name: Drags\ndeck: Red\nstake: White\nmust:\n  - joker: Blueprint\n    antes: [2, 3]\n  - joker: Baron\n    antes: [1]\nshould:\n  - joker: Blueprint\n    antes: [7]\n    score: 5\n";
+
+    private static void Pump(int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+    }
+
+    private sealed record Designer(Window Window, FiltersModalViewModel Filter, VisualBuilderTabViewModel Cards)
+    {
+        public Control Named(string name) =>
+            Window.GetVisualDescendants().OfType<VisualBuilderTab>().Single()
+                .GetVisualDescendants().OfType<Control>().First(c => c.Name == name);
+
+        public Point In(Control control, double x = 0.5, double y = 0.5) =>
+            control.TranslatePoint(new Point(control.Bounds.Width * x, control.Bounds.Height * y), Window)!.Value;
+
+        public Point Card(string zone, string name) =>
+            In(Named(zone).GetVisualDescendants().OfType<FilterItemCard>()
+                .First(c => c.IsEffectivelyVisible && c.DataContext is FilterItem item && item.Name == name));
+
+        public void Drag(Point from, Point to)
+        {
+            Window.MouseMove(from);
+            Window.MouseDown(from, MouseButton.Left);
+            for (var step = 1; step <= 5; step++)
+            {
+                Window.MouseMove(from + (to - from) * (step / 5.0), RawInputModifiers.LeftMouseButton);
+                Pump(2);
+            }
+            Window.MouseUp(to, MouseButton.Left);
+            Pump(30);
+        }
+
+        public string Saved() => JamlConfigText.ToJaml(Filter.BuildConfigFromCurrentState() with { Id = "" });
+    }
+
+    private void WithDesigner(string filter, Action<Designer> test) =>
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var parent = new FiltersModalViewModel();
+            var window = new Window { Width = 1400, Height = 800, Content = new Views.Modals.FiltersModal(parent) };
+            window.Show();
+            try
+            {
+                Pump(15);
+                parent.LoadConfigIntoState(JamlConfig.FromJaml(filter));
+                Pump(15);
+                test(new Designer(window, parent, (VisualBuilderTabViewModel)parent.VisualBuilderTab!));
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        });
+
+    [Fact]
+    public void ACardMovedToTheOtherBox_KeepsWhatItHad_AndTakesNothingFromTheShelf() =>
+        WithDesigner(Two, d =>
+        {
+            d.Cards.SelectedEdition = "Negative";
+            d.Cards.StickerEternal = true;
+            Pump(10);
+
+            d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("ShouldDropZone")));
+
+            Assert.Equal(["Blueprint"], d.Cards.SelectedMust.Select(c => c.Name));
+            Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedShould.Select(c => c.Name));
+            var moved = Assert.IsAssignableFrom<MotelyClause>(d.Filter.BuildConfigFromCurrentState().Should[1]);
+            Assert.Equal([1], moved.GetAntes());
+            Assert.DoesNotContain("egative", d.Saved());
+            Assert.DoesNotContain("ternal", d.Saved());
+        });
+
+    [Fact]
+    public void ACardDraggedToTheShelf_IsTheOneThatGoes() =>
+        WithDesigner(Two, d =>
+        {
+            d.Drag(d.Card("ShouldDropZone", "Blueprint"), d.In(d.Named("ItemGridBorder")));
+
+            Assert.Empty(d.Cards.SelectedShould);
+            Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedMust.Select(c => c.Name));
+            Assert.Equal([2, 3], d.Filter.BuildConfigFromCurrentState().Must[0].GetAntes());
+        });
+
+    [Fact]
+    public void ACardDraggedToTheTray_MovesThere_AndTheGroupKeepsItsAntes() =>
+        WithDesigner(Two, d =>
+        {
+            d.Drag(d.Card("MustDropZone", "Blueprint"), d.In(d.Named("UnifiedTray")));
+            Assert.Equal(["Baron"], d.Cards.SelectedMust.Select(c => c.Name));
+            Assert.Equal(["Blueprint"], d.Cards.UnifiedOperator.Children.Select(c => c.Name));
+
+            d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("MustDropZone")));
+            Assert.Empty(d.Cards.UnifiedOperator.Children);
+            var group = Assert.IsType<OrClause>(d.Filter.BuildConfigFromCurrentState().Must[1]);
+            Assert.Equal([2, 3], Assert.Single(group.Clauses).GetAntes());
+        });
+
+    [Fact]
+    public void AnEmptyTray_CannotBeDropped() =>
+        WithDesigner(Two, d =>
+        {
+            d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("MustDropZone")));
+            Assert.Equal(2, d.Cards.SelectedMust.Count);
+        });
+
+    [Fact]
+    public void AShelfCard_IsAddedWithTheShelfsEdition_AndStaysOnTheShelf() =>
+        WithDesigner("name: Empty\ndeck: Red\nstake: White\n", d =>
+        {
+            d.Cards.SelectedEdition = "Negative";
+            Pump(20);
+            var shelf = d.Named("ItemGridBorder").GetVisualDescendants().OfType<FilterItemCard>()
+                .First(c => c.IsEffectivelyVisible && c.DataContext is FilterItem { Type: "Joker" });
+            var name = ((FilterItem)shelf.DataContext!).Name;
+
+            d.Drag(d.In(shelf), d.In(d.Named("MustDropZone")));
+            d.Drag(d.In(shelf), d.In(d.Named("ShouldDropZone")));
+
+            Assert.Equal(name, Assert.Single(d.Cards.SelectedMust).Name);
+            Assert.Equal(name, Assert.Single(d.Cards.SelectedShould).Name);
+            Assert.NotSame(d.Cards.SelectedMust[0], d.Cards.SelectedShould[0]);
+            Assert.Equal("Negative", d.Filter.BuildConfigFromCurrentState().Must[0].GetEditionString(), ignoreCase: true);
+        });
+
+    [Fact]
+    public void ADropOutsideEveryBox_ChangesNothing() =>
+        WithDesigner(Two, d =>
+        {
+            var before = d.Saved();
+            d.Drag(d.Card("MustDropZone", "Baron"), new Point(3, 3));
+            Assert.Equal(before, d.Saved());
+            Assert.False(d.Cards.SelectedMust[1].IsBeingDragged);
+        });
+
+    private const string Group =
+        "name: Drags\ndeck: Red\nstake: White\nshould:\n  - or:\n      - joker: Blueprint\n        antes: [2]\n      - joker: Baron\n    score: 5\n";
+
+    [Fact]
+    public void ClickingACardInAGroup_ChangesNothing() =>
+        WithDesigner(Group, d =>
+        {
+            var before = d.Saved();
+            var card = d.Card("ShouldDropZone", "Blueprint");
+            d.Window.MouseMove(card);
+            d.Window.MouseDown(card, MouseButton.Left);
+            d.Window.MouseUp(card, MouseButton.Left);
+            Pump(20);
+            Assert.Equal(before, d.Saved());
+        });
+
+    [Fact]
+    public void AGroup_IsDraggedByItsCardsToo() =>
+        WithDesigner(Group, d =>
+        {
+            d.Drag(d.Card("ShouldDropZone", "Blueprint"), d.In(d.Named("MustDropZone")));
+            Assert.Empty(d.Cards.SelectedShould);
+            var group = Assert.IsType<OrClause>(Assert.Single(d.Filter.BuildConfigFromCurrentState().Must));
+            Assert.Equal(2, group.Clauses.Length);
+            Assert.Equal([2], group.Clauses[0].GetAntes());
+        });
+
+    [Fact]
+    public void AGroupMadeInTheTray_TakesNothingFromTheShelfWhenItIsDropped() =>
+        WithDesigner(Two, d =>
+        {
+            d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("UnifiedTray")));
+            d.Cards.SelectedEdition = "Negative";
+            d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("ShouldDropZone")));
+            Assert.Equal(2, d.Cards.SelectedShould.Count);
+            Assert.DoesNotContain("egative", d.Saved());
+        });
+
+    [Fact]
+    public void ACardDroppedOnFavorites_BecomesOne_AndStaysInTheFilter() =>
+        WithDesigner(Two, d =>
+        {
+            var before = d.Saved();
+            var baron = d.Cards.AllJokers.First(c => c.Name == "Baron");
+            Assert.False(baron.IsFavorite);
+            d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("CategoryNav")));
+            try
+            {
+                Assert.True(baron.IsFavorite);
+                Assert.Equal(before, d.Saved());
+            }
+            finally
+            {
+                d.Cards.RemoveFromFavoritesCommand.Execute(baron);
+            }
+        });
+
+    [Fact]
+    public void BannedCards_GoToMustOnly_AndShareOneGroup() =>
+        WithDesigner(Two, d =>
+        {
+            d.Cards.UnifiedOperator.OperatorType = "BannedItems";
+            foreach (var name in new[] { "Baron", "Blueprint" })
+            {
+                d.Drag(d.Card("MustDropZone", name), d.In(d.Named("UnifiedTray")));
+                d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("ShouldDropZone")));
+                Assert.Single(d.Cards.UnifiedOperator.Children); // refused, so still in the tray
+                d.Drag(d.In(d.Named("UnifiedTray")), d.In(d.Named("MustDropZone")));
+                Assert.Empty(d.Cards.UnifiedOperator.Children);
+            }
+            var config = d.Filter.BuildConfigFromCurrentState();
+            Assert.Empty(config.Must);
+            Assert.Equal(2, config.MustNot.Count);
+            Assert.Single(d.Cards.SelectedMust);
+        });
+}

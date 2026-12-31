@@ -42,14 +42,6 @@
             <Setter Property="BorderThickness" Value="3"/>
         </Style> -->
 
-        <!-- Balatro-style highlight when dragging over -->
-        <Style Selector="Border.operator-card-container.drag-over">
-            <Setter Property="BorderBrush" Value="{StaticResource White}"/>
-            <Setter Property="BorderThickness" Value="3"/>
-            <Setter Property="MinWidth" Value="240"/>
-            <Setter Property="MinHeight" Value="180"/>
-        </Style>
-
         <!-- Operator header style -->
         <Style Selector="Border.operator-header">
             <Setter Property="Background" Value="{StaticResource Blue}"/>
@@ -126,8 +118,7 @@
                 BorderThickness="0"
                 CornerRadius="0,0,6,6"
                 MinHeight="111"
-                ClipToBounds="False"
-                DragDrop.AllowDrop="True">
+                ClipToBounds="False">
 
                 <Grid>
                     <!-- Less than 5 cards: simple side-by-side layout -->

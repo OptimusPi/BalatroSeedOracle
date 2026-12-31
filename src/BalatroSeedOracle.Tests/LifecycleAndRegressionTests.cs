@@ -111,15 +111,13 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 IsFavorite = true,
                 Score = 25,
                 MinCount = 2,
-                IsDebuffed = true,
-                IsInvertedFilter = true,
                 IsInBannedItemsTray = true,
                 Value = "Blueprint",
                 Label = "Negative Blueprint",
                 Antes = new[] { 1, 2, 3 },
             };
 
-            var clone = (FilterItem)cloneMethod.Invoke(null, new object?[] { source, null })!;
+            var clone = (FilterItem)cloneMethod.Invoke(null, new object?[] { source })!;
 
             Assert.NotSame(source, clone);
             Assert.Equal(source.Name, clone.Name);
@@ -138,8 +136,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(source.IsFavorite, clone.IsFavorite);
             Assert.Equal(source.Score, clone.Score);
             Assert.Equal(source.MinCount, clone.MinCount);
-            Assert.Equal(source.IsDebuffed, clone.IsDebuffed);
-            Assert.Equal(source.IsInvertedFilter, clone.IsInvertedFilter);
             Assert.Equal(source.IsInBannedItemsTray, clone.IsInBannedItemsTray);
             Assert.Equal(source.Value, clone.Value);
             Assert.Equal(source.Label, clone.Label);

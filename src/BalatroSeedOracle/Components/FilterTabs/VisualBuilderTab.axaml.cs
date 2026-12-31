@@ -33,7 +33,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
         private TopLevel? _topLevel;
         private bool _isDragging = false;
         private bool _isAnimating = false; // Track if rubber-band animation is playing
-        private bool _isDraggingTray = false; // Track if we're dragging an operator tray (disables drop acceptance on trays)
         private Avalonia.Point _dragStartPosition;
         private Avalonia.Point _dragOffset; // Offset from card origin to click point (maintains grab position)
         private Avalonia.Point _previousMousePosition; // Track previous frame position for velocity calculation
@@ -180,17 +179,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         private void SetupOperatorTray()
         {
-            if (UnifiedTray != null)
-            {
-                UnifiedTray.RemoveHandler(DragDrop.DragOverEvent, OnUnifiedTrayDragOver);
-                UnifiedTray.RemoveHandler(DragDrop.DragLeaveEvent, OnUnifiedTrayDragLeave);
-                UnifiedTray.RemoveHandler(DragDrop.DropEvent, OnUnifiedTrayDrop);
-                UnifiedTray.AddHandler(DragDrop.DragOverEvent, OnUnifiedTrayDragOver);
-                UnifiedTray.AddHandler(DragDrop.DragLeaveEvent, OnUnifiedTrayDragLeave);
-                UnifiedTray.AddHandler(DragDrop.DropEvent, OnUnifiedTrayDrop);
-                DebugLogger.Log("VisualBuilderTab", "Unified Tray drag/drop handlers attached");
-            }
-
             // Subscribe to UnifiedOperator.Children collection changes to update fanned layout
             if (DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
             {
@@ -750,54 +738,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
             }
         }
 
-        /// <summary>
-        /// Find if the cursor is over a FilterOperatorControl within a drop zone.
-        /// Returns the FilterOperatorItem if found, otherwise null.
-        /// </summary>
-        private Models.FilterOperatorItem? FindOperatorAtPosition(
-            Avalonia.Point cursorPos,
-            string zoneName,
-            ViewModels.FilterTabs.VisualBuilderTabViewModel vm
-        )
-        {
-            if (_topLevel == null)
-                return null;
-
-            // Get the appropriate collection based on zone
-            System.Collections.ObjectModel.ObservableCollection<Models.FilterItem>? collection =
-                zoneName switch
-                {
-                    "MustDropZone" => vm.SelectedMust,
-                    "ShouldDropZone" => vm.SelectedShould,
-                    _ => null,
-                };
-
-            if (collection == null)
-                return null;
-
-            // Find all FilterOperatorControls in the visual tree
-            var operators = collection.OfType<Models.FilterOperatorItem>();
-
-            foreach (var operatorItem in operators)
-            {
-                // Find all FilterOperatorControl visuals
-                var operatorControls = this.GetVisualDescendants()
-                    .OfType<Components.FilterOperatorControl>()
-                    .Where(c => c.DataContext == operatorItem);
-
-                foreach (var operatorControl in operatorControls)
-                {
-                    // Check if cursor is over this operator control
-                    if (IsPointOverControl(cursorPos, operatorControl, _topLevel))
-                    {
-                        return operatorItem;
-                    }
-                }
-            }
-
-            return null;
-        }
-
         private void RemoveDragOverClassExcept(Border? exceptZone)
         {
             // Keep overlay visible when dragging from drop zones
@@ -830,417 +770,20 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
             try
             {
-                DebugLogger.Log("VisualBuilderTab", "Manual drag operation released");
-
-                // Remove all visual feedback
                 RemoveDragOverClassExcept(null);
+                if (UnifiedTray != null)
+                    UnifiedTray.BorderThickness = new Avalonia.Thickness(2);
 
-                var vm =
-                    DataContext
-                    as BalatroSeedOracle.ViewModels.FilterTabs.VisualBuilderTabViewModel;
-                if (vm == null)
-                {
-                    DebugLogger.Log("VisualBuilderTab", "Drop failed - no ViewModel");
-                    return;
-                }
-
-                // Get cursor position and find which zone we dropped on
-                if (_topLevel == null)
-                {
-                    DebugLogger.Log("VisualBuilderTab", "Drop failed - no TopLevel");
-                    return;
-                }
-
-                var cursorPos = e.GetPosition(_topLevel);
-
-                Border? targetZone = null;
-                string? zoneName = null;
-
-                // Check if dropped on unified operator tray (only for FilterItem, NOT operators)
                 if (
-                    _draggedItem is not FilterOperatorItem
-                    && IsPointOverControl(cursorPos, UnifiedTray, _topLevel)
+                    DataContext is not ViewModels.FilterTabs.VisualBuilderTabViewModel vm
+                    || _topLevel is not { } topLevel
+                    || Drop(vm, _draggedItem, e.GetPosition(topLevel), topLevel)
                 )
-                {
-                    // Drop into unified tray
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"Dropped {_draggedItem.Name} into unified tray"
-                    );
+                    return;
 
-                    var itemCopy = CloneFilterItem(_draggedItem);
-
-                    vm.UnifiedOperator.Children.Add(itemCopy);
-
-                    // Reset tray border
-                    if (UnifiedTray != null)
-                        UnifiedTray.BorderThickness = new Avalonia.Thickness(2);
-
-                    return; // Early exit - handled
-                }
-
-                // Check if over the item grid first (return to shelf)
-                if (IsPointOverControl(cursorPos, ItemGridBorder, _topLevel))
-                {
-                    targetZone = ItemGridBorder;
-                    zoneName = "ItemGridBorder";
-                }
-                // Check if over drop zones - use proper hit testing instead of Y-position math
-                else if (
-                    DropZoneContainer != null
-                    && IsPointOverControl(cursorPos, DropZoneContainer, _topLevel)
-                )
-                {
-                    // Use direct hit testing on each drop zone (fixes bug where operator tray offset broke Y-position math)
-                    if (
-                        MustDropZone != null
-                        && IsPointOverControl(cursorPos, MustDropZone, _topLevel)
-                    )
-                    {
-                        zoneName = "MustDropZone";
-                        targetZone = MustDropZone;
-                        DebugLogger.Log("VisualBuilderTab", "✅ Over MUST drop zone (FILTER)");
-                    }
-                    else if (
-                        ShouldDropZone != null
-                        && IsPointOverControl(cursorPos, ShouldDropZone, _topLevel)
-                    )
-                    {
-                        zoneName = "ShouldDropZone";
-                        targetZone = ShouldDropZone;
-                        DebugLogger.Log("VisualBuilderTab", "✅ Over SHOULD drop zone (SCORING)");
-                    }
-                }
-
-                if (targetZone != null && zoneName != null)
-                {
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"✅ Dropping {_draggedItem.Name} into {zoneName}"
-                    );
-
-                    // Hide overlay after drop
-                    if (ReturnOverlay != null)
-                    {
-                        ReturnOverlay.IsVisible = false;
-                    }
-
-                    // A Banned Items box only lives in MUST. Refuse the drop here, before anything
-                    // below removes the box from its source zone, or the refusal would lose it.
-                    if (
-                        _draggedItem is Models.FilterOperatorItem { OperatorType: "BannedItems" }
-                        && zoneName == "ShouldDropZone"
-                    )
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            "🚫 BLOCKED: BannedItems cannot drop into SHOULD zone!"
-                        );
-                        await AnimateGhostBackToOrigin();
-                        return;
-                    }
-
-                    // SPECIAL CASE: ItemGridBorder (return to shelf) - remove from drop zone if dragging from one
-                    if (zoneName == "ItemGridBorder")
-                    {
-                        if (_sourceDropZone != null)
-                        {
-                            DebugLogger.Log(
-                                "VisualBuilderTab",
-                                $"↩️ RETURNING {_draggedItem.Name} from {_sourceDropZone} to shelf"
-                            );
-                            // RemoveItem finds the zone itself and also drops the parent's key and
-                            // config for the item, so a reload from the parent collections does
-                            // not bring it back.
-                            vm.RemoveItem(_draggedItem);
-                            vm.IsDragging = false;
-                            // Play trash sound (or card drop)
-                            SoundEffectService.Instance.PlayCardDrop();
-                        }
-                        else
-                        {
-                            DebugLogger.Log(
-                                "VisualBuilderTab",
-                                "Can't trash item from shelf (it was never added)"
-                            );
-                        }
-                    }
-                    // Check if we're dropping to the same zone we dragged from
-                    else if (_sourceDropZone != null && zoneName == _sourceDropZone)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Dropped to same zone - canceling (item stays where it was)"
-                        );
-                        // Item stays in original zone, collapse to that zone
-                        switch (zoneName)
-                        {
-                            case "MustDropZone":
-                                vm.IsDragging = false;
-                                break;
-                            case "ShouldDropZone":
-                                vm.IsDragging = false;
-                                break;
-                        }
-                    }
-                    else
-                    {
-                        // If dragging from a drop zone, remove from source first
-                        if (_sourceDropZone != null)
-                        {
-                            DebugLogger.Log(
-                                "VisualBuilderTab",
-                                $"Removing {_draggedItem.Name} from {_sourceDropZone}"
-                            );
-                            // Through RemoveItem, so the parent's key and config go with it (see above).
-                            vm.RemoveItem(_draggedItem);
-                        }
-
-                        // Play card drop sound
-                        SoundEffectService.Instance.PlayCardDrop();
-
-                        // Check if dropping onto an operator (nested drop zone)
-                        // DISABLED: Operators in drop zones are READ-ONLY
-                        // Users must drag operator back to top shelf to edit it
-                        var targetOperator = FindOperatorAtPosition(cursorPos, zoneName, vm);
-
-                        if (targetOperator != null && _draggedItem is not FilterOperatorItem)
-                        {
-                            // IMPORTANT: Only allow drops into TOP SHELF unified operator
-                            // Operators already in drop zones are READ-ONLY to prevent accidental "disappearing" items
-                            bool isUnifiedOperator = (targetOperator == vm.UnifiedOperator);
-
-                            if (isUnifiedOperator)
-                            {
-                                DebugLogger.Log(
-                                    "VisualBuilderTab",
-                                    $"📦 Adding {_draggedItem.Name} to unified {targetOperator.OperatorType} operator"
-                                );
-                                // Add to operator's children (top shelf staging area only)
-                                targetOperator.Children.Add(_draggedItem);
-                            }
-                            else
-                            {
-                                // Operator is in a drop zone (MUST/SHOULD/MUSTNOT) - treat as regular drop
-                                DebugLogger.Log(
-                                    "VisualBuilderTab",
-                                    $"⚠️ Operator in drop zone is READ-ONLY - dropping {_draggedItem.Name} next to it instead"
-                                );
-                                // Fall through to regular zone add logic below
-                                targetOperator = null; // Treat as if no operator was hit
-                            }
-                        }
-
-                        // Only process if we didn't add to tray operator above
-                        if (targetOperator == null)
-                        {
-                            if (_draggedItem is Models.FilterOperatorItem operatorItem)
-                            {
-                                DebugLogger.Log(
-                                    "VisualBuilderTab",
-                                    $"➕ Adding {_draggedItem.DisplayName} operator to {zoneName}"
-                                );
-
-                                // VALIDATION: BannedItems can ONLY drop into MUST zone
-                                if (
-                                    operatorItem.OperatorType == "BannedItems"
-                                    && zoneName == "ShouldDropZone"
-                                )
-                                {
-                                    DebugLogger.Log(
-                                        "VisualBuilderTab",
-                                        "🚫 BLOCKED: BannedItems cannot drop into SHOULD zone!"
-                                    );
-                                    // Animate rubber-band back to origin
-                                    await AnimateGhostBackToOrigin();
-                                    return;
-                                }
-
-                                // Check if this is the unified operator
-                                bool isUnifiedOperator = (operatorItem == vm.UnifiedOperator);
-
-                                // If it's the unified operator, create a COPY with its children
-                                Models.FilterItem itemToAdd = _draggedItem;
-                                if (isUnifiedOperator && operatorItem.Children.Count > 0)
-                                {
-                                    // Create a copy of the operator with deep copied children
-                                    var operatorCopy = new Models.FilterOperatorItem(
-                                        operatorItem.OperatorType
-                                    )
-                                    {
-                                        DisplayName = operatorItem.DisplayName,
-                                        Name = operatorItem.Name,
-                                        Type = operatorItem.Type,
-                                        Category = operatorItem.Category,
-                                    };
-
-                                    // Deep copy all children to avoid binding issues
-                                    foreach (var child in operatorItem.Children.ToList())
-                                    {
-                                        // BUG FIX: Re-fetch ItemImage based on Type for proper rendering
-                                        var spriteService = SpriteService.Instance;
-                                        var childImage = child.Type switch
-                                        {
-                                            "Joker" or "SoulJoker" or "CommonJoker" or "UncommonJoker" or "RareJoker" => spriteService.GetJokerImage(
-                                                child.Name,
-                                                child.Edition
-                                            ),
-                                            "SmallBlindTag" or "BigBlindTag" =>
-                                                spriteService.GetTagImage(child.Name),
-                                            "Voucher" => spriteService.GetVoucherImage(child.Name),
-                                            "Tarot" => spriteService.GetTarotImage(child.Name),
-                                            "Planet" => spriteService.GetPlanetCardImage(
-                                                child.Name
-                                            ),
-                                            "Spectral" => spriteService.GetSpectralImage(
-                                                child.Name
-                                            ),
-                                            "Boss" => spriteService.GetBossImage(child.Name),
-                                            _ => child.ItemImage, // Fallback to original if type unknown
-                                        };
-
-                                        var childCopy = CloneFilterItem(child, childImage);
-                                        operatorCopy.Children.Add(childCopy);
-
-                                        DebugLogger.Log(
-                                            "VisualBuilderTab",
-                                            $"  Deep-copied child: {child.Name} (Type={child.Type}, HasImage={childImage != null})"
-                                        );
-                                    }
-
-                                    itemToAdd = operatorCopy;
-                                    DebugLogger.Log(
-                                        "VisualBuilderTab",
-                                        $"Created operator copy with {operatorCopy.Children.Count} deep-copied children"
-                                    );
-                                }
-
-                                // MERGE LOGIC: Check if BannedItems tray already exists in MUST zone
-                                if (
-                                    operatorItem.OperatorType == "BannedItems"
-                                    && zoneName == "MustDropZone"
-                                )
-                                {
-                                    var existingBanned = vm
-                                        .SelectedMust.OfType<Models.FilterOperatorItem>()
-                                        .FirstOrDefault(x => x.OperatorType == "BannedItems");
-
-                                    if (existingBanned != null)
-                                    {
-                                        DebugLogger.Log(
-                                            "VisualBuilderTab",
-                                            $"🔀 MERGING BannedItems: Adding {operatorItem.Children.Count} items to existing BannedItems tray"
-                                        );
-
-                                        // Merge all children into existing BannedItems tray
-                                        foreach (var child in operatorItem.Children.ToList())
-                                        {
-                                            // Set IsInBannedItemsTray flag for debuffed overlay
-                                            child.IsInBannedItemsTray = true;
-                                            existingBanned.Children.Add(child);
-                                        }
-
-                                        // Clear the source tray
-                                        if (isUnifiedOperator)
-                                        {
-                                            operatorItem.Children.Clear();
-                                        }
-
-                                        vm.IsDragging = false;
-                                        // Don't add the operator - we merged into existing one
-                                        return; // Exit early, skip normal add logic
-                                    }
-                                }
-
-                                // Set IsInBannedItemsTray flag for all children if this is a BannedItems tray
-                                if (
-                                    itemToAdd is Models.FilterOperatorItem bannedOp
-                                    && bannedOp.OperatorType == "BannedItems"
-                                )
-                                {
-                                    foreach (var child in bannedOp.Children)
-                                    {
-                                        child.IsInBannedItemsTray = true;
-                                    }
-                                }
-
-                                // Add operator to zone (operators can't go inside operators)
-                                switch (zoneName)
-                                {
-                                    case "MustDropZone":
-                                        vm.AddToMustCommand.Execute(itemToAdd);
-                                        vm.IsDragging = false;
-                                        break;
-                                    case "ShouldDropZone":
-                                        vm.AddToShouldCommand.Execute(itemToAdd);
-                                        vm.IsDragging = false;
-                                        break;
-                                }
-
-                                // Clear the unified operator's children after copying them
-                                if (isUnifiedOperator)
-                                {
-                                    operatorItem.Children.Clear();
-                                    DebugLogger.Log(
-                                        "VisualBuilderTab",
-                                        $"Cleared unified operator {operatorItem.OperatorType} children after copying"
-                                    );
-                                }
-                            }
-                            else
-                            {
-                                // Create a COPY of the item to avoid sharing instances with the palette
-                                var itemCopy = CloneFilterItem(_draggedItem);
-
-                                // From the shelf, add the COPY (allows duplicates from shelf!). From
-                                // the other zone, move the card itself: it already belongs to the
-                                // builder, and its antes, score, min count and slots live on it.
-                                var itemToAdd = _sourceDropZone != null ? _draggedItem : itemCopy;
-                                switch (zoneName)
-                                {
-                                    case "MustDropZone":
-                                        vm.AddToMustCommand.Execute(itemToAdd);
-                                        vm.IsDragging = false;
-                                        break;
-                                    case "ShouldDropZone":
-                                        vm.AddToShouldCommand.Execute(itemToAdd);
-                                        vm.IsDragging = false;
-                                        break;
-                                }
-                            }
-                        }
-                    }
-                }
-                else
-                {
-                    DebugLogger.Log("VisualBuilderTab", "Drop cancelled - not over any drop zone");
-
-                    // IMPORTANT: Stop dragging BEFORE animation to prevent glitchy cursor following!
-                    _isDragging = false;
-
-                    // If this item came from a drop zone, animate back (it never left the collection)
-                    if (_sourceDropZone != null)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Drag from {_sourceDropZone} cancelled - item stays in original zone"
-                        );
-
-                        // BALATRO-STYLE: Animate back to show cancellation
-                        await AnimateGhostBackToOrigin();
-
-                        // Item was never removed, so no need to add it back!
-                    }
-                    else
-                    {
-                        // Item came from shelf - just animate back
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            "Returning to shelf with rubber band animation"
-                        );
-                        await AnimateGhostBackToOrigin();
-                    }
-                }
+                // Nowhere it can go: it slides back. It never left the box it came from.
+                _isDragging = false; // or the ghost would go on following the pointer
+                await AnimateGhostBackToOrigin();
             }
             finally
             {
@@ -1259,11 +802,107 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 }
 
                 _isDragging = false;
-                _isDraggingTray = false; // Re-enable drop acceptance on trays
                 _draggedItem = null;
                 _originalDragSource = null;
                 _sourceDropZone = null; // Clear the source zone
             }
+        }
+
+        /// <summary>
+        /// Put a dragged card or group where it was let go. A card in the filter is moved there as
+        /// it is; one from the shelf stays on the shelf and a copy is added. False when nothing
+        /// there takes it.
+        /// </summary>
+        private bool Drop(
+            ViewModels.FilterTabs.VisualBuilderTabViewModel vm,
+            Models.FilterItem dragged,
+            Avalonia.Point at,
+            TopLevel topLevel
+        )
+        {
+            bool Over(Control? control) => IsPointOverControl(at, control, topLevel);
+
+            var fromBox = _sourceDropZone != null;
+            var group = dragged as Models.FilterOperatorItem;
+
+            Models.FilterItem Take()
+            {
+                if (fromBox)
+                {
+                    vm.RemoveItem(dragged);
+                    return dragged;
+                }
+                var copy = CloneFilterItem(dragged);
+                vm.ApplyShelfSettings(copy);
+                return copy;
+            }
+
+            if (group is null && Over(UnifiedTray))
+            {
+                vm.UnifiedOperator.Children.Add(Take());
+            }
+            else if (group is null && Over(FavoritesDropOverlay))
+            {
+                vm.AddFavorite(dragged);
+            }
+            else if (Over(ItemGridBorder))
+            {
+                if (!fromBox)
+                    return false;
+                vm.RemoveItem(dragged);
+            }
+            else if (Over(MustDropZone) || Over(ShouldDropZone))
+            {
+                var must = Over(MustDropZone);
+                if (_sourceDropZone == (must ? "MustDropZone" : "ShouldDropZone"))
+                    return true; // it is there already
+                if (!must && group is { OperatorType: "BannedItems" })
+                    return false; // banned cards only make sense in Must
+
+                var box = must ? vm.SelectedMust : vm.SelectedShould;
+                if (group is not null && group == vm.UnifiedOperator)
+                    DropTray(group, box);
+                else
+                    box.Add(Take());
+            }
+            else
+            {
+                return false;
+            }
+
+            SoundEffectService.Instance.PlayCardDrop();
+            return true;
+        }
+
+        /// <summary>Move the tray's cards into a box, as a group of their own; the tray is then empty.</summary>
+        private static void DropTray(
+            Models.FilterOperatorItem tray,
+            System.Collections.ObjectModel.ObservableCollection<Models.FilterItem> box
+        )
+        {
+            var cards = tray.Children.ToList();
+            tray.Children.Clear();
+
+            // All banned cards are in one group.
+            var banned = tray.OperatorType == "BannedItems";
+            var group = banned
+                ? box.OfType<Models.FilterOperatorItem>().FirstOrDefault(g => g.OperatorType == "BannedItems")
+                : null;
+            var isNew = group is null;
+            group ??= new Models.FilterOperatorItem(tray.OperatorType)
+            {
+                DisplayName = tray.DisplayName,
+                Name = tray.Name,
+                Type = tray.Type,
+                Category = tray.Category,
+            };
+            foreach (var card in cards)
+            {
+                card.IsInBannedItemsTray = banned;
+                group.Children.Add(card);
+            }
+            if (isNew)
+                box.Add(group);
         }
 
         private async Task AnimateGhostBackToOrigin()
@@ -1788,10 +1427,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
             HideAllDropZoneOverlays();
         }
 
-        private static Models.FilterItem CloneFilterItem(
-            Models.FilterItem source,
-            IImage? overrideImage = null
-        )
+        private static Models.FilterItem CloneFilterItem(Models.FilterItem source)
         {
             return new Models.FilterItem
             {
@@ -1800,7 +1436,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 Category = source.Category,
                 DisplayName = source.DisplayName,
                 ItemKey = source.ItemKey,
-                ItemImage = overrideImage ?? source.ItemImage,
+                ItemImage = source.ItemImage,
                 IsFavorite = source.IsFavorite,
                 Status = source.Status,
                 Value = source.Value,
@@ -1815,8 +1451,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 Seal = source.Seal,
                 Stickers =
                     source.Stickers != null ? new List<string>(source.Stickers) : null,
-                IsDebuffed = source.IsDebuffed,
-                IsInvertedFilter = source.IsInvertedFilter,
                 IsInBannedItemsTray = source.IsInBannedItemsTray,
                 Clause = source.Clause,
             };
@@ -1840,9 +1474,9 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 ShouldDropOverlay.IsVisible =
                     (excludeZone != "ShouldDropZone") && !isDraggingBannedItems;
 
-            // Always show Favorites overlay during drag
+            // A card can be a favorite; a group can't.
             if (FavoritesDropOverlay != null)
-                FavoritesDropOverlay.IsVisible = true;
+                FavoritesDropOverlay.IsVisible = _draggedItem is not FilterOperatorItem;
         }
 
         /// <summary>
@@ -1933,7 +1567,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
             // Start dragging the unified operator with its children
             _draggedItem = vm.UnifiedOperator;
             _isDragging = true;
-            _isDraggingTray = true; // Disable drop acceptance on trays while dragging
             _originalDragSource = sender as Control;
             _sourceDropZone = null; // From tray, not a drop zone
 
@@ -1976,96 +1609,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
             ShowDropZoneOverlays();
 
             e.Handled = true;
-        }
-
-        /// <summary>
-        /// Handle drag over unified tray - allow dropping items INTO the tray
-        /// </summary>
-        private void OnUnifiedTrayDragOver(object? sender, DragEventArgs e)
-        {
-            // Keep drop zone overlays visible - hiding them creates erratic flickering
-
-            // DISABLE drop acceptance if we're currently dragging a tray (prevents confusing "aim while editing" UX)
-            if (_isDraggingTray)
-            {
-                e.DragEffects = DragDropEffects.None;
-                e.Handled = true;
-                return;
-            }
-
-            // Allow regular items OR operators being moved back from drop zones
-            if (_draggedItem != null)
-            {
-                bool canDrop =
-                    (_draggedItem is not FilterOperatorItem)
-                    || (
-                        _draggedItem is FilterOperatorItem && !string.IsNullOrEmpty(_sourceDropZone)
-                    );
-
-                if (canDrop)
-                {
-                    e.DragEffects = DragDropEffects.Copy;
-
-                    // ONLY highlight if dragging FROM a drop zone (editing an existing operator)
-                    // Do NOT highlight when dragging from shelf (building new operator)
-                    if (sender is Border border && !string.IsNullOrEmpty(_sourceDropZone))
-                    {
-                        border.BorderThickness = new Avalonia.Thickness(3);
-                    }
-                }
-                else
-                {
-                    e.DragEffects = DragDropEffects.None;
-                }
-            }
-            else
-            {
-                e.DragEffects = DragDropEffects.None;
-            }
-            e.Handled = true;
-        }
-
-        /// <summary>
-        /// Handle drag leave from unified tray - reset visual state
-        /// </summary>
-        private void OnUnifiedTrayDragLeave(object? sender, DragEventArgs e)
-        {
-            // Overlays stay visible during drag - no need to restore
-
-            // Reset border thickness
-            if (sender is Border border)
-            {
-                border.BorderThickness = new Avalonia.Thickness(2);
-            }
-            e.Handled = true;
-        }
-
-        /// <summary>
-        /// Handle dropping an item INTO the unified tray
-        /// </summary>
-        private void OnUnifiedTrayDrop(object? sender, DragEventArgs e)
-        {
-            // Reset visual feedback
-            if (sender is Border border)
-            {
-                border.BorderThickness = new Avalonia.Thickness(2);
-            }
-
-            var vm = DataContext as ViewModels.FilterTabs.VisualBuilderTabViewModel;
-            if (vm == null || _draggedItem == null)
-                return;
-
-            // Only allow regular FilterItems (not operators)
-            if (_draggedItem is not FilterOperatorItem)
-            {
-                DebugLogger.Log("VisualBuilderTab", $"Adding {_draggedItem.Name} to unified tray");
-
-                // Add a COPY of the item to the tray (so users can add same item multiple times)
-                var itemCopy = CloneFilterItem(_draggedItem);
-
-                vm.UnifiedOperator.Children.Add(itemCopy);
-                e.Handled = true;
-            }
         }
 
         #endregion

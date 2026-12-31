@@ -1060,15 +1060,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 // A failure goes to whoever opens the filter: part of it, shown as if it were
                 // all, would be saved over the rest.
-                visualVm.BeginFilterLoad();
-                try
-                {
-                    FillVisualBuilder(visualVm);
-                }
-                finally
-                {
-                    visualVm.EndFilterLoad();
-                }
+                FillVisualBuilder(visualVm);
             }
             return Task.CompletedTask;
         }

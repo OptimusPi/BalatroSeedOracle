@@ -100,30 +100,7 @@ namespace BalatroSeedOracle.Views
             _shaderBackground = _background as BalatroShaderBackground;
             _mainContent = MainContent;
             _volumePopup = VolumePopup;
-
-            if (_modalContainer != null)
-            {
-                _modalContainer.AddHandler(
-                    DragDrop.DragOverEvent,
-                    OnModalContainerDragOver,
-                    RoutingStrategies.Tunnel | RoutingStrategies.Bubble,
-                    true
-                );
-                _modalContainer.AddHandler(
-                    DragDrop.DropEvent,
-                    OnModalContainerDrop,
-                    RoutingStrategies.Tunnel | RoutingStrategies.Bubble,
-                    true
-                );
-            }
         }
-
-        private void OnModalContainerDragOver(object? sender, DragEventArgs e)
-        {
-            e.DragEffects = DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link;
-        }
-
-        private void OnModalContainerDrop(object? sender, DragEventArgs e) { }
 
         private void WireViewModelEvents()
         {

@@ -404,48 +404,6 @@ namespace BalatroSeedOracle.Models
             }
         }
 
-        // Debuffed state (for inverted filter logic - "must NOT have this")
-        private bool _isDebuffed;
-        public bool IsDebuffed
-        {
-            get => _isDebuffed;
-            set
-            {
-                if (_isDebuffed != value)
-                {
-                    _isDebuffed = value;
-                    OnPropertyChanged();
-                    OnPropertyChanged(nameof(DebuffedImage));
-                }
-            }
-        }
-
-        public IImage? DebuffedImage
-        {
-            get
-            {
-                if (!IsDebuffed)
-                    return null;
-
-                return Services.SpriteService.Instance.GetEditionImage("debuffed");
-            }
-        }
-
-        // Inverted filter flag (used for filter export logic)
-        private bool _isInvertedFilter;
-        public bool IsInvertedFilter
-        {
-            get => _isInvertedFilter;
-            set
-            {
-                if (_isInvertedFilter != value)
-                {
-                    _isInvertedFilter = value;
-                    OnPropertyChanged();
-                }
-            }
-        }
-
         // Banned Items tray flag (shows debuffed overlay when inside BannedItems operator)
         private bool _isInBannedItemsTray;
         public bool IsInBannedItemsTray

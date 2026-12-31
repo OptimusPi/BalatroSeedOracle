@@ -28,33 +28,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private Task? _autoSaveTask;
         private const int AutoSaveDebounceMs = 500;
 
-        // Prevent JSON auto-generation during filter load
-        private bool _isLoadingFilter = false;
-
-        /// <summary>
-        /// Enable loading mode to prevent JSON auto-generation during filter load
-        /// </summary>
-        public void BeginFilterLoad()
-        {
-            _isLoadingFilter = true;
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                "🔒 Filter loading started - JSON auto-generation disabled"
-            );
-        }
-
-        /// <summary>
-        /// Disable loading mode to re-enable JSON auto-generation
-        /// </summary>
-        public void EndFilterLoad()
-        {
-            _isLoadingFilter = false;
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                "🔓 Filter loading complete - JSON auto-generation enabled"
-            );
-        }
-
         [ObservableProperty]
         private string _autoSaveStatus = "";
 
@@ -220,13 +193,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         // Unified Operator Tray - single tray that toggles between OR and AND modes
         public FilterOperatorItem UnifiedOperator { get; }
 
-        // Selected items - these should sync with parent
+        // The cards in the two boxes. The filter is built from these; banned cards are a group in Must.
         public ObservableCollection<FilterItem> SelectedMust { get; }
         public ObservableCollection<FilterItem> SelectedShould { get; }
-        public ObservableCollection<FilterItem> SelectedMustNot { get; }
-
-        // Item configurations
-        public Dictionary<string, ItemConfig> ItemConfigs { get; }
 
         public VisualBuilderTabViewModel(FiltersModalViewModel? parentViewModel = null)
         {
@@ -337,26 +306,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             SelectedMust = new ObservableCollection<FilterItem>();
             SelectedShould = new ObservableCollection<FilterItem>();
-            SelectedMustNot = new ObservableCollection<FilterItem>();
-
-            // Initialize operator trays
-
-            ItemConfigs = new Dictionary<string, ItemConfig>();
 
             // Subscribe to collection changes for auto-save
             SelectedMust.CollectionChanged += OnZoneCollectionChanged;
             SelectedShould.CollectionChanged += OnZoneCollectionChanged;
-            SelectedMustNot.CollectionChanged += OnZoneCollectionChanged;
 
             // Initialize commands
-            AddToMustCommand = new RelayCommand<FilterItem>(AddToMust);
-            AddToShouldCommand = new RelayCommand<FilterItem>(AddToShould);
-            AddToMustNotCommand = new RelayCommand<FilterItem>(AddToMustNot);
-
-            RemoveFromMustCommand = new RelayCommand<FilterItem>(RemoveFromMust);
-            RemoveFromShouldCommand = new RelayCommand<FilterItem>(RemoveFromShould);
-            RemoveFromMustNotCommand = new RelayCommand<FilterItem>(RemoveFromMustNot);
-
             ToggleOperatorCommand = new RelayCommand(ToggleOperator);
             ClearTrayCommand = new RelayCommand(ClearTray);
 
@@ -403,18 +358,17 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private void ApplyPersistedFavorites()
         {
             var favs = Services.FavoritesService.Instance;
-            foreach (var group in new[]
+            foreach (var item in AllCards)
+                item.IsFavorite = favs.IsFavorite(item.ItemKey);
+        }
+
+        /// <summary>Every card the shelf can show.</summary>
+        private IEnumerable<FilterItem> AllCards =>
+            new[]
             {
                 AllJokers, AllTags, AllVouchers, AllTarots, AllPlanets,
                 AllSpectrals, AllBosses, AllWildcards, AllStandardCards,
-            })
-            {
-                foreach (var item in group)
-                {
-                    item.IsFavorite = favs.IsFavorite(item.ItemKey);
-                }
-            }
-        }
+            }.SelectMany(group => group);
 
         [RelayCommand]
         private void AddToFavorites(FilterItem? item)
@@ -802,14 +756,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         #region Commands
 
-        public ICommand AddToMustCommand { get; }
-        public ICommand AddToShouldCommand { get; }
-        public ICommand AddToMustNotCommand { get; }
-
-        public ICommand RemoveFromMustCommand { get; }
-        public ICommand RemoveFromShouldCommand { get; }
-        public ICommand RemoveFromMustNotCommand { get; }
-
         // Unified Operator commands
         public ICommand ToggleOperatorCommand { get; }
         public ICommand ClearTrayCommand { get; }
@@ -819,267 +765,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         #endregion
 
         #region Command Implementations
-
-        private void AddToMust(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToMust", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToMust",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}, ItemImage={item.ItemImage is not null}, DisplayName={item.DisplayName}, ItemType={item.GetType().Name}"
-            );
-
-            // Set IsInvertedFilter based on IsDebuffed state
-            // Debuffed items (red X) in MUST zone = "Must NOT have this"
-            item.IsInvertedFilter = item.IsDebuffed;
-
-            DebugLogger.Log(
-                "AddToMust",
-                $"IsDebuffed={item.IsDebuffed}, IsInvertedFilter={item.IsInvertedFilter}"
-            );
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedMust.Add(item);
-
-            DebugLogger.Log("AddToMust", $"SelectedMust count after add: {SelectedMust.Count}");
-
-            // Log all items in collection for debugging
-            for (int i = 0; i < SelectedMust.Count; i++)
-            {
-                var existingItem = SelectedMust[i];
-                DebugLogger.Log(
-                    "AddToMust",
-                    $"  [{i}] {existingItem.Name} (Type={existingItem.GetType().Name}, Image={existingItem.ItemImage is not null}, Display={existingItem.DisplayName})"
-                );
-            }
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedMust));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Special handling for operators
-                if (item is FilterOperatorItem operatorItem)
-                {
-                    // If this is the unified operator, use it as-is with its children
-                    if (operatorItem == UnifiedOperator)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Adding unified operator ({operatorItem.OperatorType}) with {operatorItem.Children.Count} children"
-                        );
-                    }
-
-                    SyncOperatorToParent(operatorItem, "Must");
-                }
-                else
-                {
-                    var itemKey = _parentViewModel.GenerateNextItemKey();
-                    var itemConfig = new ItemConfig
-                    {
-                        ItemKey = itemKey,
-                        ItemType = item.Type,
-                        ItemName = item.Name,
-                    };
-
-                    // Phase 3: Apply currently selected edition/stickers/seal
-                    ApplyEditionStickersSeal(itemConfig, item);
-
-                    _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                    _parentViewModel.SelectedMust.Add(itemKey);
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to MUST");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToShould(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToShould", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToShould",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}, ItemImage={item.ItemImage is not null}, DisplayName={item.DisplayName}"
-            );
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedShould.Add(item);
-
-            DebugLogger.Log(
-                "AddToShould",
-                $"SelectedShould count after add: {SelectedShould.Count}"
-            );
-
-            // Log all items in collection for debugging
-            for (int i = 0; i < SelectedShould.Count; i++)
-            {
-                var existingItem = SelectedShould[i];
-                DebugLogger.Log(
-                    "AddToShould",
-                    $"  [{i}] {existingItem.Name} (Image={existingItem.ItemImage is not null}, Display={existingItem.DisplayName})"
-                );
-            }
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedShould));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Special handling for operators
-                if (item is FilterOperatorItem operatorItem)
-                {
-                    // If this is the unified operator, use it as-is with its children
-                    if (operatorItem == UnifiedOperator)
-                    {
-                        DebugLogger.Log(
-                            "VisualBuilderTab",
-                            $"Adding unified operator ({operatorItem.OperatorType}) with {operatorItem.Children.Count} children"
-                        );
-                    }
-
-                    SyncOperatorToParent(operatorItem, "Should");
-                }
-                else
-                {
-                    var itemKey = _parentViewModel.GenerateNextItemKey();
-                    var itemConfig = new ItemConfig
-                    {
-                        ItemKey = itemKey,
-                        ItemType = item.Type,
-                        ItemName = item.Name,
-                    };
-
-                    // Phase 3: Apply currently selected edition/stickers/seal
-                    ApplyEditionStickersSeal(itemConfig, item);
-
-                    _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                    _parentViewModel.SelectedShould.Add(itemKey);
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to SHOULD");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void RemoveFromMust(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedMust.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedMust);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from MUST");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void RemoveFromShould(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedShould.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedShould);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from SHOULD");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToMustNot(FilterItem? item)
-        {
-            if (item is null)
-            {
-                DebugLogger.Log("AddToMustNot", "Item is null, returning");
-                return;
-            }
-
-            DebugLogger.Log(
-                "AddToMustNot",
-                $"Adding item: Name={item.Name}, Type={item.Type}, Category={item.Category}"
-            );
-
-            // Set inverted filter flag for MUST NOT items
-            item.IsInvertedFilter = true;
-
-            // ALLOW DUPLICATES: Same item can be added multiple times with different configs
-            SelectedMustNot.Add(item);
-
-            DebugLogger.Log(
-                "AddToMustNot",
-                $"SelectedMustNot count after add: {SelectedMustNot.Count}"
-            );
-
-            // Force UI refresh
-            OnPropertyChanged(nameof(SelectedMustNot));
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null)
-            {
-                // Create item config for MUST NOT item
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-                _parentViewModel.SelectedMustNot.Add(itemKey);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to MUST NOT");
-        }
-
-        private void RemoveFromMustNot(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            SelectedMustNot.Remove(item);
-
-            // Sync with parent ViewModel - remove from parent collections
-            if (_parentViewModel is not null)
-            {
-                RemoveItemFromParent(item, _parentViewModel.SelectedMustNot);
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from MUST NOT");
-
-            // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
 
         /// <summary>
         /// Toggles the unified operator between OR and AND modes
@@ -1123,138 +808,21 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from unified tray");
         }
 
-        /// <summary>
-        /// Clears every card from the Must box (issue #14: per-box clear). Goes through
-        /// RemoveFromMust so the parent filter's collections and ItemConfigs stay in sync.
-        /// </summary>
         [RelayCommand]
-        private void ClearMust()
-        {
-            foreach (var item in SelectedMust.ToList())
-                RemoveFromMust(item);
-        }
+        private void ClearMust() => SelectedMust.Clear();
+
+        [RelayCommand]
+        private void ClearShould() => SelectedShould.Clear();
 
         /// <summary>
-        /// Clears every card from the Should box (issue #14: per-box clear).
-        /// </summary>
-        [RelayCommand]
-        private void ClearShould()
-        {
-            foreach (var item in SelectedShould.ToList())
-                RemoveFromShould(item);
-        }
-
-        /// <summary>
-        /// Clears the whole filter: Must, Should, Must Not and the operator tray (issue #14: Start Over).
+        /// Clears the whole filter: Must, Should and the operator tray (issue #14: Start Over).
         /// </summary>
         [RelayCommand]
         private void ClearAll()
         {
-            ClearMust();
-            ClearShould();
-            foreach (var item in SelectedMustNot.ToList())
-                RemoveFromMustNot(item);
+            SelectedMust.Clear();
+            SelectedShould.Clear();
             UnifiedOperator.Children.Clear();
-        }
-
-        /// <summary>
-        /// Removes an item from the parent's collections and ItemConfigs
-        /// </summary>
-        private void RemoveItemFromParent(
-            FilterItem item,
-            ObservableCollection<string> parentCollection
-        )
-        {
-            if (_parentViewModel is null)
-                return;
-
-            // Find the item key in parent's ItemConfigs
-            var itemKey = _parentViewModel
-                .ItemConfigs.FirstOrDefault(kvp =>
-                    kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                )
-                .Key;
-
-            if (!string.IsNullOrEmpty(itemKey))
-            {
-                // Remove from parent's collection
-                parentCollection.Remove(itemKey);
-
-                // Remove from parent's ItemConfigs
-                _parentViewModel.ItemConfigs.Remove(itemKey);
-
-                DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from parent collection");
-            }
-        }
-
-        /// <summary>
-        /// Syncs a FilterOperatorItem to the parent's collections as a single operator with nested children.
-        /// Creates a single ItemConfig with OperatorType and Children properties.
-        /// </summary>
-        private void SyncOperatorToParent(FilterOperatorItem operatorItem, string targetZone)
-        {
-            if (_parentViewModel is null)
-                return;
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Syncing {operatorItem.OperatorType} operator with {operatorItem.Children.Count} children to {targetZone}"
-            );
-
-            // Create a single ItemConfig representing the operator with its children
-            var itemKey = _parentViewModel.GenerateNextItemKey();
-            var operatorConfig = new ItemConfig
-            {
-                ItemKey = itemKey,
-                ItemType = "Operator",
-                ItemName = operatorItem.OperatorType,
-                OperatorType = operatorItem.OperatorType,
-                Mode = operatorItem.OperatorType == "OR" ? "Max" : null,
-                Children = new List<ItemConfig>(),
-            };
-
-            // Convert each child FilterItem to an ItemConfig
-            foreach (var child in operatorItem.Children)
-            {
-                var childConfig = new ItemConfig { ItemType = child.Type, ItemName = child.Name };
-
-                // CRITICAL FIX: Preserve edition, stickers, seals from the FilterItem
-                ApplyEditionStickersSeal(childConfig, child);
-
-                operatorConfig.Children.Add(childConfig);
-            }
-
-            // Store the operator config
-            _parentViewModel.ItemConfigs[itemKey] = operatorConfig;
-
-            // Add to the zone where the user dropped it
-            var targetCollection = targetZone switch
-            {
-                "Must" => _parentViewModel.SelectedMust,
-                "Should" => _parentViewModel.SelectedShould,
-                // MustNot removed - use IsInvertedFilter flag instead
-                _ => null,
-            };
-
-            if (targetCollection is not null)
-            {
-                targetCollection.Add(itemKey);
-            }
-        }
-
-        /// <summary>
-        /// Notifies the JSON Editor tab to auto-update when Visual Builder changes
-        /// </summary>
-        private void NotifyJsonEditorOfChanges()
-        {
-            // Skip auto-generation during initial filter load to prevent overwriting loaded JSON
-            if (_isLoadingFilter)
-                return;
-
-            if (_parentViewModel?.YAMLEditorTab is JamlEditorTabViewModel yamlVm)
-            {
-                yamlVm.AutoGenerateFromVisual();
-            }
         }
 
         #endregion
@@ -1974,63 +1542,20 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             RefreshFilteredItems();
         }
 
-        public void RemoveItem(FilterItem item)
+        /// <summary>Take a card or group out of the box it is in.</summary>
+        [RelayCommand]
+        public void RemoveItem(FilterItem? item)
         {
-            // Find which zone the item is in and get its index BEFORE removing
-            string? sourceZone = null;
-            string? itemKeyToRemove = null;
-            int itemIndex = -1;
+            if (item is not null && !SelectedMust.Remove(item))
+                SelectedShould.Remove(item);
+        }
 
-            // Check MUST zone
-            itemIndex = SelectedMust.IndexOf(item);
-            if (itemIndex >= 0)
-            {
-                sourceZone = "MUST";
-                if (_parentViewModel is not null && itemIndex < _parentViewModel.SelectedMust.Count)
-                {
-                    itemKeyToRemove = _parentViewModel.SelectedMust[itemIndex];
-                }
-                SelectedMust.RemoveAt(itemIndex);
-            }
-            // Check SHOULD zone
-            else
-            {
-                itemIndex = SelectedShould.IndexOf(item);
-                if (itemIndex >= 0)
-                {
-                    sourceZone = "SHOULD";
-                    if (
-                        _parentViewModel is not null
-                        && itemIndex < _parentViewModel.SelectedShould.Count
-                    )
-                    {
-                        itemKeyToRemove = _parentViewModel.SelectedShould[itemIndex];
-                    }
-                    SelectedShould.RemoveAt(itemIndex);
-                }
-            }
-
-            // Remove associated config and sync with parent
-            if (!string.IsNullOrEmpty(itemKeyToRemove) && _parentViewModel is not null)
-            {
-                ItemConfigs.Remove(itemKeyToRemove);
-                _parentViewModel.ItemConfigs.Remove(itemKeyToRemove);
-
-                // Remove from parent's zone collections (only the specific zone)
-                if (sourceZone == "MUST")
-                {
-                    _parentViewModel.SelectedMust.Remove(itemKeyToRemove);
-                }
-                else if (sourceZone == "SHOULD")
-                {
-                    _parentViewModel.SelectedShould.Remove(itemKeyToRemove);
-                }
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Removed item: {item.Name} from {sourceZone ?? "UNKNOWN"} zone"
-            );
+        /// <summary>Make a favorite of a dropped card: the shelf's own card of that name and kind.</summary>
+        public void AddFavorite(FilterItem card)
+        {
+            var onShelf = AllCards.FirstOrDefault(c => c.Name == card.Name && c.Type == card.Type);
+            if (onShelf is { IsFavorite: false })
+                AddToFavorites(onShelf);
         }
 
         #endregion
@@ -2387,15 +1912,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     }
 
                     item.Stickers = stickers.Count > 0 ? stickers : null;
-
-                    // Also update ItemConfig if it exists (for when item gets dropped to zones)
-                    if (
-                        _parentViewModel is not null
-                        && _parentViewModel.ItemConfigs.TryGetValue(item.ItemKey, out var config)
-                    )
-                    {
-                        config.Stickers = item.Stickers;
-                    }
                 }
             }
 
@@ -2404,15 +1920,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         }
 
         /// <summary>
-        /// Applies the currently selected edition, stickers, and seal to an ItemConfig
-        /// Called when an item is added to a drop zone
-        /// Respects Eternal restrictions for specific jokers
+        /// Give a card taken from the shelf the edition, stickers and seal chosen there. Only then:
+        /// a card already in the filter keeps what it has, wherever it is moved.
         /// </summary>
-        private void ApplyEditionStickersSeal(ItemConfig config, FilterItem item)
+        public void ApplyShelfSettings(FilterItem item)
         {
-            // Apply Edition. A card that already carries one (moved between zones, set in its
-            // config popup, a favorite with its own) keeps it, so the stored config matches the
-            // card on screen; otherwise the shelf's selection applies.
+            // Apply Edition. A card that already carries one (a favorite with its own) keeps it.
             var edition =
                 !string.IsNullOrEmpty(item.Edition) && item.Edition != "None"
                     ? item.Edition.ToLowerInvariant()
@@ -2421,12 +1934,11 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         : null;
             if (edition is not null)
             {
-                config.Edition = edition;
-                item.Edition = config.Edition; // CRITICAL: Update item to trigger EditionImage binding
+                item.Edition = edition;
 
                 // For Negative edition, reload the base ItemImage from negative sprite sheet
                 if (
-                    config.Edition == "negative"
+                    edition == "negative"
                     && (item.Type == "Joker" || item.Type == "SoulJoker")
                 )
                 {
@@ -2459,8 +1971,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 "Canio",
             };
 
-            // Which stickers the card asks for: its own when it already carries some (a move, a
-            // popup-configured card, a favorite), else the shelf toggles. The one rule set below
+            // Which stickers the card asks for: its own when it already carries some (a favorite),
+            // else the shelf toggles. The one rule set below
             // applies either way, so a shelf card carrying Perishable and Rental together lands
             // in the zone, and in the filter, with Perishable only.
             bool wantPerishable, wantEternal, wantRental;
@@ -2504,22 +2016,11 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             }
 
             // null when none, so a card whose own stickers were all invalid is cleaned up too.
-            config.Stickers = stickers.Any() ? stickers : null;
-            item.Stickers = config.Stickers; // CRITICAL: Update item to trigger sticker image bindings
+            item.Stickers = stickers.Count > 0 ? stickers : null;
 
             // Apply Seal (for StandardCards only); the card's own seal wins, as above.
-            if (item.Type == "StandardCard")
-            {
-                config.Seal =
-                    !string.IsNullOrEmpty(item.Seal) && item.Seal != "None" ? item.Seal
-                    : SelectedSeal != "None" ? SelectedSeal
-                    : null;
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Applied edition={config.Edition}, stickers=[{string.Join(",", config.Stickers ?? new List<string>())}], seal={config.Seal} to {item.Name}"
-            );
+            if (item.Type == "StandardCard" && string.IsNullOrEmpty(item.Seal) && SelectedSeal != "None")
+                item.Seal = SelectedSeal;
         }
 
         #endregion
@@ -2578,7 +2079,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             SelectedMust.CollectionChanged -= OnZoneCollectionChanged;
             SelectedShould.CollectionChanged -= OnZoneCollectionChanged;
-            SelectedMustNot.CollectionChanged -= OnZoneCollectionChanged;
         }
 
         #endregion

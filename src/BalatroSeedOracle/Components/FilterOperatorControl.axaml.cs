@@ -14,9 +14,6 @@ namespace BalatroSeedOracle.Components
 {
     public partial class FilterOperatorControl : UserControl
     {
-        private static readonly DataFormat<FilterItem> FilterItemFormat =
-            DataFormat.CreateInProcessFormat<FilterItem>("BalatroSeedOracle.FilterItem");
-
         // Tracked separately from DataContext so a reassignment unsubscribes the actual
         // previous item's Children collection instead of leaking a subscription to it.
         private FilterOperatorItem? _subscribedOperatorItem;
@@ -26,20 +23,6 @@ namespace BalatroSeedOracle.Components
             InitializeComponent();
 
             Helpers.DebugLogger.Log("FilterOperatorControl", "Constructor called");
-
-            // Set up drag-drop handlers for the child drop zone
-            if (ChildrenDropZone != null)
-            {
-                ChildrenDropZone.AddHandler(DragDrop.DragOverEvent, OnChildrenDragOver);
-                ChildrenDropZone.AddHandler(DragDrop.DropEvent, OnChildrenDrop);
-                ChildrenDropZone.AddHandler(DragDrop.DragLeaveEvent, OnChildrenDragLeave);
-            }
-
-            // Make the entire container draggable by clicking the header
-            if (OperatorHeader != null)
-            {
-                OperatorHeader.PointerPressed += OnHeaderPointerPressed;
-            }
 
             // Set up the operator control
             DataContextChanged += (s, e) =>
@@ -78,62 +61,6 @@ namespace BalatroSeedOracle.Components
                     );
                 }
             };
-
-            // Attach to visual tree to set up card drag handlers
-            this.AttachedToVisualTree += (s, e) => SetupCardDragHandlers();
-        }
-
-        private void SetupCardDragHandlers()
-        {
-            if (ChildrenItemsControl == null)
-                return;
-
-            // Add pointer handlers to enable dragging individual cards (remove first to avoid duplicates)
-            ChildrenItemsControl.RemoveHandler(PointerPressedEvent, OnCardPointerPressed);
-            ChildrenItemsControl.AddHandler(
-                PointerPressedEvent,
-                OnCardPointerPressed,
-                handledEventsToo: true
-            );
-        }
-
-        private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
-        {
-            // Let the event bubble up - operators in drop zones need to be draggable
-            // Parent handlers (OnDropZoneItemPointerPressed, OnTrayOrPointerPressed) will handle dragging
-        }
-
-        private async void OnCardPointerPressed(object? sender, PointerPressedEventArgs e)
-        {
-            try
-            {
-                // Find the card that was clicked
-                var point = e.GetCurrentPoint(this);
-                if (!point.Properties.IsLeftButtonPressed)
-                    return;
-
-                // Walk up the visual tree to find the Border container
-                var source = e.Source as Visual;
-                while (source != null)
-                {
-                    if (source is Border border && border.DataContext is FilterItem item)
-                    {
-                        var dt = new DataTransfer();
-                        dt.Add(DataTransferItem.Create(FilterItemFormat, item));
-                        await DragDrop.DoDragDropAsync(e, dt, DragDropEffects.Move);
-                        e.Handled = true;
-                        return;
-                    }
-                    source = source.GetVisualParent();
-                }
-            }
-            catch (Exception ex)
-            {
-                Helpers.DebugLogger.LogError(
-                    "FilterOperatorControl",
-                    $"OnCardPointerPressed: {ex.Message}"
-                );
-            }
         }
 
         protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -291,80 +218,6 @@ namespace BalatroSeedOracle.Components
                 // Set Z-Index so cards on the right appear in front
                 // Use high base value (100) to ensure cards render above operator borders
                 container.ZIndex = 100 + i;
-            }
-        }
-
-        private void OnChildrenDragOver(object? sender, DragEventArgs e)
-        {
-            // Only allow FilterItems (not operators) to be dropped here
-            if (e.DataTransfer is not null && e.DataTransfer.Contains(FilterItemFormat))
-            {
-                var item = e.DataTransfer.TryGetValue(FilterItemFormat);
-                if (item is not null and not FilterOperatorItem)
-                {
-                    e.DragEffects = DragDropEffects.Move;
-                    e.Handled = true;
-
-                    // Balatro-style visual feedback - white border and colored overlay
-                    if (sender is Border dropZone && !dropZone.Classes.Contains("drag-active"))
-                    {
-                        dropZone.Classes.Add("drag-active");
-                    }
-
-                    if (
-                        OperatorContainer != null
-                        && !OperatorContainer.Classes.Contains("drag-over")
-                    )
-                    {
-                        OperatorContainer.Classes.Add("drag-over");
-                    }
-                    return;
-                }
-            }
-
-            e.DragEffects = DragDropEffects.None;
-        }
-
-        private void OnChildrenDragLeave(object? sender, DragEventArgs e)
-        {
-            // Reset visual feedback - remove Balatro-style highlighting
-            if (sender is Border dropZone)
-            {
-                dropZone.Classes.Remove("drag-active");
-            }
-
-            if (OperatorContainer != null)
-            {
-                OperatorContainer.Classes.Remove("drag-over");
-            }
-        }
-
-        private void OnChildrenDrop(object? sender, DragEventArgs e)
-        {
-            // Reset visual feedback - remove Balatro-style highlighting
-            if (sender is Border dropZone)
-            {
-                dropZone.Classes.Remove("drag-active");
-            }
-
-            if (OperatorContainer != null)
-            {
-                OperatorContainer.Classes.Remove("drag-over");
-            }
-
-            if (e.DataTransfer is not null && e.DataTransfer.Contains(FilterItemFormat))
-            {
-                var item = e.DataTransfer.TryGetValue(FilterItemFormat);
-                if (item is not null and not FilterOperatorItem)
-                {
-                    // Get the operator item from DataContext
-                    if (DataContext is FilterOperatorItem operatorItem)
-                    {
-                        // Add the item to this operator's children
-                        operatorItem.Children.Add(item);
-                        e.Handled = true;
-                    }
-                }
             }
         }
     }
