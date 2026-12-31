@@ -1186,7 +1186,7 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>
         /// Maps item type to category
         /// </summary>
-        private string DetermineCategoryFromType(string itemType)
+        internal static string DetermineCategoryFromType(string itemType)
         {
             var normalizedType = NormalizeItemType(itemType);
 

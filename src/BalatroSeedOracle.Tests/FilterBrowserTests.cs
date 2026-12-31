@@ -53,6 +53,21 @@ public sealed class FilterBrowserTests : IDisposable
     }
 
     [Fact]
+    public void The_preview_draws_what_is_asked_of_a_card()
+    {
+        Write("one.yaml", "name: One\nmust:\n  - joker: Blueprint\n    edition: Negative\n    stickers: [Eternal]\n  - legendaryJoker: Perkeo\n    edition: Foil\n");
+
+        var cards = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem.Must.Cards;
+
+        Assert.Same(Services.SpriteService.Instance.GetJokerImage("Blueprint", "negative"), cards[0].ItemImage);
+        Assert.NotNull(cards[0].EternalStickerImage);
+        Assert.Contains("Negative", cards[0].DisplayName);
+        Assert.NotNull(cards[1].EditionImage);
+        Assert.Null(cards[1].EternalStickerImage);
+        Assert.NotNull(cards[1].ItemImage);
+    }
+
+    [Fact]
     public void Deleting_the_only_filter_on_the_last_page_shows_the_page_before()
     {
         for (int i = 0; i < 11; i++)

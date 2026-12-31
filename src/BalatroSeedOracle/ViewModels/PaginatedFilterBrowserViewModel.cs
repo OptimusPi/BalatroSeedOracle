@@ -309,26 +309,49 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>Every item, for the text list.</summary>
         public List<ItemConfig> Items { get; } = items;
 
+        private List<FilterItem>? _cards;
+
         /// <summary>
         /// The cards to draw, each once: a clause that takes any of several ("Blueprint,
         /// Brainstorm") gives one for each, and items with no picture give none.
         /// </summary>
-        public List<ItemConfig> Cards { get; } =
-            items
-                .SelectMany(item => item.ItemName.Split(", ").Select(name => new ItemConfig
+        public List<FilterItem> Cards =>
+            _cards ??= Items
+                .Where(HasPicture)
+                .SelectMany(item => item.ItemName.Split(", ").Select(name => CardOf(item, name)))
+                .DistinctBy(card => (card.Type, card.DisplayName))
+                .ToList();
+
+        private static FilterItem CardOf(ItemConfig item, string name)
+        {
+            var sprites = SpriteService.Instance;
+            var isNegative = string.Equals(item.Edition, "Negative", StringComparison.OrdinalIgnoreCase);
+            return new FilterItem
+            {
+                Name = name,
+                DisplayName = new ItemConfig
                 {
-                    ItemKey = name,
                     ItemName = name,
                     ItemType = item.ItemType,
                     Edition = item.Edition,
+                    Stickers = item.Stickers,
                     Seal = item.Seal,
                     Enhancement = item.Enhancement,
                     Rank = item.Rank,
                     Suit = item.Suit,
-                }))
-                .Where(HasPicture)
-                .DistinctBy(item => (item.ItemType, item.ToString()))
-                .ToList();
+                }.ToString(),
+                Type = item.ItemType,
+                Category = FiltersModalViewModel.DetermineCategoryFromType(item.ItemType),
+                Edition = item.Edition,
+                Stickers = item.Stickers,
+                ItemImage = item switch
+                {
+                    { Rank: { } rank, Suit: { } suit } => sprites.GetPlayingCardImage(suit, rank, item.Enhancement, item.Seal),
+                    _ when isNegative && name != "Any" && item.ItemType.EndsWith("Joker") => sprites.GetJokerImage(name, "negative"),
+                    _ => sprites.GetItemImage(name, item.ItemType),
+                },
+            };
+        }
 
         private static bool HasPicture(ItemConfig item) =>
             item.ItemType switch

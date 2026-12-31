@@ -135,7 +135,7 @@
                                   IsVisible="{Binding Children.Count, Converter={x:Static converters:GreaterThanFourConverter.Instance}}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
-                                <controls:HandPanel Gap="-45" Fan="15"/>
+                                <controls:HandPanel Fan="15" FanGap="-45"/>
                             </ItemsPanelTemplate>
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>

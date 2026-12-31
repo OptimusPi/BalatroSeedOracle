@@ -17,7 +17,6 @@
     </UserControl.KeyBindings>
 
     <UserControl.Resources>
-        <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
     </UserControl.Resources>
 
     <UserControl.Styles>

@@ -30,49 +30,38 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     private T OnUi<T>(Func<T> action) => avalonia.Run(action);
 
     [Fact]
-    public void SwayAndDragBehaviors_UnregisterWhenControlDetachesFromVisualTree()
+    public void CardAnimation_UnregisterWhenControlDetachesFromVisualTree()
     {
         OnUi(() =>
         {
-            var swaySetField = typeof(BalatroCardSwayBehavior).GetField(
-                "_activeBehaviors",
-                BindingFlags.NonPublic | BindingFlags.Static
-            )!;
             var dragSetField = typeof(CardDragBehavior).GetField(
                 "_activeBehaviors",
                 BindingFlags.NonPublic | BindingFlags.Static
             )!;
 
-            var swaySet = (HashSet<BalatroCardSwayBehavior>)swaySetField.GetValue(null)!;
             var dragSet = (HashSet<CardDragBehavior>)dragSetField.GetValue(null)!;
 
-            var sway = new BalatroCardSwayBehavior();
             var drag = new CardDragBehavior();
             var card = new Border();
-            Interaction.GetBehaviors(card).Add(sway);
             Interaction.GetBehaviors(card).Add(drag);
 
             // Not yet in a TopLevel/Window visual tree
-            Assert.DoesNotContain(sway, swaySet);
             Assert.DoesNotContain(drag, dragSet);
 
             var window = new Window { Content = card };
             window.Show();
             try
             {
-                Assert.Contains(sway, swaySet);
                 Assert.Contains(drag, dragSet);
 
                 // Detach card from visual tree without calling Behavior.Detach()
                 window.Content = null;
 
-                Assert.DoesNotContain(sway, swaySet);
                 Assert.DoesNotContain(drag, dragSet);
 
                 // Re-attach card to visual tree
                 window.Content = card;
 
-                Assert.Contains(sway, swaySet);
                 Assert.Contains(drag, dragSet);
             }
             finally
@@ -80,7 +69,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 window.Close();
             }
 
-            Assert.DoesNotContain(sway, swaySet);
             Assert.DoesNotContain(drag, dragSet);
             return 0;
         });

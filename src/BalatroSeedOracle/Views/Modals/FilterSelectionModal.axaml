@@ -3,20 +3,41 @@
              xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
              xmlns:models="using:BalatroSeedOracle.Models"
+             xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:converters="using:BalatroSeedOracle.Converters"
              x:Class="BalatroSeedOracle.Views.Modals.FilterSelectionModal"
              x:DataType="vm:FilterSelectionModalViewModel">
 
     <UserControl.Resources>
-        <converters:ItemNameToSpriteConverter x:Key="ItemNameToSpriteConverter"/>
-        <converters:ItemNameToSoulFaceConverter x:Key="ItemNameToSoulFaceConverter"/>
-        <converters:StandardCardToSpriteConverter x:Key="StandardCardToSpriteConverter"/>
         <converters:ItemNameToFormattedStringConverter x:Key="ItemNameToFormattedStringConverter"/>
         <converters:AntesFormatterConverter x:Key="AntesFormatterConverter"/>
-        <converters:InverseBoolConverter x:Key="InverseBoolConverter"/>
-        <converters:IsErraticDeckConverter x:Key="IsErraticDeckConverter"/>
     </UserControl.Resources>
+
+    <UserControl.Styles>
+        <!-- A part of the filter, as cards; the names are in the tooltips -->
+        <Style Selector="ItemsControl.hand">
+            <Setter Property="MaxWidth" Value="1000"/>
+            <Setter Property="ItemsPanel">
+                <ItemsPanelTemplate>
+                    <controls:HandPanel Gap="8" Fan="15" FanGap="-32"/>
+                </ItemsPanelTemplate>
+            </Setter>
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="models:FilterItem">
+                    <Border Background="Transparent" Width="71" Classes="nameless" ToolTip.Tip="{Binding DisplayName}">
+                        <components:FilterItemCard VerticalAlignment="Center"/>
+                    </Border>
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ItemsControl.hand ContentPresenter:pointerover">
+            <Setter Property="ZIndex" Value="1"/>
+        </Style>
+        <Style Selector="Border.nameless components|FilterItemCard Viewbox">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+    </UserControl.Styles>
 
     <!-- Full screen modal with Balatro-style overlay -->
     <Grid HorizontalAlignment="Stretch"
@@ -177,14 +198,14 @@
                                 <Viewbox Grid.Row="0" Margin="0,0,0,10" MaxHeight="140" StretchDirection="DownOnly"
                                          IsVisible="{Binding ShowFilterTab}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <controls:FannedCardHand Items="{Binding SelectedFilter.Must.Cards}"/>
+                                        <ItemsControl Classes="hand" ItemsSource="{Binding SelectedFilter.Must.Cards}"/>
                                         <TextBlock Text="Banned:"
                                                    IsVisible="{Binding SelectedFilter.MustNot.Cards.Count, FallbackValue=False}"
                                                    FontFamily="{StaticResource BalatroFont}"
                                                    FontSize="18"
                                                    Foreground="{StaticResource Red}"
                                                    VerticalAlignment="Center"/>
-                                        <controls:FannedCardHand Items="{Binding SelectedFilter.MustNot.Cards}"
+                                        <ItemsControl Classes="hand" ItemsSource="{Binding SelectedFilter.MustNot.Cards}"
                                                                  IsVisible="{Binding SelectedFilter.MustNot.Cards.Count, FallbackValue=False}"/>
                                     </StackPanel>
                                 </Viewbox>
@@ -193,7 +214,7 @@
                                 <Viewbox Grid.Row="0" Margin="0,0,0,10" MaxHeight="140" StretchDirection="DownOnly"
                                          IsVisible="{Binding ShowScoreTab}">
                                     <!-- Should Items - Fanned Hand -->
-                                    <controls:FannedCardHand Items="{Binding SelectedFilter.Should.Cards}"
+                                    <ItemsControl Classes="hand" ItemsSource="{Binding SelectedFilter.Should.Cards}"
                                                              HorizontalAlignment="Center"/>
                                 </Viewbox>
 
