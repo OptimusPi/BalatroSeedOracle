@@ -369,62 +369,41 @@ namespace BalatroSeedOracle.ViewModels
             Rename();
         }
 
-        /// <summary>
-        /// Called by View after the user enters a new name. Updates the filter's display
-        /// name (YAMLConfig.Name) in place and refreshes the list. Issue #15.
-        /// </summary>
-        public void ConfirmRename(string newName)
+        /// <summary>Give the selected filter another name. Returns why it couldn't, or null.</summary>
+        public string? ConfirmRename(string newName)
         {
             if (SelectedFilter is null)
-                return;
+                return null;
 
             newName = newName?.Trim() ?? string.Empty;
             if (string.IsNullOrWhiteSpace(newName) || newName == SelectedFilter.Name)
-                return;
+                return null;
 
             // The file it was loaded from: a filter may be .yml or .jaml, not only .yaml.
             var path = SelectedFilter.FilePath;
+            var config = Services.FilterFiles.Load(path, out var loadError);
+            if (config is null)
+                return $"It doesn't load yet: {loadError}\n\nOpen it with Edit to fix it first.";
 
-            try
-            {
-                var config = Services.FilterFiles.Load(path, out var loadError);
-                if (config is null)
-                {
-                    DebugLogger.LogError(
-                        "FilterSelectionModalVM",
-                        $"Rename failed to load '{path}': {loadError}"
-                    );
-                    return;
-                }
+            config.Name = newName;
+            if (!Services.FilterFiles.Save(config, path))
+                return $"Couldn't write {System.IO.Path.GetFileName(path)}.";
 
-                config.Name = newName;
-                if (!Services.FilterFiles.Save(config, path))
-                    return;
+            FilterList.RefreshFilters();
 
-                DebugLogger.Log(
-                    "FilterSelectionModalVM",
-                    $"Renamed filter {SelectedFilter.FilterId} -> '{newName}'"
-                );
-
-                FilterList.RefreshFilters();
-
-                // Saving makes it the newest, so it may be on another page now.
-                FilterList.ShowFilter(path);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("FilterSelectionModalVM", $"Rename error: {ex.Message}");
-            }
+            // Saving makes it the newest, so it may be on another page now.
+            FilterList.ShowFilter(path);
+            return null;
         }
 
         /// <summary>
-        /// Called by View after user confirms delete.
-        /// Performs the deletion and refreshes the UI without closing the modal.
+        /// Delete the selected filter, once the person has confirmed it. Returns why it couldn't,
+        /// or null.
         /// </summary>
-        public void ConfirmDelete()
+        public string? ConfirmDelete()
         {
             if (SelectedFilter is null)
-                return;
+                return null;
 
             var filterIdToDelete = SelectedFilter.FilterId;
 
@@ -434,11 +413,11 @@ namespace BalatroSeedOracle.ViewModels
             );
 
             // The file the list loaded it from: a filter may be .yml or .jaml, not only .yaml.
-            Services.FilterFiles.Delete(
-                string.IsNullOrEmpty(SelectedFilter.FilePath)
-                    ? Services.FilterFiles.Resolve(filterIdToDelete)
-                    : SelectedFilter.FilePath
-            );
+            var path = string.IsNullOrEmpty(SelectedFilter.FilePath)
+                ? Services.FilterFiles.Resolve(filterIdToDelete)
+                : SelectedFilter.FilePath;
+            if (!Services.FilterFiles.Delete(path))
+                return $"Couldn't delete {System.IO.Path.GetFileName(path)}. Another program may have it open.";
 
             // CRITICAL: Clear the selected filter FIRST to avoid showing stale data
             SelectedFilter = null;
@@ -454,6 +433,7 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             // Modal stays open so user can continue managing filters
+            return null;
         }
 
         [RelayCommand]

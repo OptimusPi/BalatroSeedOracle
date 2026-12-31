@@ -87,24 +87,6 @@ public partial class SortableResultsGrid : UserControl
             RoutingStrategies.Tunnel
         );
         GridHost.Content = grid;
-
-        // Wire up clipboard
-        ViewModel.CopyToClipboardRequested += async (s, text) =>
-        {
-            try
-            {
-                var topLevel = TopLevel.GetTopLevel(this);
-                if (topLevel?.Clipboard != null)
-                {
-                    await topLevel.Clipboard.SetTextAsync(text);
-                    DebugLogger.Log("SortableResultsGrid", $"Copied: {text}");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SortableResultsGrid", $"Copy failed: {ex.Message}");
-            }
-        };
     }
 
     /// <summary>

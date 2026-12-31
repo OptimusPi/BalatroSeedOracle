@@ -449,24 +449,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             if (string.IsNullOrWhiteSpace(YamlContent))
                 return;
 
-            try
-            {
-                var topLevel = Avalonia.Application.Current?.ApplicationLifetime
-                    is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
-                    ? desktop.MainWindow
-                    : null;
-
-                if (topLevel?.Clipboard is not null)
-                {
-                    await topLevel.Clipboard.SetTextAsync(YamlContent);
-                    ValidationStatus = "✓ Copied to clipboard";
-                    ValidationStatusColor = Brushes.LightGreen;
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("YAMLEditorTab", $"Failed to copy: {ex.Message}");
-            }
+            var error = await ClipboardHelper.CopyAsync(YamlContent);
+            ValidationStatus = error is null ? "✓ Copied to clipboard" : $"✗ Not copied: {error}";
+            ValidationStatusColor = error is null ? Brushes.LightGreen : UIColors.StatusBad;
         }
 
         /// <summary>

@@ -129,7 +129,7 @@
                             VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <Button Content="COPY URL"
+                <Button Content="{Binding CopyUrlText}"
                         Command="{Binding CopyBlueprintUrlCommand}"
                         Classes="btn-orange"
                         Padding="16,8"

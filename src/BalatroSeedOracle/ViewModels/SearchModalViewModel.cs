@@ -39,6 +39,9 @@ namespace BalatroSeedOracle.ViewModels
         private Motely.IMotelySearch? _search;
         private System.Threading.CancellationTokenSource? _searchCts;
         private string[] _tallyLabels = Array.Empty<string>();
+
+        /// <summary>A name for each score column, in the order of <see cref="Models.SearchResult.Scores"/>.</summary>
+        public IReadOnlyList<string> TallyLabels => _tallyLabels;
         private Task? _searchCompletionTask;
         private SearchMode _runningMode;
         private string _currentSearchId = string.Empty;
@@ -84,9 +87,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         public Views.BalatroMainMenu? MainMenu { get; set; }
-
-        // Callback for CREATE NEW FILTER button (set by View)
-        private Action? _newFilterRequestedAction;
 
         // Callback for EDIT FILTER button (set by View) - takes filter path
         private Action<string?>? _editFilterRequestedAction;
@@ -1065,11 +1065,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        public async Task LoadFilterAsync(string configPath)
-        {
-            await LoadConfigFromPathAsync(configPath);
-        }
-
         [RelayCommand]
         private void EditFilter()
         {
@@ -1084,37 +1079,11 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// Set callback for CREATE NEW FILTER button (called from View)
-        /// </summary>
-        public void SetNewFilterRequestedCallback(Action callback)
-        {
-            BsoLogger.Log("SearchModalViewModel", "SetNewFilterRequestedCallback called");
-            _newFilterRequestedAction = callback;
-        }
-
-        /// <summary>
         /// Set callback for EDIT FILTER button (called from View)
         /// </summary>
         public void SetEditFilterRequestedCallback(Action<string?> callback)
         {
             _editFilterRequestedAction = callback;
-        }
-
-        /// <summary>
-        /// Handle CREATE NEW FILTER request from FilterSelector
-        /// </summary>
-        public void OnNewFilterRequested()
-        {
-            BsoLogger.Log("SearchModalViewModel", "OnNewFilterRequested called");
-            if (_newFilterRequestedAction is not null)
-            {
-                BsoLogger.Log("SearchModalViewModel", "Invoking new filter requested callback");
-                _newFilterRequestedAction.Invoke();
-            }
-            else
-            {
-                BsoLogger.LogError("SearchModalViewModel", "New filter requested action is null!");
-            }
         }
 
         /// <summary>
@@ -1251,52 +1220,37 @@ namespace BalatroSeedOracle.ViewModels
             _resultSink = null;
         }
 
+        /// <summary>The file's text when it was loaded, to notice that it was edited since.</summary>
+        private string _loadedText = string.Empty;
+
+        /// <summary>True while a search runs with this filter as it is saved now.</summary>
+        public bool IsSearchingWith(string configPath) =>
+            IsSearching
+            && string.Equals(configPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
+            && File.ReadAllText(configPath) == _loadedText;
+
         /// <summary>
-        /// Load configuration from file path. Only .yaml files are filters.
+        /// Load the filter to search with; a search that is running is stopped. Throws when the
+        /// filter doesn't load, and leaves the one before alone: this view model outlives the
+        /// screen, so whoever shows it must not go on.
         /// </summary>
-        public async Task LoadConfigFromPathAsync(string configPath)
+        public async Task LoadFilterAsync(string configPath)
         {
-            BsoLogger.LogImportant(
-                "SearchModalViewModel",
-                $"LoadConfigFromPathAsync called with: {configPath}"
-            );
-
-            if (!File.Exists(configPath))
-            {
-                BsoLogger.LogError(
-                    "SearchModalViewModel",
-                    $"Filter file not found: {configPath}"
-                );
-                return;
-            }
-
-            if (!Services.FilterFiles.IsFilterFile(configPath))
-            {
-                BsoLogger.LogError(
-                    "SearchModalViewModel",
-                    $"Not a filter file (.yaml, .yml or .jaml): {configPath}"
-                );
-                return;
-            }
-
             var content = await File.ReadAllTextAsync(configPath);
+            if (!Motely.Filters.JamlConfigLoader.TryLoad(content, out var config, out var error) || config is null)
+                throw new InvalidDataException($"{Path.GetFileName(configPath)} doesn't load: {error ?? "unknown error"}\n\nOpen it in the designer to fix it.");
 
-            if (
-                !Motely.Filters.JamlConfigLoader.TryLoad(
-                    content,
-                    out var config,
-                    out var yamlError
-                )
-                || config is null
-            )
+            if (IsSearching)
+                StopSearch();
+            if (!string.Equals(configPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase))
             {
-                BsoLogger.LogError(
-                    "SearchModalViewModel",
-                    $"YAML parse error: {yamlError ?? "Unknown"}"
-                );
-                return;
+                // What the filter before found is in its own lake; it isn't this one's.
+                _lakeId = string.Empty;
+                IsMinimized = false;
+                ClearResults();
             }
 
+            _loadedText = content;
             LoadedConfig = config;
             CurrentFilterPath = configPath; // CRITICAL: Store the path for the search!
             BsoLogger.LogImportant(

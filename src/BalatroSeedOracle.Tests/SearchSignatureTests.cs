@@ -19,6 +19,30 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
         SearchSignature.Of(c, deck, stake, cutoff);
 
     [Fact]
+    public void AFilterThatDoesNotLoad_IsRefused_AndTheOneBeforeStays()
+    {
+        var dir = TestDataRoot.NewDir();
+        var (good, bad) = (Path.Combine(dir, "good.yaml"), Path.Combine(dir, "bad.yaml"));
+        File.WriteAllText(good, "name: Good\nmust:\n  - joker: Blueprint\n");
+        File.WriteAllText(bad, "name: Bad\nmust:\n  - joker: NotAJoker\n");
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            using var vm = new SearchModalViewModel(new UserProfileService());
+            var first = vm.LoadFilterAsync(good);
+            Pump(() => first.IsCompleted);
+            var second = vm.LoadFilterAsync(bad);
+            Pump(() => second.IsCompleted);
+
+            Assert.IsType<InvalidDataException>(second.Exception?.InnerException);
+            Assert.Contains("bad.yaml", second.Exception!.InnerException!.Message);
+            Assert.Equal(good, vm.CurrentFilterPath);
+            Assert.Equal("Good", vm.LoadedConfig?.Name);
+            return 0;
+        });
+    }
+
+    [Fact]
     public void ASignature_ChangesWithWhatIsSearched_AndNotWithTheName()
     {
         var first = Sign(Filter("One", "Blueprint"));

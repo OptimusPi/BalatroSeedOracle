@@ -296,7 +296,8 @@ namespace BalatroSeedOracle.ViewModels
         public FilterItems Should { get; set; } = new([]);
         public FilterItems MustNot { get; set; } = new([]);
 
-        public string FilterId => Path.GetFileNameWithoutExtension(FilePath);
+        /// <summary>Its file name with the extension: mine.yaml and mine.jaml are two filters.</summary>
+        public string FilterId => Path.GetFileName(FilePath);
         public string StatsText =>
             IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
             : $"Must: {MustCount}, Should: {ShouldCount}, Must Not: {MustNotCount}";

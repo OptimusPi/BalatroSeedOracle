@@ -239,7 +239,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
-    public void Tabs_ReattachingToVisualTree_ResubscribesToViewModelEvents()
+    public void CodeEditor_ReattachedToTheScreen_StillFollowsItsText()
     {
         OnUi(() =>
         {
@@ -248,15 +248,12 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             var yamlTab = new YAMLEditorTab { DataContext = yamlVm };
             var yamlEditor = yamlTab.FindControl<TextEditor>("YAMLEditor")!;
 
-            var validateVm = new ValidateFilterTabViewModel(parentVm);
-            var validateTab = new ValidateFilterTab { DataContext = validateVm };
-
             var window = new Window { Content = yamlTab };
             window.Show();
             try
             {
                 // Detach yamlTab (simulating tab switch)
-                window.Content = validateTab;
+                window.Content = null;
 
                 // Update YAML while detached, then re-attach
                 yamlVm.YamlContent = "name: DetachedUpdate\ndeck: Red\nstake: White\n";
@@ -266,15 +263,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 // Update YAML while re-attached — must still receive PropertyChanged
                 yamlVm.YamlContent = "name: ReattachedUpdate\ndeck: Blue\nstake: Gold\n";
                 Assert.Equal(yamlVm.YamlContent, yamlEditor.Text);
-
-                // Detach and re-attach ValidateFilterTab
-                window.Content = yamlTab;
-                window.Content = validateTab;
-                var validateSubField = typeof(ValidateFilterTab).GetField(
-                    "_subscribedViewModel",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                Assert.Same(validateVm, validateSubField.GetValue(validateTab));
             }
             finally
             {

@@ -192,16 +192,17 @@ public static class FilterFiles
     }
 
     /// <summary>Delete a filter file when it exists.</summary>
-    public static void Delete(string path)
+    public static bool Delete(string path)
     {
         try
         {
-            if (File.Exists(path))
-                File.Delete(path);
+            File.Delete(path);
+            return true;
         }
         catch (Exception ex)
         {
             Helpers.DebugLogger.LogError(nameof(FilterFiles), $"Delete failed for {path}: {ex.Message}");
+            return false;
         }
     }
 }

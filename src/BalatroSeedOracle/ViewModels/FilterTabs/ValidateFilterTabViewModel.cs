@@ -18,8 +18,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
     {
         private readonly FiltersModalViewModel _parentViewModel;
 
-        public event EventHandler<string>? CopyToClipboardRequested;
-
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(SaveCurrentFilterCommand))]
         [NotifyCanExecuteChangedFor(nameof(ExportFilterCommand))]
@@ -181,7 +179,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         }
 
         [RelayCommand]
-        private void CopyJson()
+        private async Task CopyJson()
         {
             string yaml;
             try
@@ -194,11 +192,10 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 return;
             }
 
-            // Copy to clipboard via event
-            CopyToClipboardRequested?.Invoke(this, yaml);
-
-            UpdateStatus("✅ JAML copied to clipboard", false);
-            DebugLogger.Log("ValidateFilterTab", "Filter JAML copied to clipboard");
+            if (await ClipboardHelper.CopyAsync(yaml) is { } error)
+                UpdateStatus($"✗ Not copied: {error}", true);
+            else
+                UpdateStatus("✓ JAML copied to clipboard", false);
         }
 
         [RelayCommand(CanExecute = nameof(CanSave))]

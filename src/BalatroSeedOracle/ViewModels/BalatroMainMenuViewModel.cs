@@ -186,19 +186,6 @@ namespace BalatroSeedOracle.ViewModels
 
         private bool CanOpenModal() => !IsModalVisible;
 
-        /// <summary>
-        /// Resolves the filter config file path for a filter ID (.yaml in YAMLFilters/).
-        /// MVVM: path resolution and file checks belong in ViewModel, not View.
-        /// </summary>
-        public string? GetFilterConfigPath(string filterId)
-        {
-            if (string.IsNullOrWhiteSpace(filterId))
-                return null;
-
-            var path = FilterFiles.Resolve(filterId);
-            return File.Exists(path) ? path : null;
-        }
-
         [RelayCommand(CanExecute = nameof(CanOpenModal))]
         private void Editor()
         {

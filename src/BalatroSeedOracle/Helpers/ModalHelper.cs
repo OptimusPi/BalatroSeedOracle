@@ -19,8 +19,8 @@ public static class ModalHelper
     public static Task ShowMessageAsync(string title, string message) => ShowAsync(title, Message(message), null, "OK");
 
     /// <summary>True only when the confirming button, labelled with what it does, was pressed.</summary>
-    public static Task<bool> ShowConfirmationAsync(string title, string message, string confirm) =>
-        ShowAsync(title, Message(message), confirm, "Cancel");
+    public static Task<bool> ShowConfirmationAsync(string title, string message, string confirm, Window? owner = null) =>
+        ShowAsync(title, Message(message), confirm, "Cancel", owner: owner);
 
     /// <summary>
     /// Ask what to do with unsaved changes. Escape and closing the dialog mean stay, so nothing is

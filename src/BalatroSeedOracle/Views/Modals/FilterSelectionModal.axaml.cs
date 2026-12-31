@@ -40,9 +40,6 @@ namespace BalatroSeedOracle.Views.Modals
 
         private void OnLoaded(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            // Load default deck (Red with White Stake) - SpriteService expects SHORT deck names!
-            LoadDeckAndStake("Red", "White");
-
             // Wire up drag-drop for import zone
             if (ImportDropZone != null)
             {
@@ -94,16 +91,6 @@ namespace BalatroSeedOracle.Views.Modals
             }
         }
 
-        private void LoadDeckAndStake(string deckName, string stakeName)
-        {
-            // Deck/stake images are now handled via ViewModel bindings (DeckCardImage property)
-            // This method is kept for compatibility but no longer manipulates UI directly
-            DebugLogger.Log(
-                "FilterSelectionModal",
-                $"Deck/stake selection: {deckName} with {stakeName} stake (handled via ViewModel binding)"
-            );
-        }
-
         private void InitializeComponent()
         {
             AvaloniaXamlLoader.Load(this);
@@ -121,7 +108,6 @@ namespace BalatroSeedOracle.Views.Modals
             {
                 DebugLogger.Log("FilterSelectionModal", "  Unsubscribing from old ViewModel");
                 _subscribedViewModel.ModalCloseRequested -= OnModalCloseRequested;
-                _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
                 _subscribedViewModel.DeleteConfirmationRequested -= OnDeleteConfirmationRequested;
                 _subscribedViewModel.RenameRequested -= OnRenameRequested;
                 _subscribedViewModel = null;
@@ -136,15 +122,8 @@ namespace BalatroSeedOracle.Views.Modals
                     $"  Subscribing to new ViewModel - EnableSearch={newVm.EnableSearch}"
                 );
                 newVm.ModalCloseRequested += OnModalCloseRequested;
-                newVm.PropertyChanged += OnViewModelPropertyChanged;
                 newVm.DeleteConfirmationRequested += OnDeleteConfirmationRequested;
                 newVm.RenameRequested += OnRenameRequested;
-
-                // Load initial deck/stake if filter is already selected
-                if (newVm.SelectedFilter is not null)
-                {
-                    UpdateDeckAndStake(newVm.SelectedFilter);
-                }
             }
             else if (DataContext is not null)
             {
@@ -157,48 +136,16 @@ namespace BalatroSeedOracle.Views.Modals
 
         private async void OnDeleteConfirmationRequested(object? sender, string filterName)
         {
-            if (await ModalHelper.ShowConfirmationAsync("Delete filter?", $"Delete '{filterName}'? This can't be undone.", "Delete"))
-                ViewModel?.ConfirmDelete();
+            if (await ModalHelper.ShowConfirmationAsync("Delete filter?", $"Delete '{filterName}'? This can't be undone.", "Delete")
+                && ViewModel?.ConfirmDelete() is { } error)
+                await ModalHelper.ShowMessageAsync("Not deleted", error);
         }
 
         private async void OnRenameRequested(object? sender, string currentName)
         {
-            if (await ModalHelper.PromptAsync("Rename filter", currentName, "Rename") is { } name)
-                ViewModel?.ConfirmRename(name);
-        }
-
-        private void OnViewModelPropertyChanged(
-            object? sender,
-            System.ComponentModel.PropertyChangedEventArgs e
-        )
-        {
-            if (e.PropertyName == nameof(FilterSelectionModalViewModel.SelectedFilter))
-            {
-                var vm = sender as FilterSelectionModalViewModel;
-                if (vm?.SelectedFilter != null)
-                {
-                    UpdateDeckAndStake(vm.SelectedFilter);
-                }
-            }
-        }
-
-        private void UpdateDeckAndStake(FilterBrowserItem filter)
-        {
-            // Extract deck and stake names with fallbacks (handle both null and empty strings)
-            var deckName = string.IsNullOrWhiteSpace(filter.DeckName) ? "Red" : filter.DeckName;
-            var stakeName = string.IsNullOrWhiteSpace(filter.StakeName)
-                ? "White"
-                : filter.StakeName;
-
-            // SpriteService expects SHORT deck names (just "Red", not "Red Deck")
-            // Filter JSON stores short names like "Red", "Anaglyph", etc.
-            // NO need to add " Deck" suffix!
-
-            DebugLogger.Log(
-                "FilterSelectionModal",
-                $"Loading deck: {deckName}, stake: {stakeName}"
-            );
-            LoadDeckAndStake(deckName, stakeName);
+            if (await ModalHelper.PromptAsync("Rename filter", currentName, "Rename") is { } name
+                && ViewModel?.ConfirmRename(name) is { } error)
+                await ModalHelper.ShowMessageAsync("Not renamed", error);
         }
 
         private void OnModalCloseRequested(object? sender, EventArgs e)

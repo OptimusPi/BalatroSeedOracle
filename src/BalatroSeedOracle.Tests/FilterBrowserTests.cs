@@ -89,6 +89,45 @@ public sealed class FilterBrowserTests : IDisposable
     }
 
     [Fact]
+    public void A_filter_that_cannot_be_deleted_stays_and_says_so()
+    {
+        var path = Write("held.yaml", Filter("Held"));
+        var vm = Open();
+        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            Assert.Contains("held.yaml", vm.ConfirmDelete());
+
+        Assert.Equal("Held", vm.SelectedFilter?.Name);
+        Assert.Null(vm.ConfirmDelete());
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public void A_filter_broken_since_it_was_listed_is_not_renamed_and_says_so()
+    {
+        var path = Write("mine.yaml", Filter("Mine"));
+        var vm = Open();
+        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        File.WriteAllText(path, "must:\n  - joker: NotAJoker\n");
+
+        Assert.Contains("doesn't load", vm.ConfirmRename("Other"));
+        Assert.Contains("NotAJoker", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void Filters_that_differ_only_in_extension_are_told_apart()
+    {
+        Write("mine.yaml", Filter("First"));
+        Write("mine.jaml", Filter("Second"));
+
+        var filters = Open().FilterList.CurrentPageFilters.Select(f => f.FilterBrowserItem).ToList();
+
+        foreach (var filter in filters)
+            Assert.Equal(filter.FilePath, Services.FilterFiles.Resolve(filter.FilterId, _dir));
+    }
+
+    [Fact]
     public void An_empty_folder_is_page_one_of_one() =>
         Assert.Equal("Page 1/1", Open().FilterList.PageIndicatorText);
 

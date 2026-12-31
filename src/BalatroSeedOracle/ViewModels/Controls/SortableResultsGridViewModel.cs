@@ -20,7 +20,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
     /// </summary>
     public partial class SortableResultsGridViewModel : ObservableObject
     {
-        public event EventHandler<string>? CopyToClipboardRequested;
         private const int MaxDisplayResults = 1000;
         private const int RefreshIntervalMs = 300;
 
@@ -104,7 +103,7 @@ namespace BalatroSeedOracle.ViewModels.Controls
             ExportAllCommand = new RelayCommand(() => ExportAllRequested?.Invoke(this, EventArgs.Empty));
             PopOutCommand = new RelayCommand(() => PopOutRequested?.Invoke(this, EventArgs.Empty));
             AnalyzeSelectedCommand = new RelayCommand(() => Analyze(SelectedItems.FirstOrDefault()), () => HasSelection);
-            CopySelectedCommand = new RelayCommand(CopySelected, () => HasSelection);
+            CopySelectedCommand = new AsyncRelayCommand(CopySelectedAsync, () => HasSelection);
             ClearFilterCommand = new RelayCommand(() => QuickFilterText = "", () => HasFilter);
 
             // Listen to selection changes
@@ -470,13 +469,14 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 AnalyzeRequested?.Invoke(this, result);
         }
 
-        private void CopySelected()
+        private async Task CopySelectedAsync()
         {
             if (SelectedItems.Count == 0)
                 return;
 
             var seeds = string.Join("\n", SelectedItems.Select(r => r.Seed));
-            CopyToClipboardRequested?.Invoke(this, seeds);
+            var count = SelectedItems.Count;
+            SelectedCountText = await Helpers.ClipboardHelper.CopyAsync(seeds) is null ? $"({count} copied)" : "(not copied)";
         }
 
         private void UpdateStatsText()

@@ -92,10 +92,12 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Theory]
-    [InlineData("Keep editing", true, false)]
-    [InlineData("Don't save", false, false)]
-    [InlineData("Save", false, true)]
-    public void Back_AsksFirst_AndDoesWhatIsChosen(string button, bool staysOpen, bool saved)
+    [InlineData("Back", "Keep editing", true, false)]
+    [InlineData("Back", "Don't save", false, false)]
+    [InlineData("Back", "Save", false, true)]
+    [InlineData("Finish & Close", "Keep editing", true, false)]
+    [InlineData("Finish & Close", "Save", false, true)]
+    public void Leaving_AsksFirst_AndDoesWhatIsChosen(string leave, string button, bool staysOpen, bool saved)
     {
         Directory.CreateDirectory(FilterFiles.Dir);
         var path = Path.Combine(FilterFiles.Dir, "bso-test-" + Guid.NewGuid().ToString("N") + ".yaml");
@@ -127,7 +129,10 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
                     var builder = (VisualBuilderTabViewModel)designer.VisualBuilderTab!;
                     builder.SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
 
-                    Press(modal, "Back");
+                    if (leave == "Back")
+                        Press(modal, "Back");
+                    else
+                        new ValidateFilterTabViewModel(designer).FinishAndCloseCommand.Execute(null);
                     Pump(() => window.OwnedWindows.Count > 0);
                     Press(window.OwnedWindows.Single(), button);
                     Pump(() => window.OwnedWindows.Count == 0);

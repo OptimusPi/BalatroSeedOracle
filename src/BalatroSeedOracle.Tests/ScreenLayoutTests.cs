@@ -123,6 +123,117 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void AFilterThatBrokeSinceItWasListed_LeavesThePickerOpen()
+    {
+        Directory.CreateDirectory(FilterFiles.Dir);
+        var path = Path.Combine(FilterFiles.Dir, "bso-test-" + Guid.NewGuid().ToString("N") + ".yaml");
+        File.WriteAllText(path, "name: Breaks\nmust:\n  - joker: Blueprint\n");
+        try
+        {
+            InMenu((menu, window) =>
+            {
+                menu.ShowSearchModal();
+                Pump(25);
+                var picker = (FilterSelectionModalViewModel)Shown<FilterSelectionModal>(window).DataContext!;
+                picker.FilterList.ShowFilter(path);
+                picker.FilterList.SelectFilterCommand.Execute(picker.FilterList.CurrentPageFilters.Single(f => f.DisplayText == "Breaks"));
+                File.WriteAllText(path, "name: Breaks\nmust:\n  - joker: NotAJoker\n");
+
+                picker.SearchCommand.Execute(null);
+                Pump(25);
+                Assert.NotNull(Shown<FilterSelectionModal>(window));
+                Assert.DoesNotContain(window.GetVisualDescendants(), v => v is SearchModal);
+
+                File.WriteAllText(path, "name: Breaks\nmust:\n  - joker: Blueprint\n");
+                picker.SearchCommand.Execute(null);
+                Pump(25);
+                Assert.NotNull(Shown<SearchModal>(window));
+                GoBack(window);
+                Assert.NotNull(Shown<FilterSelectionModal>(window));
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("Cancel")]
+    [InlineData("Stop it")]
+    public void AnotherFilter_DoesNotTakeOverARunningSearch(string answer)
+    {
+        Directory.CreateDirectory(FilterFiles.Dir);
+        var id = "bso-test-" + Guid.NewGuid().ToString("N");
+        var (first, second) = (Path.Combine(FilterFiles.Dir, id + "a.yaml"), Path.Combine(FilterFiles.Dir, id + "b.yaml"));
+        // Something no seed has, so it runs until it is stopped.
+        File.WriteAllText(first, $"name: {id}a\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - legendaryJoker: Triboulet\n    edition: Negative\n    antes: [1]\n");
+        File.WriteAllText(second, $"name: {id}b\nmust:\n  - joker: Blueprint\n");
+        try
+        {
+            InMenu((menu, window) =>
+            {
+                var search = menu.ViewModel.SearchModalViewModel;
+                var opening = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                Assert.True(opening.IsCompletedSuccessfully);
+                search.ThreadCount = 1;
+                search.IsSmartAutoMode = false;
+                search.StartSearchCommand.Execute(null);
+                Pump(5);
+                Assert.True(search.IsSearching, search.ConsoleText);
+                GoBack(window);
+
+                // The same filter comes back to its running search without a question.
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                Assert.Empty(window.OwnedWindows);
+                Assert.True(search.IsSearching);
+                GoBack(window);
+
+                _ = menu.ShowSearchModalWithFilterAsync(second);
+                Pump(25);
+                window.OwnedWindows.Single().GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, answer))
+                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Pump(25);
+
+                var stopped = answer == "Stop it";
+                Assert.Equal(!stopped, search.IsSearching);
+                Assert.Equal(stopped ? second : first, search.CurrentFilterPath);
+                Assert.Equal(stopped, window.GetVisualDescendants().OfType<SearchModal>().Any(m => m.IsEffectivelyVisible));
+                if (stopped)
+                    return;
+
+                // Edited while it runs: the running search is an older version.
+                File.AppendAllText(first, "should:\n  - joker: Blueprint\n");
+                Assert.False(search.IsSearchingWith(first));
+                search.StopSearchCommand.Execute(null);
+                Pump(5);
+            });
+        }
+        finally
+        {
+            File.Delete(first);
+            File.Delete(second);
+            if (Directory.Exists("SearchResults"))
+                foreach (var lake in Directory.GetFiles("SearchResults", id + "*"))
+                    File.Delete(lake);
+        }
+    }
+
+    [Fact]
+    public void ACopyThatFails_DoesNotSayCopied() =>
+        avalonia.Run(() =>
+        {
+            // The test host has no main window, so no clipboard either.
+            var tab = new ValidateFilterTabViewModel(new FiltersModalViewModel()) { FilterName = "Mine" };
+            tab.CopyJsonCommand.Execute(null);
+            Pump(5);
+            Assert.Contains("Not copied", tab.StatusMessage);
+            return true;
+        });
+
+    [Fact]
     public void GoToSearch_IsOfferedOnceTheFilterHasAName() =>
         avalonia.Run(() =>
         {

@@ -15,8 +15,6 @@ namespace BalatroSeedOracle.ViewModels;
 
 public partial class AnalyzerViewModel : ObservableObject
 {
-    public event EventHandler<string>? CopyToClipboardRequested;
-
     /// <summary>Monotonic request id so a slow deep walk cannot overwrite a newer shallow one.</summary>
     private int _analyzeGeneration;
 
@@ -272,53 +270,45 @@ public partial class AnalyzerViewModel : ObservableObject
         LoadCurrentSeed();
     }
 
+    /// <summary>What the copy button says: what it does, or how the last copy went.</summary>
+    [ObservableProperty]
+    private string _copyUrlText = CopyUrl;
+
+    private const string CopyUrl = "COPY URL";
+
+    partial void OnCurrentSeedChanged(string value) => CopyUrlText = CopyUrl;
+
     [RelayCommand]
-    private Task CopyBlueprintUrlAsync()
+    private async Task CopyBlueprintUrlAsync()
     {
         if (string.IsNullOrWhiteSpace(CurrentSeed))
-            return Task.CompletedTask;
+            return;
 
-        try
+        var deckName = SelectedDeck.ToString();
+        var stakeName = SelectedStake.ToString();
+        var maxAnte = MaxAnte;
+
+        string url;
+        if (SeedList.Count > 1)
         {
-            var deckName = SelectedDeck.ToString();
-            var stakeName = SelectedStake.ToString();
-            var maxAnte = MaxAnte;
-
-            string url;
-            if (SeedList.Count > 1)
-            {
-                var seeds = string.Join(",", SeedList);
-                url =
-                    $"https://optimuspi.github.io/Blueprint/?seeds={Uri.EscapeDataString(seeds)}"
-                    + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
-                    + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
-                    + $"&maxAnte={maxAnte}"
-                    + (CurrentIndex > 0 ? $"&seedIndex={CurrentIndex}" : "");
-            }
-            else
-            {
-                url =
-                    $"https://optimuspi.github.io/Blueprint/?seed={CurrentSeed}"
-                    + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
-                    + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
-                    + $"&maxAnte={maxAnte}";
-            }
-
-            CopyToClipboardRequested?.Invoke(this, url);
-            Helpers.DebugLogger.Log(
-                "AnalyzerViewModel",
-                $"Copied Blueprint URL to clipboard: {url}"
-            );
+            var seeds = string.Join(",", SeedList);
+            url =
+                $"https://optimuspi.github.io/Blueprint/?seeds={Uri.EscapeDataString(seeds)}"
+                + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
+                + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
+                + $"&maxAnte={maxAnte}"
+                + (CurrentIndex > 0 ? $"&seedIndex={CurrentIndex}" : "");
         }
-        catch (Exception ex)
+        else
         {
-            Helpers.DebugLogger.LogError(
-                "AnalyzerViewModel",
-                $"Error copying Blueprint URL: {ex.Message}"
-            );
+            url =
+                $"https://optimuspi.github.io/Blueprint/?seed={CurrentSeed}"
+                + $"&deck={Uri.EscapeDataString(deckName + " Deck")}"
+                + $"&stake={Uri.EscapeDataString(stakeName + " Stake")}"
+                + $"&maxAnte={maxAnte}";
         }
 
-        return Task.CompletedTask;
+        CopyUrlText = await Helpers.ClipboardHelper.CopyAsync(url) is null ? "COPIED" : "NOT COPIED";
     }
 
     public void SetSeeds(IEnumerable<string> seeds, int startIndex = 0)

@@ -59,6 +59,14 @@ public sealed class ResultsWindowTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void RowsReadFromAFile_GetTheirNamesFromTheSearch() =>
+        WithWindow(window =>
+        {
+            window.LoadResults([new SearchResult { Seed = "AAA", TotalScore = 3, Scores = [3] }], null, ["Blueprint"]);
+            Assert.StartsWith("Rank,Seed,Total Score,Blueprint" + Environment.NewLine, window.ToTable(window.Shown, ','));
+        });
+
+    [Fact]
     public void FindingAndSorting_DecideWhatIsExported() =>
         WithWindow(window =>
         {

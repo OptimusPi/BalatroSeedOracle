@@ -257,51 +257,7 @@ namespace BalatroSeedOracle.Views
                             _previousModalContent = filterSelectionModal;
                             _previousModalTitle = "🔍 Select Filter";
 
-                            try
-                            {
-                                var configPath = ViewModel.GetFilterConfigPath(result.FilterId);
-                                if (configPath != null)
-                                {
-                                    HideModalContent();
-                                    await ShowSearchModalWithFilterAsync(configPath);
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                if (ViewModel != null)
-                                    ViewModel.IsModalVisible = false;
-                                HideModalContent();
-
-                                DebugLogger.LogError(
-                                    "BalatroMainMenu",
-                                    $"Failed to show search modal with filter: {ex.Message}"
-                                );
-
-                                // Show error using existing modal system
-                                var errorText = $"Failed to load filter:\n\n{ex.Message}";
-                                var errorContent = new StackPanel
-                                {
-                                    Margin = new Thickness(20),
-                                    Children =
-                                    {
-                                        new TextBlock
-                                        {
-                                            Text = "Error",
-                                            FontSize = 24,
-                                            FontWeight = FontWeight.Normal,
-                                            Margin = new Thickness(0, 0, 0, 10),
-                                        },
-                                        new TextBlock
-                                        {
-                                            Text = errorText,
-                                            TextWrapping = TextWrapping.Wrap,
-                                        },
-                                    },
-                                };
-                                var errorControl = new UserControl { Content = errorContent };
-                                ShowModalContent(errorControl, "❌ ERROR");
-                                return;
-                            }
+                            await ShowSearchModalWithFilterAsync(FilterFiles.Resolve(result.FilterId));
                         }
                         break;
 
@@ -327,60 +283,42 @@ namespace BalatroSeedOracle.Views
         /// VIEW: UserControl creation and presentation via ShowModalContent
         /// BUSINESS: Filter loading, search state management, desktop icon registration
         /// </summary>
-        internal async Task ShowSearchModalWithFilterAsync(string configPath)
+        public async Task ShowSearchModalWithFilterAsync(string configPath)
         {
             try
             {
-                var searchContent = new Modals.SearchModal(ViewModel.SearchModalViewModel);
-                searchContent.ViewModel.MainMenu = this;
+                if (!System.IO.File.Exists(configPath))
+                    throw new System.IO.FileNotFoundException($"{System.IO.Path.GetFileName(configPath)} isn't in the {FilterFiles.Dir} folder any more.");
+
+                var search = ViewModel.SearchModalViewModel;
+                var isRunning = search.IsSearchingWith(configPath);
+                if (!isRunning)
+                {
+                    if (
+                        search.IsSearching
+                        && !await ModalHelper.ShowConfirmationAsync(
+                            "Stop the running search?",
+                            $"\"{search.LoadedConfig?.Name}\" is still searching, and only one search runs at a time. The seeds it found are kept.",
+                            "Stop it",
+                            TopLevel.GetTopLevel(this) as Window
+                        )
+                    )
+                    {
+                        _previousModalContent = null;
+                        _previousModalTitle = null;
+                        return;
+                    }
+                    await search.LoadFilterAsync(configPath);
+                }
+
+                var searchContent = new Modals.SearchModal(search);
+                search.MainMenu = this;
                 searchContent.CloseRequested += (s, e) => HideModalContent();
 
-                if (!string.IsNullOrEmpty(configPath))
-                {
-                    if (!System.IO.File.Exists(configPath))
-                    {
-                        throw new InvalidOperationException($"Filter file not found: {configPath}");
-                    }
-
-                    bool isSameActiveFilter =
-                        (searchContent.ViewModel.IsMinimized || searchContent.ViewModel.IsSearching)
-                        && string.Equals(
-                            searchContent.ViewModel.CurrentFilterPath,
-                            configPath,
-                            StringComparison.OrdinalIgnoreCase
-                        );
-
-                    if (isSameActiveFilter)
-                    {
-                        searchContent.ViewModel.ReconnectFromLake();
-                    }
-                    else
-                    {
-                        await searchContent.ViewModel.LoadFilterAsync(configPath);
-
-                        if (string.IsNullOrEmpty(searchContent.ViewModel.CurrentFilterPath))
-                        {
-                            throw new InvalidOperationException(
-                                $"ASSERT FAILED: Filter did not load! Path: {configPath}"
-                            );
-                        }
-
-                        if (searchContent.ViewModel.IsMinimized)
-                        {
-                            searchContent.ViewModel.ReconnectFromLake();
-                        }
-                        else
-                        {
-                            searchContent.ViewModel.SelectedTabIndex = 0;
-                        }
-                    }
-                }
+                if (isRunning || search.IsMinimized)
+                    search.ReconnectFromLake();
                 else
-                {
-                    throw new InvalidOperationException(
-                        $"ASSERT FAILED: Filter file does not exist! Path: {configPath}"
-                    );
-                }
+                    search.SelectedTabIndex = 0;
 
                 var modal = new StandardModal("🎰 SEED SEARCH") { Large = true };
                 modal.SetContent(searchContent);
@@ -423,8 +361,12 @@ namespace BalatroSeedOracle.Views
             {
                 DebugLogger.LogError(
                     "BalatroMainMenu",
-                    $"Failed to show search modal with filter: {ex.Message}"
+                    $"Failed to show search modal with filter: {ex}"
                 );
+                // Whatever was open stays open.
+                _previousModalContent = null;
+                _previousModalTitle = null;
+                await ModalHelper.ShowMessageAsync("Can't search with this filter", ex.Message);
             }
         }
 
@@ -514,7 +456,7 @@ namespace BalatroSeedOracle.Views
             config.Name = name.Trim();
             var path = FilterFiles.ResolveNew(config.Name);
             if (FilterFiles.Save(config, path))
-                await ShowFiltersModalDirectAsync(System.IO.Path.GetFileNameWithoutExtension(path));
+                await ShowFiltersModalDirectAsync(System.IO.Path.GetFileName(path));
             else
                 await ModalHelper.ShowMessageAsync("Filter not copied", $"Couldn't write \"{config.Name}\" to the {FilterFiles.Dir} folder.");
         }
@@ -553,10 +495,10 @@ namespace BalatroSeedOracle.Views
                 }
 
                 // Wire up RequestClose callback so Finish & Close button works
-                filtersModal.ViewModel.RequestClose = () =>
+                filtersModal.ViewModel.RequestClose = async () =>
                 {
-                    DebugLogger.Log("BalatroMainMenu", "FiltersModal RequestClose invoked");
-                    HideModalContent();
+                    if (await MayLeaveDesignerAsync())
+                        HideModalContent();
                 };
 
                 filtersModal.ViewModel.CurrentFilterPath = filterPath;
@@ -651,7 +593,7 @@ namespace BalatroSeedOracle.Views
         private static string? CreateNewFilterWithName(string filterName)
         {
             var author = App.GetService<UserProfileService>()?.GetAuthorName() ?? "";
-            return System.IO.Path.GetFileNameWithoutExtension(FilterFiles.CreateNew(filterName.Trim(), author));
+            return System.IO.Path.GetFileName(FilterFiles.CreateNew(filterName.Trim(), author));
         }
 
         /// <summary>

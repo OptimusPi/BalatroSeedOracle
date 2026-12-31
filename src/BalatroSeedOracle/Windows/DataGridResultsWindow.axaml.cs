@@ -44,14 +44,18 @@ namespace BalatroSeedOracle.Windows
             }
         }
 
-        public void LoadResults(IEnumerable<SearchResult> results, string? filterName = null)
+        public void LoadResults(
+            IEnumerable<SearchResult> results,
+            string? filterName = null,
+            IReadOnlyList<string>? labels = null
+        )
         {
             if (!string.IsNullOrWhiteSpace(filterName))
                 Title = $"Search Results - {filterName}";
 
             var sorted = results.OrderByDescending(r => r.TotalScore).ToList();
             var sample = sorted.FirstOrDefault(r => r.Scores is { Length: > 0 });
-            _labels = UniqueLabels(sample?.Scores?.Length ?? 0, sample?.Labels);
+            _labels = UniqueLabels(sample?.Scores?.Length ?? 0, labels is { Count: > 0 } ? labels : sample?.Labels);
 
             ResultsGrid.Columns.Clear();
             AddColumn("Rank", nameof(ResultRow.Rank), new DataGridLength(80));
@@ -81,12 +85,12 @@ namespace BalatroSeedOracle.Windows
             );
 
         /// <summary>A name for every score column. Two clauses may share a label; the columns may not.</summary>
-        private static string[] UniqueLabels(int count, string[]? labels)
+        private static string[] UniqueLabels(int count, IReadOnlyList<string>? labels)
         {
             var names = new List<string>(count);
             for (var i = 0; i < count; i++)
             {
-                var label = labels is not null && i < labels.Length && !string.IsNullOrWhiteSpace(labels[i])
+                var label = labels is not null && i < labels.Count && !string.IsNullOrWhiteSpace(labels[i])
                     ? labels[i]
                     : $"Tally {i + 1}";
                 var name = label;
