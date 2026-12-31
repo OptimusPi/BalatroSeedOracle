@@ -105,6 +105,8 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
                 vm.SelectedSearchMode = SearchMode.AllSeeds;
                 vm.ContinueFromLast = true;
                 vm.StartSearchCommand.Execute(null);
+                // The console is redrawn a few times a second, not on every line.
+                Pump(() => vm.ConsoleText.Contains("Resuming from") || vm.ConsoleText.Contains("Starting fresh"));
                 var console = vm.ConsoleText;
                 vm.StopSearchCommand.Execute(null);
                 vm.Dispose();

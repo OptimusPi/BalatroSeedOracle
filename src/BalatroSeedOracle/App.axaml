@@ -226,6 +226,7 @@
 
         <!-- ErrorBoundary default template (control + styles in Controls/ErrorBoundaryStyles.axaml) -->
         <StyleInclude Source="avares://BalatroSeedOracle/Controls/ErrorBoundaryStyles.axaml" />
+        <StyleInclude Source="/Controls/BalatroTabControl.axaml"/>
 
         <!-- =============================================
              DEFAULT BUTTON STYLES - Applied automatically

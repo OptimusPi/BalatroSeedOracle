@@ -423,8 +423,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 // Update the Visual Builder UI components
                 await _parentViewModel.UpdateVisualBuilderFromItemConfigs();
 
-                // Ensure zones are expanded if they have items
-
                 ValidationStatus = "✓ Synced to Visual Builder";
                 ValidationStatusColor = Brushes.LightGreen;
 
@@ -507,6 +505,13 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             {
                 if (_parentViewModel is null)
                     return;
+
+                if (_parentViewModel.UnreadableCode is { } code)
+                {
+                    YamlContent = code;
+                    ValidateAndPreview();
+                    return;
+                }
 
                 // Use the parent's BuildConfigFromCurrentState method - it handles everything properly!
                 var config = _parentViewModel.BuildConfigFromCurrentState();

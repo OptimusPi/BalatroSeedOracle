@@ -82,6 +82,14 @@ namespace BalatroSeedOracle.ViewModels
         public Action<string>? RequestNavigateToSearch { get; set; }
         public Action? RequestClose { get; set; }
 
+        /// <summary>
+        /// The code editor's text while it doesn't load, else null. It is kept as typed: not
+        /// regenerated from the cards, and nothing is saved until it loads or is cleared.
+        /// </summary>
+        public string? UnreadableCode { get; private set; }
+
+        private string? _unreadableCodeError;
+
         /// <summary>The file this designer session's auto-save created, so it may write it again.</summary>
         private string? _autoSavedPath;
 
@@ -306,12 +314,12 @@ namespace BalatroSeedOracle.ViewModels
             var config = FilterFiles.Load(CurrentFilterPath, out var loadError);
             if (config is null)
             {
-                BsoLogger.LogError("FiltersModalViewModel", $"Reload failed: {loadError}");
+                BsoLogger.LogError("FiltersModalViewModel", $"Filter does not load: {loadError}");
+                OpenUnreadable(File.ReadAllText(CurrentFilterPath), loadError);
                 return;
             }
 
             LoadConfigIntoState(config);
-            LoadedConfig = config;
 
             // Update YAML editor with loaded content
             if (YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
@@ -322,9 +330,25 @@ namespace BalatroSeedOracle.ViewModels
             // Update Visual Builder with FilterItem objects
             await UpdateVisualBuilderFromItemConfigs();
 
-            // CRITICAL: Expand drop zones that have items so they render
-
             BsoLogger.Log("FiltersModalViewModel", "Visual reloaded from saved file");
+        }
+
+        /// <summary>
+        /// Open a file that doesn't load on its own text and error, in the code editor. The
+        /// designer is shared, so the last filter's cards are cleared: Save would write them here.
+        /// </summary>
+        private void OpenUnreadable(string text, string? error)
+        {
+            UnreadableCode = text;
+            _unreadableCodeError = error;
+            ClearAllSelections();
+            LoadedConfig = null;
+            FilterName = Path.GetFileNameWithoutExtension(CurrentFilterPath) ?? "";
+            FilterDescription = "";
+            SelectedDeck = MotelyDeck.Red;
+            SelectedStake = MotelyStake.White;
+            (VisualBuilderTab as FilterTabs.VisualBuilderTabViewModel)?.LoadFromParentCollections();
+            SelectedTabIndex = 2;
         }
 
         // ===== TAB VISIBILITY MANAGEMENT (MVVM) =====
@@ -425,6 +449,7 @@ namespace BalatroSeedOracle.ViewModels
                         "FiltersModalViewModel",
                         "⚠️ YAML Editor is empty - skipping save"
                     );
+                    UnreadableCode = null;
                     return;
                 }
 
@@ -437,6 +462,8 @@ namespace BalatroSeedOracle.ViewModels
                         "FiltersModalViewModel",
                         $"❌ Failed to parse YAML - skipping save: {loadError}"
                     );
+                    UnreadableCode = yamlVm.YamlContent;
+                    _unreadableCodeError = loadError;
                     return;
                 }
 
@@ -477,8 +504,14 @@ namespace BalatroSeedOracle.ViewModels
         /// Builds JamlConfig from current ViewModel state
         /// Called by code-behind and ViewModel methods
         /// </summary>
+        /// <exception cref="InvalidOperationException">The code editor holds text that doesn't load.</exception>
         public JamlConfig BuildConfigFromCurrentState()
         {
+            if (UnreadableCode is not null)
+                throw new InvalidOperationException(
+                    $"The code in the JAML Editor doesn't load: {_unreadableCodeError} Fix it there, or clear it to go back to the cards."
+                );
+
             var author = _userProfileService?.GetAuthorName() ?? "Unknown";
 
             // A loaded filter keeps what the designer has no control for: its id, date, seed
@@ -732,6 +765,8 @@ namespace BalatroSeedOracle.ViewModels
 
         public void LoadConfigIntoState(JamlConfig config)
         {
+            UnreadableCode = null;
+
             // Clear current state
             ClearAllSelections();
 
@@ -903,8 +938,13 @@ namespace BalatroSeedOracle.ViewModels
             (VisualBuilderTab as FilterTabs.VisualBuilderTabViewModel)?.Dispose();
             (DeckStakeTab as FilterTabs.DeckStakeTabViewModel)?.Dispose();
             (YAMLEditorTab as FilterTabs.JamlEditorTabViewModel)?.Dispose();
+            VisualBuilderTab = DeckStakeTab = YAMLEditorTab = null;
+            UnreadableCode = null;
 
             TabItems.Clear();
+
+            // Every filter opens on its cards, not on the tab the last one was left on.
+            SelectedTabIndex = 0;
 
             // Create the proper VisualBuilderTabViewModel for the visual builder
             var visualBuilderViewModel = new FilterTabs.VisualBuilderTabViewModel(this);

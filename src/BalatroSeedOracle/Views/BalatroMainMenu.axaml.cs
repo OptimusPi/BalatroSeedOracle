@@ -308,31 +308,12 @@ namespace BalatroSeedOracle.Views
                     case Models.FilterAction.Edit:
                         if (result.FilterId != null)
                         {
-                            await Dispatcher.UIThread.InvokeAsync(() =>
-                                ShowFiltersModalDirectAsync(result.FilterId)
-                            );
+                            await ShowFiltersModalDirectAsync(result.FilterId);
                         }
                         break;
 
                     case Models.FilterAction.CreateNew:
-                        var filterName = await ShowFilterNameInputDialog();
-                        if (!string.IsNullOrWhiteSpace(filterName))
-                        {
-                            var newFilterId = CreateNewFilterWithName(filterName);
-                            if (!string.IsNullOrEmpty(newFilterId))
-                            {
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(newFilterId)
-                                );
-                            }
-                        }
-                        else
-                        {
-                            DebugLogger.Log(
-                                "BalatroMainMenu",
-                                "Create filter cancelled - staying in filter selection"
-                            );
-                        }
+                        await CreateAndOpenFilterAsync();
                         break;
                 }
             };
@@ -485,53 +466,57 @@ namespace BalatroSeedOracle.Views
                 switch (result.Action)
                 {
                     case Models.FilterAction.CreateNew:
-                        var filterName = await ShowFilterNameInputDialog();
-                        if (!string.IsNullOrWhiteSpace(filterName))
-                        {
-                            var newFilterId = CreateNewFilterWithName(filterName);
-                            if (!string.IsNullOrEmpty(newFilterId))
-                            {
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(newFilterId)
-                                );
-                            }
-                        }
+                        await CreateAndOpenFilterAsync();
                         break;
                     case Models.FilterAction.Edit:
                         if (result.FilterId != null)
                         {
-                            await Dispatcher.UIThread.InvokeAsync(() =>
-                                ShowFiltersModalDirectAsync(result.FilterId)
-                            );
+                            await ShowFiltersModalDirectAsync(result.FilterId);
                         }
                         break;
                     case Models.FilterAction.Copy:
                         if (result.FilterId != null)
-                        {
-                            var sourcePath = FilterFiles.Resolve(result.FilterId);
-                            var config = FilterFiles.Load(sourcePath, out _);
-                            var defaultCopyName = string.IsNullOrEmpty(config?.Name)
-                                ? "Filter Copy"
-                                : $"{config!.Name} Copy";
-
-                            var copyName = await ShowFilterNameInputDialog(defaultCopyName);
-                            if (!string.IsNullOrWhiteSpace(copyName) && config is not null)
-                            {
-                                config.Name = copyName.Trim();
-                                var copyPath = FilterFiles.ResolveNew(config.Name);
-                                if (!FilterFiles.Save(config, copyPath))
-                                    break;
-                                var clonedId = System.IO.Path.GetFileNameWithoutExtension(copyPath);
-                                await Dispatcher.UIThread.InvokeAsync(() =>
-                                    ShowFiltersModalDirectAsync(clonedId)
-                                );
-                            }
-                        }
+                            await CopyAndOpenFilterAsync(result.FilterId);
                         break;
                 }
             };
 
             ShowModalContent(filterSelectionModal, "🎨 Select Filter");
+        }
+
+        /// <summary>Ask for a name, start an empty filter under it and open the designer on it.</summary>
+        private async Task CreateAndOpenFilterAsync()
+        {
+            var name = await ShowFilterNameInputDialog();
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            if (CreateNewFilterWithName(name) is { Length: > 0 } id)
+                await ShowFiltersModalDirectAsync(id);
+            else
+                await ModalHelper.ShowMessageAsync("Filter not created", $"Couldn't write \"{name.Trim()}\" to the {FilterFiles.Dir} folder.");
+        }
+
+        /// <summary>Save a copy of a filter under a new name and open the designer on the copy.</summary>
+        private async Task CopyAndOpenFilterAsync(string filterId)
+        {
+            var config = FilterFiles.Load(FilterFiles.Resolve(filterId), out var error);
+            if (config is null)
+            {
+                await ModalHelper.ShowMessageAsync("Can't copy this filter", $"It doesn't load yet: {error}\n\nOpen it with Edit to fix it first.");
+                return;
+            }
+
+            var name = await ShowFilterNameInputDialog(string.IsNullOrEmpty(config.Name) ? "Filter Copy" : $"{config.Name} Copy");
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+
+            config.Name = name.Trim();
+            var path = FilterFiles.ResolveNew(config.Name);
+            if (FilterFiles.Save(config, path))
+                await ShowFiltersModalDirectAsync(System.IO.Path.GetFileNameWithoutExtension(path));
+            else
+                await ModalHelper.ShowMessageAsync("Filter not copied", $"Couldn't write \"{config.Name}\" to the {FilterFiles.Dir} folder.");
         }
 
         /// <summary>
@@ -549,6 +534,10 @@ namespace BalatroSeedOracle.Views
 
             try
             {
+                var filterPath = FilterFiles.Resolve(filterId);
+                if (!System.IO.File.Exists(filterPath))
+                    throw new System.IO.FileNotFoundException($"{System.IO.Path.GetFileName(filterPath)} isn't in the {FilterFiles.Dir} folder any more.");
+
                 // Back to the REAL FiltersModal with visual item shelf and card display!
                 var filtersModal = new Modals.FiltersModal(ViewModel.FiltersModalViewModel);
 
@@ -570,8 +559,6 @@ namespace BalatroSeedOracle.Views
                     HideModalContent();
                 };
 
-                // Load the filter data (.yaml only)
-                var filterPath = FilterFiles.Resolve(filterId);
                 filtersModal.ViewModel.CurrentFilterPath = filterPath;
 
                 DebugLogger.Log(
@@ -597,9 +584,9 @@ namespace BalatroSeedOracle.Views
             {
                 DebugLogger.LogError(
                     "BalatroMainMenu",
-                    $"ShowFiltersModalDirectAsync failed: {ex.Message}"
+                    $"ShowFiltersModalDirectAsync failed: {ex}"
                 );
-                throw;
+                await ModalHelper.ShowMessageAsync("Can't open this filter", ex.Message);
             }
         }
 
