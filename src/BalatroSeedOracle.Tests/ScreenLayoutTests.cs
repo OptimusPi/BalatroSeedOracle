@@ -183,12 +183,18 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
                 Pump(5);
                 Assert.True(search.IsSearching, search.ConsoleText);
                 GoBack(window);
+                // A search goes on in an icon, which says how it is getting on.
+                menu.ShowSearchDesktopIcon("restored-at-start", first);
+                var icon = Assert.Single(menu.ViewModel.ActiveSearchWidgets);
+                Assert.True(icon.IsRunning);
+                Assert.EndsWith(" found", icon.ResultsText);
 
                 // The same filter comes back to its running search without a question.
                 _ = menu.ShowSearchModalWithFilterAsync(first);
                 Pump(25);
                 Assert.Empty(window.OwnedWindows);
                 Assert.True(search.IsSearching);
+                Assert.Empty(menu.ViewModel.ActiveSearchWidgets);
                 GoBack(window);
 
                 _ = menu.ShowSearchModalWithFilterAsync(second);
@@ -201,8 +207,14 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
                 Assert.Equal(!stopped, search.IsSearching);
                 Assert.Equal(stopped ? second : first, search.CurrentFilterPath);
                 Assert.Equal(stopped, window.GetVisualDescendants().OfType<SearchModal>().Any(m => m.IsEffectivelyVisible));
+                icon = Assert.Single(menu.ViewModel.ActiveSearchWidgets);
+                Assert.Equal(first, icon.ConfigPath);
+                Assert.Equal(!stopped, icon.IsRunning);
                 if (stopped)
+                {
+                    Assert.Equal("stopped", icon.ProgressText);
                     return;
+                }
 
                 // Edited while it runs: the running search is an older version.
                 File.AppendAllText(first, "should:\n  - joker: Blueprint\n");
@@ -220,6 +232,29 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
                     File.Delete(lake);
         }
     }
+
+    [Fact]
+    public void AResult_IsAnalyzedOnTheDeckAndStakeItWasFoundWith() =>
+        InMenu((menu, window) =>
+        {
+            menu.ShowAnalyzerForSeed("ALEEB", (Motely.Enums.MotelyDeck.Ghost, Motely.Enums.MotelyStake.Gold), ["ALEEB", "PIROCKS"]);
+            Pump(25);
+            var analyzer = (AnalyzeModalViewModel)Shown<StandardModal>(window).GetVisualDescendants().OfType<AnalyzeModal>().Single().DataContext!;
+            for (var i = 0; i < 400 && analyzer.CurrentAnalysis is null; i++)
+                Pump(1);
+
+            Assert.Equal("ALEEB", analyzer.CurrentAnalysis?.Seed);
+            Assert.Equal(Motely.Enums.MotelyDeck.Ghost, analyzer.CurrentAnalysis!.Deck);
+            Assert.Equal(Motely.Enums.MotelyStake.Gold, analyzer.CurrentAnalysis.Stake);
+
+            // Another deck chosen there is worked out again.
+            analyzer.DeckIndex = 0;
+            analyzer.OnDeckSelected();
+            for (var i = 0; i < 400 && analyzer.CurrentAnalysis?.Deck != Motely.Enums.MotelyDeck.Red; i++)
+                Pump(1);
+            Assert.Equal(Motely.Enums.MotelyDeck.Red, analyzer.CurrentAnalysis?.Deck);
+            Assert.Equal(Motely.Enums.MotelyStake.Gold, analyzer.CurrentAnalysis?.Stake);
+        });
 
     [Fact]
     public void ACopyThatFails_DoesNotSayCopied() =>

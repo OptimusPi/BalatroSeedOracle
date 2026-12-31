@@ -254,36 +254,30 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 return;
             }
 
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                new FilePickerSaveOptions
-                {
-                    Title = "Export Filter",
-                    SuggestedFileName = exportFileName,
-                    FileTypeChoices = new[]
-                    {
-                        new FilePickerFileType("JAML") { Patterns = Services.FilterFiles.PickerPatterns },
-                    },
-                }
-            );
-
-            if (file is null)
-            {
-                return;
-            }
-
             try
             {
-                await using var stream = await file.OpenWriteAsync();
-                await stream.WriteAsync(Encoding.UTF8.GetBytes(yaml));
+                var file = await topLevel.StorageProvider.SaveFilePickerAsync(
+                    new FilePickerSaveOptions
+                    {
+                        Title = "Export Filter",
+                        SuggestedFileName = exportFileName,
+                        FileTypeChoices =
+                        [
+                            new FilePickerFileType("JAML") { Patterns = Services.FilterFiles.PickerPatterns },
+                        ],
+                    }
+                );
+                if (file is null)
+                    return;
+
+                await using (var stream = await file.OpenWriteAsync())
+                    await stream.WriteAsync(Encoding.UTF8.GetBytes(yaml));
+                UpdateStatus($"✓ Exported: {file.Name}", false);
             }
             catch (Exception ex)
             {
                 UpdateStatus($"✗ Not exported: {ex.Message}", true);
-                return;
             }
-
-            UpdateStatus($"✅ Exported: {file.Name}", false);
-            DebugLogger.Log("ValidateFilterTab", $"Filter exported to: {file.Name}");
         }
 
         private bool CanSave()

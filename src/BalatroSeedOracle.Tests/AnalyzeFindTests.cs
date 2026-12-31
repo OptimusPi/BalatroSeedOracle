@@ -50,6 +50,32 @@ public sealed class AnalyzeFindTests : IDisposable
         };
 
     [Fact]
+    public async Task The_window_counts_to_the_last_ante_not_the_number_of_antes()
+    {
+        var vm = new AnalyzerViewModel();
+        vm.SetSeeds(["ALEEB"]);
+        for (var i = 0; i < 400 && vm.CurrentAnalysis is null; i++)
+            await Task.Delay(25);
+        Assert.Equal("ANTE 0 of 16", vm.AnteNavigationDisplay); // antes 0 to 16 are 17
+    }
+
+    [Fact]
+    public async Task What_was_found_goes_when_the_seed_or_deck_changes()
+    {
+        var vm = GhostSeed("Diet Cola", 1, 12);
+        await vm.FindCommand.ExecuteAsync(null);
+        Assert.NotEmpty(vm.FindRows);
+        vm.DeckIndex = 0;
+        Assert.Empty(vm.FindRows);
+        Assert.False(vm.HasFindStatus);
+
+        var finding = vm.FindCommand.ExecuteAsync(null);
+        vm.SeedInput = "ALEEB";
+        await finding;
+        Assert.Empty(vm.FindRows);
+    }
+
+    [Fact]
     public async Task Every_hit_becomes_a_row_with_its_ante_place_and_item()
     {
         var vm = GhostSeed("Diet Cola", 1, 12);

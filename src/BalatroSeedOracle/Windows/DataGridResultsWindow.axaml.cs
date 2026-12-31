@@ -25,6 +25,9 @@ namespace BalatroSeedOracle.Windows
         private string[] _labels = [];
         private int _total;
 
+        /// <summary>The deck and stake the seeds were searched with.</summary>
+        public (Motely.Enums.MotelyDeck Deck, Motely.Enums.MotelyStake Stake) SearchedWith { get; init; }
+
         public DataGridResultsWindow()
         {
             InitializeComponent();
@@ -212,7 +215,7 @@ namespace BalatroSeedOracle.Windows
                 return;
 
             // The rows as shown, so Left/Right in the analyzer follow them.
-            menu.ShowAnalyzerForSeed(row.Seed, Shown.Select(r => r.Seed).ToList());
+            menu.ShowAnalyzerForSeed(row.Seed, SearchedWith, Shown.Select(r => r.Seed).ToList());
             // The analyzer opens in the main window, which is behind this one.
             (GetTopLevel(menu) as Window)?.Activate();
         }

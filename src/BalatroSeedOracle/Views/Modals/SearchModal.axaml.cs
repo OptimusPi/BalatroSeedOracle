@@ -125,7 +125,7 @@ namespace BalatroSeedOracle.Views.Modals
         {
             try
             {
-                var window = new Windows.DataGridResultsWindow();
+                var window = new Windows.DataGridResultsWindow { SearchedWith = args.Search.SearchedWith };
                 // Everything found, not only the newest that the live grid keeps.
                 window.LoadResults(args.Search.ResultsToExport(), args.FilterName, args.Search.TallyLabels);
                 window.Show();

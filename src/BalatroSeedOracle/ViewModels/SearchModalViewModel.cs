@@ -311,8 +311,17 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            MainMenu.ShowAnalyzerForSeed(seed, seeds);
+            MainMenu.ShowAnalyzerForSeed(seed, SearchedWith, seeds);
         }
+
+        private (MotelyDeck Deck, MotelyStake Stake)? _searchedWith;
+
+        /// <summary>The deck and stake the results are for: the last search's, whatever is chosen now.</summary>
+        public (MotelyDeck Deck, MotelyStake Stake) SearchedWith =>
+            _searchedWith ?? (LoadedConfig is { } config ? DeckAndStakeOf(config) : (MotelyDeck.Red, MotelyStake.White));
+
+        /// <summary>True when the last search was stopped before its end.</summary>
+        public bool WasStopped { get; private set; }
 
         /// <summary>
         /// Request the View to open the pop-out DataGridResultsWindow for the active search.
@@ -350,9 +359,9 @@ namespace BalatroSeedOracle.ViewModels
                 if (file is null)
                     return;
 
-                await using var stream = await file.OpenWriteAsync();
-                await using var writer = new StreamWriter(stream);
-                await writer.WriteAsync(ResultsAsText(rows, _tallyLabels));
+                await using (var stream = await file.OpenWriteAsync())
+                await using (var writer = new StreamWriter(stream))
+                    await writer.WriteAsync(ResultsAsText(rows, _tallyLabels));
                 AddConsoleMessage($"Exported {rows.Count:N0} seeds to {file.Name}");
             }
             catch (Exception ex)
@@ -631,6 +640,7 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             _runningMode = SelectedSearchMode;
+            WasStopped = false;
             IsSearching = true;
 
             // Fresh search is on-screen by definition.
@@ -650,6 +660,7 @@ namespace BalatroSeedOracle.ViewModels
 
             var (deck, stake) = DeckAndStakeOf(LoadedConfig);
             settings = settings.WithDeck(deck).WithStake(stake);
+            _searchedWith = (deck, stake);
             _searchSignature = SignatureOf(LoadedConfig);
 
             settings = settings.WithThreadCount(ThreadsUsed);
@@ -881,6 +892,7 @@ namespace BalatroSeedOracle.ViewModels
             _search = null;
             _resultSink?.Dispose();
             _resultSink = null;
+            WasStopped = true;
             IsSearching = false;
 
             MinimizeToDesktopCommand.NotifyCanExecuteChanged();
@@ -1257,6 +1269,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 // What the filter before found is in its own lake; it isn't this one's.
                 _lakeId = string.Empty;
+                _searchedWith = null;
                 IsMinimized = false;
                 ClearResults();
             }

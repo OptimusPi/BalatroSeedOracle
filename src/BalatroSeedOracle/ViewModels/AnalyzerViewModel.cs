@@ -59,7 +59,7 @@ public partial class AnalyzerViewModel : ObservableObject
     public string[] StakeDisplayValues { get; } = Enum.GetNames(typeof(MotelyStake));
     public int[] MaxAntePresets { get; } = [8, 16, 25, 39];
     public string[] MaxAnteDisplayValues { get; } = ["8", "16", "25", "39"];
-    public string[] ShopDepthDisplayValues { get; } = ["Deep (default)", "36", "50", "15"];
+    public string[] ShopDepthDisplayValues { get; } = ["Deep", "36", "50", "15"];
 
     [ObservableProperty]
     private int _maxAntePresetIndex = 1; // 16
@@ -497,8 +497,8 @@ public partial class AnalyzerViewModel : ObservableObject
 
     public string AnteNavigationDisplay =>
         CurrentAnalysis is not null && CurrentAnalysis.Antes.Count > 0
-            ? $"ANTE {(GetCurrentAnte()?.Ante ?? 1)} of {CurrentAnalysis.Antes.Count}"
-            : "ANTE 1 of 8";
+            ? $"ANTE {(GetCurrentAnte()?.Ante ?? 1)} of {CurrentAnalysis.Antes[^1].Ante}"
+            : "";
 
     partial void OnCurrentAnteIndexChanged(int value)
     {

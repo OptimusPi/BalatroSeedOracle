@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using BalatroSeedOracle.Controls;
@@ -94,6 +95,11 @@ namespace BalatroSeedOracle.ViewModels
             _analyzeModalFactory =
                 analyzeModalFactory ?? throw new ArgumentNullException(nameof(analyzeModalFactory));
             SearchModalViewModel = searchModalViewModel;
+            SearchModalViewModel.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(SearchModalViewModel.IsSearching) or nameof(SearchModalViewModel.FoundCount))
+                    UpdateSearchIcons();
+            };
             FiltersModalViewModel = filtersModalViewModel;
 
             LoadSettings();
@@ -585,10 +591,10 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
-                // Dedupe: one icon per search
+                // One icon per filter: an icon restored at start has another id than the search.
                 foreach (var existing in ActiveSearchWidgets)
                 {
-                    if (existing.SearchId == searchId)
+                    if (configPath is null || existing.ConfigPath is null ? existing.SearchId == searchId : IsFor(existing, configPath))
                         return;
                 }
 
@@ -597,7 +603,13 @@ namespace BalatroSeedOracle.ViewModels
                     configPath,
                     OnSearchWidgetIconClicked
                 );
+                if (
+                    _userProfileService.GetSearchState() is { TotalBatches: > 0 } state
+                    && IsFor(icon, state.ConfigPath)
+                )
+                    icon.ProgressPercent = 100.0 * state.LastCompletedBatch / state.TotalBatches;
                 ActiveSearchWidgets.Add(icon);
+                UpdateSearchIcons();
 
                 DebugLogger.Log(
                     "BalatroMainMenuViewModel",
@@ -611,6 +623,39 @@ namespace BalatroSeedOracle.ViewModels
                     $"Failed to create search desktop icon: {ex.Message}"
                 );
             }
+        }
+
+        private static bool IsFor(SearchWidgetIconViewModel icon, string? configPath) =>
+            icon.ConfigPath is not null
+            && string.Equals(icon.ConfigPath, configPath, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Show how the search is getting on, on the icon it was closed to.</summary>
+        private void UpdateSearchIcons()
+        {
+            var search = SearchModalViewModel;
+            foreach (var icon in ActiveSearchWidgets)
+            {
+                if (search.IsSearching && IsFor(icon, search.CurrentFilterPath))
+                {
+                    icon.IsRunning = true;
+                    icon.ProgressPercent = search.SearchProgress;
+                    icon.ProgressText = search.SearchProgress >= 0.01 ? $"{search.SearchProgress:0.##}%" : "searching";
+                    icon.ResultsText = $"{search.FoundCount:N0} found";
+                }
+                else if (icon.IsRunning)
+                {
+                    icon.IsRunning = false;
+                    icon.ProgressText = search.WasStopped ? "stopped" : "finished";
+                    if (!search.WasStopped)
+                        icon.ProgressPercent = 100;
+                }
+            }
+        }
+
+        public void RemoveSearchDesktopIconsFor(string configPath)
+        {
+            foreach (var icon in ActiveSearchWidgets.Where(icon => IsFor(icon, configPath)).ToList())
+                ActiveSearchWidgets.Remove(icon);
         }
 
         /// <summary>
@@ -648,7 +693,9 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
-                RemoveSearchDesktopIcon(icon.SearchId);
+                // It goes once its search is open: that can be refused, and then it is still wanted.
+                if (string.IsNullOrEmpty(icon.ConfigPath) || !File.Exists(icon.ConfigPath))
+                    RemoveSearchDesktopIcon(icon.SearchId);
 
                 if (App.GetService<Views.BalatroMainMenu>() is { } mainMenu)
                 {

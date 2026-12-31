@@ -159,6 +159,19 @@ namespace BalatroSeedOracle.ViewModels
         partial void OnSeedInputChanged(string value)
         {
             UpdatePlaceholderVisibility();
+            ClearFind();
+        }
+
+        partial void OnDeckIndexChanged(int value) => ClearFind();
+
+        partial void OnStakeIndexChanged(int value) => ClearFind();
+
+        /// <summary>What was found belongs to the seed, deck and stake it was looked for in.</summary>
+        private void ClearFind()
+        {
+            FindRows.Clear();
+            FindStatus = "";
+            FindError = "";
         }
 
         #endregion
@@ -300,9 +313,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand(CanExecute = nameof(CanFind))]
         private async Task FindAsync()
         {
-            FindRows.Clear();
-            FindStatus = "";
-            FindError = "";
+            ClearFind();
 
             var seed = SeedInput.Trim();
             var item = FindInput.Trim();
@@ -318,6 +329,10 @@ namespace BalatroSeedOracle.ViewModels
                     BalatroSeedOracle.Analysis.MotelySeedLocator.Locate(seed, deck, stake, item, minAnte, maxAnte)
                 );
 
+                // Another seed, deck or stake was chosen meanwhile: this isn't about it.
+                if (seed != SeedInput.Trim() || deck != SelectedDeck || stake != SelectedStake)
+                    return;
+
                 foreach (var hit in result.Hits)
                     FindRows.Add(new LocateHitRow(hit.Ante, hit.Where, hit.Item));
 
@@ -326,7 +341,7 @@ namespace BalatroSeedOracle.ViewModels
                         ? $"{result.Name}: not found in {result.Depth}"
                         : $"{result.Name}: {result.Hits.Count} {(result.Hits.Count == 1 ? "hit" : "hits")} in {result.Depth}";
             }
-            catch (Exception ex) when (ex is FormatException or ArgumentException)
+            catch (Exception ex)
             {
                 // Unknown name ("did you mean"), bad seed or bad ante range: the engine's line says which.
                 FindError = ex.Message;
@@ -396,6 +411,8 @@ namespace BalatroSeedOracle.ViewModels
             {
                 var seed = SeedInput ?? "";
                 var analyzerViewModel = new AnalyzerViewModel { ShopSlots = AnalyzeShopSlots };
+                analyzerViewModel.SelectedDeckIndex = Array.IndexOf(analyzerViewModel.DeckDisplayValues, SelectedDeck.ToString());
+                analyzerViewModel.SelectedStakeIndex = Array.IndexOf(analyzerViewModel.StakeDisplayValues, SelectedStake.ToString());
                 var preset = Array.FindIndex(
                     analyzerViewModel.MaxAntePresets,
                     p => p >= AnalyzeMaxAnte
@@ -435,17 +452,23 @@ namespace BalatroSeedOracle.ViewModels
             SeedInput = seed;
             ActiveTab = AnalyzeModalTab.Analyzer;
 
-            if (IsAnalyzing)
-            {
-                // Queue so a paste / programmatic set during a walk still analyzes the new seed.
-                _analyzeQueued = true;
-                return;
-            }
+            AnalyzeNowOrNext();
+        }
 
-            if (AnalyzeSeedCommand.CanExecute(null))
-            {
+        /// <summary>Analyze what is chosen now, or right after the analysis that is running.</summary>
+        private void AnalyzeNowOrNext()
+        {
+            if (IsAnalyzing)
+                _analyzeQueued = true;
+            else if (AnalyzeSeedCommand.CanExecute(null))
                 _ = AnalyzeSeedCommand.ExecuteAsync(null);
-            }
+        }
+
+        /// <summary>A seed is another run on another deck or stake, so say which before analyzing.</summary>
+        public void SetDeckAndStake(MotelyDeck deck, MotelyStake stake)
+        {
+            DeckIndex = Math.Max(0, Array.IndexOf(Decks, deck));
+            StakeIndex = Math.Max(0, Array.IndexOf(Stakes, stake));
         }
 
         /// <summary>
@@ -481,12 +504,7 @@ namespace BalatroSeedOracle.ViewModels
             SeedInput = _seedList[next];
             ActiveTab = AnalyzeModalTab.Analyzer;
 
-            if (IsAnalyzing)
-            {
-                _analyzeQueued = true;
-                return;
-            }
-            _ = AnalyzeSeedCommand.ExecuteAsync(null);
+            AnalyzeNowOrNext();
         }
 
         /// <summary>
@@ -496,7 +514,9 @@ namespace BalatroSeedOracle.ViewModels
         {
             // Switch to analyzer tab when deck is selected
             ActiveTab = AnalyzeModalTab.Analyzer;
-            DebugLogger.Log("AnalyzeModalViewModel", "Deck selected, switching to analyzer tab");
+            // What is there was worked out for the deck and stake before.
+            if (CurrentAnalysis is null || CurrentAnalysis.Deck != SelectedDeck || CurrentAnalysis.Stake != SelectedStake)
+                AnalyzeNowOrNext();
         }
 
         #endregion

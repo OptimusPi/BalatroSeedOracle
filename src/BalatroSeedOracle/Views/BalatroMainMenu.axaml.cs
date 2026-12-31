@@ -356,6 +356,8 @@ namespace BalatroSeedOracle.Views
                 };
                 // Keep backdrop visible during transition to prevent flicker
                 ShowModalContent(modal, "🎰 SEED SEARCH", keepBackdrop: true);
+                // It is open now; closing it while it searches brings the icon back.
+                ViewModel.RemoveSearchDesktopIconsFor(configPath);
             }
             catch (Exception ex)
             {
@@ -996,9 +998,15 @@ namespace BalatroSeedOracle.Views
         /// Open the analyzer on a seed, over whatever is showing; Back returns there.
         /// </summary>
         /// <param name="seeds">The list the seed came from, in on-screen order, for Left/Right paging.</param>
-        public void ShowAnalyzerForSeed(string seed, IReadOnlyList<string>? seeds = null)
+        public void ShowAnalyzerForSeed(
+            string seed,
+            (Motely.Enums.MotelyDeck Deck, Motely.Enums.MotelyStake Stake) searchedWith,
+            IReadOnlyList<string>? seeds = null
+        )
         {
-            var analyzeModal = new Modals.AnalyzeModal(ViewModel.CreateAnalyzeModalViewModel());
+            var analyzer = ViewModel.CreateAnalyzeModalViewModel();
+            analyzer.SetDeckAndStake(searchedWith.Deck, searchedWith.Stake);
+            var analyzeModal = new Modals.AnalyzeModal(analyzer);
             if (seeds is { Count: > 1 })
                 analyzeModal.SetSeedsAndAnalyze(seed, seeds);
             else
@@ -1296,15 +1304,6 @@ namespace BalatroSeedOracle.Views
         public void ShowSearchDesktopIcon(string searchId, string? configPath = null)
         {
             ViewModel.ShowSearchDesktopIcon(searchId, configPath);
-        }
-
-        /// <summary>
-        /// Removes a search desktop icon - delegated to ViewModel
-        /// VIEW-ONLY: Wrapper for ViewModel method
-        /// </summary>
-        public void RemoveSearchDesktopIcon(string searchId)
-        {
-            ViewModel.RemoveSearchDesktopIcon(searchId);
         }
 
         #endregion

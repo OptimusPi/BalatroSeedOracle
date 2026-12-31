@@ -211,7 +211,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
             );
             var results = new StandardModal("SEARCH");
             menu.ShowModalContent(results, "SEARCH");
-            menu.ShowAnalyzerForSeed("ALEEB", ["ALEEB", "PIROCKS"]);
+            menu.ShowAnalyzerForSeed("ALEEB", (Motely.Enums.MotelyDeck.Ghost, Motely.Enums.MotelyStake.Gold), ["ALEEB", "PIROCKS"]);
 
             var shown = menu.FindControl<ContentControl>("ModalContentWrapper")!;
             var analyzer = Assert.IsType<StandardModal>(shown.Content);

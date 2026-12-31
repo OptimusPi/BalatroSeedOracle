@@ -32,7 +32,12 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
                 using var vm = new SearchModalViewModel(new UserProfileService());
                 var loading = vm.LoadFilterAsync(path);
                 Pump(() => loading.IsCompleted);
+                var ghost = Array.IndexOf(vm.DeckDisplayValues, "Ghost");
+                vm.SelectedDeckIndex = ghost;
                 Search();
+                vm.SelectedDeckIndex = 0;
+                Assert.Equal(Motely.Enums.MotelyDeck.Ghost, vm.SearchedWith.Deck); // the results', not the choice for the next
+                vm.SelectedDeckIndex = ghost;
                 Assert.Contains("Search completed", vm.ConsoleText);
                 Assert.DoesNotContain("NOT being saved", vm.ConsoleText);
 
