@@ -339,6 +339,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
                     results.ViewModel.GridSource!.RowSelection!.Select(2);
                 Dispatcher.UIThread.RunJobs();
                 Assert.Equal([chosen], results.ViewModel.SelectedItems);
+                results.ViewModel.Message = "1 copied";
 
                 live.Add(Found("BEST", 500, 9, 9));
                 live.Add(Found("MIDDLE", 20, 9, 9));
@@ -346,6 +347,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
                 Show(results.ViewModel);
 
                 Assert.Equal([chosen], results.ViewModel.SelectedItems);
+                Assert.Equal("1 copied", results.ViewModel.Message); // new rows aren't a new choice
                 Assert.Equal(live.OrderByDescending(r => r.TotalScore), results.ViewModel.DisplayedResults);
             }
             finally

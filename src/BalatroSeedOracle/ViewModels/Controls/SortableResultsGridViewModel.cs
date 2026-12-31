@@ -254,6 +254,8 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 // are rebuilt only when they change, so the grid keeps its scroll place and selection.
                 if (!DisplayedResults.SequenceEqual(top1000))
                 {
+                    // Emptying and selecting again is not a new choice: what was last said stays.
+                    var message = Message;
                     var selected = SelectedItems.ToList();
                     DisplayedResults.Clear();
                     foreach (var result in top1000)
@@ -261,6 +263,7 @@ namespace BalatroSeedOracle.ViewModels.Controls
                         DisplayedResults.Add(result);
                     }
                     RowsRebuilt?.Invoke(selected);
+                    Message = message;
 
                     DebugLogger.Log(
                         "SortableResultsGridVM",
