@@ -34,22 +34,83 @@ public static class FilterFiles
     /// Resolve a filter name or id to its path inside <see cref="Dir"/>: the existing file
     /// whatever its extension (.yaml, .yml, .jaml), else the .yaml path a new filter would get.
     /// </summary>
-    public static string Resolve(string filterName)
+    public static string Resolve(string filterName, string? directory = null)
     {
+        directory ??= Dir;
         var safe = string.Concat(
             (filterName ?? string.Empty).Split(Path.GetInvalidFileNameChars(), StringSplitOptions.RemoveEmptyEntries)
         ).Trim();
         if (safe.Length == 0)
             safe = "filter";
         if (IsFilterFile(safe))
-            return Path.Combine(Dir, safe);
+            return Path.Combine(directory, safe);
         foreach (var extension in Extensions)
         {
-            var existing = Path.Combine(Dir, safe + extension);
+            var existing = Path.Combine(directory, safe + extension);
             if (File.Exists(existing))
                 return existing;
         }
-        return Path.Combine(Dir, safe + Extensions[0]);
+        return Path.Combine(directory, safe + Extensions[0]);
+    }
+
+    /// <summary>
+    /// Where a filter that has no file yet goes: its name, or "name (2)" and so on when that is
+    /// taken, so a new filter never replaces one that only shares its name.
+    /// </summary>
+    public static string ResolveNew(string filterName, string? directory = null) =>
+        Numbered(filterName, directory).First(path => !File.Exists(path));
+
+    /// <summary>The paths a name can have: "name", "name (2)", "name (3)", …</summary>
+    private static IEnumerable<string> Numbered(string filterName, string? directory)
+    {
+        var name = IsFilterFile(filterName) ? Path.GetFileNameWithoutExtension(filterName) : filterName;
+        for (int n = 1; ; n++)
+            yield return Resolve(n == 1 ? name : $"{name} ({n})", directory);
+    }
+
+    /// <summary>
+    /// Add a filter someone shared: its text goes in as written, comments included. Returns the
+    /// file it is in (the existing one when the same text was imported before), or null and the
+    /// reason when it doesn't load or can't be written.
+    /// </summary>
+    public static string? Import(string text, string fileName, out string? error, string? directory = null)
+    {
+        if (!JamlConfigLoader.TryLoad(text, out var config, out error) || config is null)
+        {
+            error ??= "Unknown error";
+            return null;
+        }
+        try
+        {
+            var name = string.IsNullOrWhiteSpace(config.Name) ? Path.GetFileNameWithoutExtension(fileName) : config.Name;
+            Directory.CreateDirectory(directory ?? Dir);
+            var path = Numbered(name, directory).First(p => !File.Exists(p) || File.ReadAllText(p) == text);
+            if (!File.Exists(path))
+                Helpers.JsonFileStore.WriteAllTextAtomic(path, text);
+            error = null;
+            return path;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            return null;
+        }
+    }
+
+    /// <summary>Start an empty filter with this name; null when it can't be written.</summary>
+    public static string? CreateNew(string name, string author, string? directory = null)
+    {
+        var path = ResolveNew(name, directory);
+        var config = new JamlConfig
+        {
+            Name = name,
+            Description = "Created with visual filter builder",
+            Author = author,
+            Must = [],
+            Should = [],
+            MustNot = [],
+        };
+        return Save(config, path) ? path : null;
     }
 
     /// <summary>Load and parse a filter file; null + message when it cannot be read.</summary>

@@ -65,7 +65,6 @@ public partial class App : Application
         Register(searchVM);
         Register(menuVM);
         Register(mainMenu);
-        Register(new FilterListViewModel(SpriteService.Instance));
         Register(new Views.Modals.ToolsModal(new ToolsModalViewModel()));
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

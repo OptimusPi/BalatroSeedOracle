@@ -158,12 +158,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             // The file that was opened, not a path built from the name: "The Waterbear" opened from
             // waterbear.yaml would otherwise be written beside it as a second filter.
-            var opened = _parentViewModel.CurrentFilterPath;
-            var filePath =
-                !string.IsNullOrWhiteSpace(opened)
-                && !Path.GetFileName(opened).StartsWith("_UNSAVED_", StringComparison.OrdinalIgnoreCase)
-                    ? opened
-                    : FilterFiles.Resolve(FilterName.Trim());
+            var filePath = _parentViewModel.SaveTarget();
             if (!FilterFiles.Save(config, filePath))
             {
                 UpdateStatus($"✗ Not saved: couldn't write {Path.GetFileName(filePath)}", true);
@@ -174,6 +169,10 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             LastModified = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
             UpdateStatus($"✓ Filter saved: {CurrentFileName}", false);
             DebugLogger.Log("ValidateFilterTab", $"Filter saved to: {filePath}");
+
+            // It has a file now: the next save writes the same one.
+            _parentViewModel.LoadedConfig = config;
+            _parentViewModel.CurrentFilterPath = filePath;
             return true;
         }
 

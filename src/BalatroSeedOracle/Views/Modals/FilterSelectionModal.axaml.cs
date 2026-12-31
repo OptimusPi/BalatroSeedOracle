@@ -85,7 +85,7 @@ namespace BalatroSeedOracle.Views.Modals
 
                 if (!imported)
                 {
-                    await ShowImportError("No .yaml file in the drop.");
+                    await ShowImportError("That is not a filter. Drop a .yaml, .yml or .jaml file.");
                 }
 
                 e.Handled = true;
@@ -655,42 +655,16 @@ namespace BalatroSeedOracle.Views.Modals
 
                 DebugLogger.Log("FilterSelectionModal", $"Read {text.Length} chars. Parsing...");
 
-                if (!JamlConfigLoader.TryLoad(text, out var config, out var parseError) || config == null)
+                var path = FilterFiles.Import(text, file.Name, out var error);
+                if (path is null)
                 {
-                    await ShowImportError(
-                        $"Failed to parse {file.Name}:\n{parseError ?? "Unknown error"}"
-                    );
+                    await ShowImportError($"{file.Name} was not imported:\n{error}");
                     return;
                 }
 
-                DebugLogger.Log("FilterSelectionModal", $"Parsed config: {config.Name}. Saving...");
-
-                var baseName = !string.IsNullOrWhiteSpace(config.Name)
-                    ? config.Name
-                    : Path.GetFileNameWithoutExtension(file.Name);
-
-                Directory.CreateDirectory(FilterFiles.Dir);
-                FilterFiles.Save(config, FilterFiles.Resolve(baseName));
-
-                DebugLogger.Log("FilterSelectionModal", $"Imported filter as: {baseName}");
-
-                // Refresh the filter list
-                if (ViewModel != null)
-                {
-                    DebugLogger.Log("FilterSelectionModal", "Refreshing filter list...");
-                    ViewModel.FilterList.RefreshFilters();
-
-                    // Auto-select the imported filter if possible
-                    // We need to reload the filters first, then find the one we just saved
-                    // This logic might be better in the ViewModel, but let's just refresh for now.
-                }
-                else
-                {
-                    DebugLogger.Log(
-                        "FilterSelectionModal",
-                        "WARNING: ViewModel is null, cannot refresh list"
-                    );
-                }
+                DebugLogger.Log("FilterSelectionModal", $"Imported {file.Name} as {path}");
+                ViewModel?.FilterList.RefreshFilters();
+                ViewModel?.FilterList.ShowFilter(path);
             }
             catch (Exception ex)
             {

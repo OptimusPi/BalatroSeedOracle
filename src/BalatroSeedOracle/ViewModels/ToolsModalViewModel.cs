@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -45,7 +46,7 @@ namespace BalatroSeedOracle.ViewModels
                 return;
 
             int successCount = 0;
-            int failCount = 0;
+            var failures = new List<string>();
 
             foreach (var file in files)
             {
@@ -59,25 +60,19 @@ namespace BalatroSeedOracle.ViewModels
                     text = await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
 
-                if (!JamlConfigLoader.TryLoad(text, out var config, out var parseError) || config == null)
+                if (FilterFiles.Import(text, storageFile.Name, out var error) is null)
                 {
-                    DebugLogger.LogError("ToolsModalViewModel", $"Failed to parse {storageFile.Name}: {parseError ?? "Unknown error"}");
-                    failCount++;
+                    DebugLogger.LogError("ToolsModalViewModel", $"Failed to import {storageFile.Name}: {error}");
+                    failures.Add($"{storageFile.Name}: {error}");
                     continue;
                 }
-
-                var baseName = !string.IsNullOrWhiteSpace(config.Name)
-                    ? config.Name
-                    : Path.GetFileNameWithoutExtension(storageFile.Name);
-
-                Directory.CreateDirectory(FilterFiles.Dir);
-                FilterFiles.Save(config, FilterFiles.Resolve(baseName));
                 successCount++;
             }
 
-            var message = successCount > 0
-                ? $"Successfully imported {successCount} file(s)" + (failCount > 0 ? $"\n{failCount} file(s) failed to import" : "")
-                : "Failed to import files";
+            var message = string.Join(
+                "\n",
+                failures.Prepend(successCount == 1 ? "Imported 1 filter." : $"Imported {successCount} filters.")
+            );
 
             await ModalHelper.ShowSuccessAsync("IMPORT COMPLETE", message);
         }

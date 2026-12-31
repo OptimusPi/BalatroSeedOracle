@@ -318,7 +318,7 @@ namespace BalatroSeedOracle.Views
                         var filterName = await ShowFilterNameInputDialog();
                         if (!string.IsNullOrWhiteSpace(filterName))
                         {
-                            var newFilterId = await CreateNewFilterWithName(filterName);
+                            var newFilterId = CreateNewFilterWithName(filterName);
                             if (!string.IsNullOrEmpty(newFilterId))
                             {
                                 await Dispatcher.UIThread.InvokeAsync(() =>
@@ -500,7 +500,7 @@ namespace BalatroSeedOracle.Views
                         var filterName = await ShowFilterNameInputDialog();
                         if (!string.IsNullOrWhiteSpace(filterName))
                         {
-                            var newFilterId = await CreateNewFilterWithName(filterName);
+                            var newFilterId = CreateNewFilterWithName(filterName);
                             if (!string.IsNullOrEmpty(newFilterId))
                             {
                                 await Dispatcher.UIThread.InvokeAsync(() =>
@@ -529,10 +529,11 @@ namespace BalatroSeedOracle.Views
                             var copyName = await ShowFilterNameInputDialog(defaultCopyName);
                             if (!string.IsNullOrWhiteSpace(copyName) && config is not null)
                             {
-                                var clonedId =
-                                    $"{copyName.Replace(" ", "").ToLower()}_{Guid.NewGuid():N}";
-                                config.Name = copyName;
-                                FilterFiles.Save(config, FilterFiles.Resolve(clonedId));
+                                config.Name = copyName.Trim();
+                                var copyPath = FilterFiles.ResolveNew(config.Name);
+                                if (!FilterFiles.Save(config, copyPath))
+                                    break;
+                                var clonedId = System.IO.Path.GetFileNameWithoutExtension(copyPath);
                                 await Dispatcher.UIThread.InvokeAsync(() =>
                                     ShowFiltersModalDirectAsync(clonedId)
                                 );
@@ -676,47 +677,11 @@ namespace BalatroSeedOracle.Views
             return result;
         }
 
-        /// <summary>
-        /// Create a new filter with the given name
-        /// BUSINESS: Filter file creation, YAML generation, file I/O
-        /// NOTE: This is business logic that could be moved to a service or ViewModel
-        /// </summary>
-        private async Task<string?> CreateNewFilterWithName(string filterName)
+        /// <summary>Starts an empty filter under this name, by the profile's author; its id, or null.</summary>
+        private static string? CreateNewFilterWithName(string filterName)
         {
-            try
-            {
-                var filtersDir = Services.FilterFiles.Dir;
-
-                System.IO.Directory.CreateDirectory(filtersDir);
-
-                // Generate unique ID
-                var filterId = $"{filterName.Replace(" ", "").ToLower()}_{Guid.NewGuid():N}";
-                var filterPath = System.IO.Path.Combine(filtersDir, filterId + ".yaml");
-
-                // JAML is the source format — write it literally instead of building a
-                // JamlConfig just to serialize it back out. JamlConfig has no created date;
-                // the filter browser takes it from the file's timestamp.
-                var safeName = filterName.Replace("\"", "\\\"");
-                var yaml =
-                    $"name: \"{safeName}\"\n"
-                    + "description: Created with visual filter builder\n"
-                    + "author: pifreak\n"
-                    + "deck: Red\n"
-                    + "stake: White\n"
-                    + "must: []\n"
-                    + "should: []\n"
-                    + "mustNot: []\n";
-
-                await System.IO.File.WriteAllTextAsync(filterPath, yaml);
-
-                DebugLogger.Log("BalatroMainMenu", $"✅ Created new filter: {filterId}");
-                return filterId;
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("BalatroMainMenu", $"Failed to create filter: {ex.Message}");
-                return null;
-            }
+            var author = App.GetService<UserProfileService>()?.GetAuthorName() ?? "";
+            return System.IO.Path.GetFileNameWithoutExtension(FilterFiles.CreateNew(filterName.Trim(), author));
         }
 
         /// <summary>

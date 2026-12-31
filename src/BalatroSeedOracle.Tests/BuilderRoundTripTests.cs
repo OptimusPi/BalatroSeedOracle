@@ -601,6 +601,42 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
     }
 
     [Fact]
+    public void SavingANewFilter_NeverReplacesAnotherOfTheSameName_AndSavesToOneFile()
+    {
+        var name = "Same name " + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory(Services.FilterFiles.Dir);
+        var other = Path.Combine(Services.FilterFiles.Dir, name + ".yaml");
+        File.WriteAllText(other, "name: someone else's\n");
+        try
+        {
+            var saved = OnUi(() =>
+            {
+                var vm = new FiltersModalViewModel();
+                var visual = new VisualBuilderTabViewModel(vm);
+                vm.VisualBuilderTab = visual;
+                vm.FilterName = name;
+                visual.SelectedMust.Add(Card("Joker", "Blueprint"));
+                var validate = new ValidateFilterTabViewModel(vm);
+                validate.SaveCurrentFilterCommand.Execute(null);
+                var first = vm.CurrentFilterPath;
+                validate.SaveCurrentFilterCommand.Execute(null);
+                Assert.Equal(first, vm.CurrentFilterPath);
+                return first;
+            });
+
+            Assert.Equal("name: someone else's\n", File.ReadAllText(other));
+            Assert.NotEqual(Path.GetFullPath(other), Path.GetFullPath(saved!));
+            Assert.Contains("Blueprint", File.ReadAllText(saved!));
+            Assert.Equal(2, Directory.GetFiles(Services.FilterFiles.Dir, name + "*").Length);
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(Services.FilterFiles.Dir, name + "*"))
+                File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void LoadedGroup_WithANestedGroupEmptied_KeepsItsCard_AndTheSavedTextReadsBackSo()
     {
         const string Jaml = """

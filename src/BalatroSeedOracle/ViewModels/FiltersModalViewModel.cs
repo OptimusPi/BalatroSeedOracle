@@ -123,6 +123,24 @@ namespace BalatroSeedOracle.ViewModels
         private string? _autoSavedPath;
 
         /// <summary>
+        /// Where Save writes: the file the filter was opened from, else the one auto-save made for
+        /// it, else a new file, never one that belongs to another filter of the same name.
+        /// </summary>
+        public string SaveTarget()
+        {
+            if (
+                !string.IsNullOrWhiteSpace(CurrentFilterPath)
+                && !Path.GetFileName(CurrentFilterPath).StartsWith("_UNSAVED_", StringComparison.OrdinalIgnoreCase)
+            )
+                return CurrentFilterPath;
+            if (_autoSavedPath is not null && File.Exists(_autoSavedPath))
+                return Path.Combine(FilterFiles.Dir, Path.GetFileName(_autoSavedPath));
+            return string.IsNullOrWhiteSpace(FilterName)
+                ? FilterFiles.Resolve("_UNSAVED_CREATION")
+                : FilterFiles.ResolveNew(FilterName.Trim());
+        }
+
+        /// <summary>
         /// Where an auto-save may write, or null with the reason it may not. Auto-save used to write
         /// to a path built from the filter's name, from the builder's state, which drops each
         /// clause's antes, sources and score: opening a filter whose file name differed from its
@@ -333,21 +351,8 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            // If we're creating a new filter (or currently pointing at an _UNSAVED_ temp file),
-            // and the user has provided a name, save to a real filter file name so it shows up
-            // in the filter picker (which excludes _UNSAVED_ files).
             var originalPath = CurrentFilterPath;
-
-            if (
-                string.IsNullOrWhiteSpace(CurrentFilterPath)
-                || Path.GetFileName(CurrentFilterPath)
-                    .StartsWith("_UNSAVED_", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                CurrentFilterPath = FilterFiles.Resolve(
-                    string.IsNullOrWhiteSpace(FilterName) ? "_UNSAVED_CREATION" : FilterName.Trim()
-                );
-            }
+            CurrentFilterPath = SaveTarget();
 
             if (!FilterFiles.Save(config, CurrentFilterPath))
             {
@@ -407,6 +412,7 @@ namespace BalatroSeedOracle.ViewModels
 
                 // Don't set CurrentFilterPath since this is editing, not loading from file
                 CurrentFilterPath = null;
+                _autoSavedPath = null;
 
                 BsoLogger.Log("FiltersModalViewModel", $"Loaded filter for editing: {config.Name}");
             }
@@ -428,6 +434,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 ClearAllSelections();
                 CurrentFilterPath = null;
+                _autoSavedPath = null;
                 LoadedConfig = null;
                 FilterName = "";
                 FilterDescription = "";
@@ -1297,200 +1304,6 @@ namespace BalatroSeedOracle.ViewModels
             UpdateTabVisibility(SelectedTabIndex);
             CurrentTabContent = (SelectedTabIndex >= 0 && SelectedTabIndex < TabItems.Count)
                 ? TabItems[SelectedTabIndex].Content : null;
-        }
-
-        private object CreateLoadTabContent()
-        {
-            // Use the new FilterSelectorControl (unified component for both modals)
-            var filterSelector = new Components.FilterSelectorControl
-            {
-                // In FiltersModal, we are NOT in the Search context
-                IsInSearchModal = false,
-            };
-
-            // Handle EDIT action: load config and switch to Visual Builder
-            filterSelector.FilterEditRequested += async (sender, filterPath) =>
-            {
-                try
-                {
-                    BsoLogger.Log("FiltersModalViewModel", $"Editing filter from: {filterPath}");
-
-                    var yaml = await File.ReadAllTextAsync(filterPath);
-                    if (!JamlConfigLoader.TryLoad(yaml, out var config, out var loadError) || config is null)
-                    {
-                        BsoLogger.LogError(
-                            "FiltersModalViewModel",
-                            $"Failed to load filter for editing: {loadError}"
-                        );
-                        return;
-                    }
-
-                    CurrentFilterPath = filterPath;
-
-                    // CRITICAL: Load the config into state (populates SelectedMust/Should/MustNot)
-                    LoadConfigIntoState(config);
-
-                    // Update Visual Builder with FilterItem objects and expand zones
-                    await UpdateVisualBuilderFromItemConfigs();
-                    ExpandDropZonesWithItems();
-
-                    ApplyDeckFromConfig(config.Deck.ToString());
-                    ApplyStakeFromConfig(config.Stake.ToString());
-
-                    // Switch to Visual Builder tab
-                    SelectedTabIndex = 0;
-                    BsoLogger.Log(
-                        "FiltersModalViewModel",
-                        $"Filter loaded for editing: {config.Name}"
-                    );
-                }
-                catch (Exception ex)
-                {
-                    BsoLogger.LogError(
-                        "FiltersModalViewModel",
-                        $"Error loading filter for editing: {ex.Message}"
-                    );
-                }
-            };
-
-            // Handle COPY action: duplicate file, resolve name collisions, load copy for editing
-            filterSelector.FilterCopyRequested += async (sender, originalPath) =>
-            {
-                try
-                {
-                    var directory = Path.GetDirectoryName(originalPath) ?? FilterFiles.Dir;
-                    var baseName = Path.GetFileNameWithoutExtension(originalPath);
-                    var extension = Path.GetExtension(originalPath);
-
-                    // Prefer "(copy)" suffix and append counter if needed
-                    string candidateName = $"{baseName} (copy)";
-                    string newPath = Path.Combine(directory, candidateName + extension);
-                    int counter = 2;
-                    while (File.Exists(newPath))
-                    {
-                        candidateName = $"{baseName} (copy {counter})";
-                        newPath = Path.Combine(directory, candidateName + extension);
-                        counter++;
-                    }
-
-                    JamlConfig? config = null;
-                    try
-                    {
-                        var yaml = await File.ReadAllTextAsync(originalPath);
-                        if (JamlConfigLoader.TryLoad(yaml, out var loadedConfig, out _))
-                            config = loadedConfig;
-                    }
-                    catch
-                    {
-                        // Failed to parse — fall through to raw file copy below
-                    }
-
-                    if (config is not null)
-                    {
-                        config.Name = string.IsNullOrWhiteSpace(config.Name)
-                            ? candidateName
-                            : $"{config.Name} (copy)";
-                        await File.WriteAllTextAsync(newPath, JamlConfigText.ToJaml(config));
-                    }
-                    else
-                    {
-                        File.Copy(originalPath, newPath, overwrite: false);
-                    }
-
-                    // Refresh list and load the new copy for editing
-                    filterSelector.RefreshFilters();
-
-                    try
-                    {
-                        var newYAML = await File.ReadAllTextAsync(newPath);
-                        var newConfig = JamlConfigLoader.TryLoad(newYAML, out var loadedConfig, out _)
-                            ? loadedConfig
-                            : null;
-                        if (newConfig is not null)
-                        {
-                            LoadedConfig = newConfig;
-                            CurrentFilterPath = newPath;
-
-                            // Load config and update Visual Builder
-                            LoadConfigIntoState(newConfig);
-                            await UpdateVisualBuilderFromItemConfigs();
-                            ExpandDropZonesWithItems();
-
-                            // Preserve deck/stake selections from the copy
-                            ApplyDeckFromConfig(newConfig.Deck.ToString());
-                            ApplyStakeFromConfig(newConfig.Stake.ToString());
-
-                            SelectedTabIndex = 0;
-                            BsoLogger.Log(
-                                "FiltersModalViewModel",
-                                $"Created and loaded copy: {candidateName}"
-                            );
-                        }
-                    }
-                    catch (Exception ex)
-                    {
-                        BsoLogger.LogError(
-                            "FiltersModalViewModel",
-                            $"Copy created but failed to load: {ex.Message}"
-                        );
-                    }
-                }
-                catch (Exception ex)
-                {
-                    BsoLogger.LogError(
-                        "FiltersModalViewModel",
-                        $"Error copying filter: {ex.Message}"
-                    );
-                }
-            };
-
-            // Handle DELETE action
-            filterSelector.FilterDeleteRequested += (sender, filterPath) =>
-            {
-                try
-                {
-                    if (File.Exists(filterPath))
-                    {
-                        File.Delete(filterPath);
-                        filterSelector.RefreshFilters();
-                        BsoLogger.Log("FiltersModalViewModel", $"Deleted filter: {filterPath}");
-                    }
-                }
-                catch (Exception ex)
-                {
-                    BsoLogger.LogError(
-                        "FiltersModalViewModel",
-                        $"Error deleting filter: {ex.Message}"
-                    );
-                }
-            };
-
-            // Handle CREATE NEW FILTER
-            filterSelector.NewFilterRequested += (sender, e) =>
-            {
-                try
-                {
-                    BsoLogger.Log(
-                        "FiltersModalViewModel",
-                        "Create New Filter requested from Load tab"
-                    );
-                    CreateNewFilter();
-                    SelectedTabIndex = 0;
-                    BsoLogger.Log(
-                        "FiltersModalViewModel",
-                        "Switched to Visual Builder for new filter"
-                    );
-                }
-                catch (Exception ex)
-                {
-                    BsoLogger.LogError(
-                        "FiltersModalViewModel",
-                        $"Error handling Create New Filter: {ex.Message}"
-                    );
-                }
-            };
-
-            return filterSelector;
         }
 
         // Lookup deck/stake name from a config blob and apply to the SelectedXIndex setter.
