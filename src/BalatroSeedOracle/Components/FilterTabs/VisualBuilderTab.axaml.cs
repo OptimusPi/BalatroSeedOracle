@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -57,15 +57,13 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         private Drag? _drag;
         private TopLevel? _topLevel;
-        private ObservableCollection<FilterItem>? _tray;
-        private readonly DispatcherTimer _ghostTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
+        private readonly DispatcherTimer _ghostTimer = new(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(16) };
+        private readonly Stopwatch _sinceGhostMoved = new();
 
         public VisualBuilderTab()
         {
             InitializeComponent();
             _ghostTimer.Tick += (_, _) => MoveGhost();
-            // The parent sets the DataContext; this view is kept and shown again between tabs.
-            DataContextChanged += (_, _) => WatchTray();
         }
 
         private VisualBuilderTabViewModel? ViewModel => DataContext as VisualBuilderTabViewModel;
@@ -80,7 +78,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 _topLevel.PointerMoved += OnPointerMovedOnWindow;
                 _topLevel.PointerReleased += OnPointerReleasedOnWindow;
             }
-            WatchTray();
         }
 
         protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -92,134 +89,8 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 _topLevel.PointerReleased -= OnPointerReleasedOnWindow;
                 _topLevel = null;
             }
-            WatchTray(stop: true);
             base.OnDetachedFromVisualTree(e);
         }
-
-        #region The tray's fan of cards
-
-        private void WatchTray(bool stop = false)
-        {
-            if (_tray is not null)
-                _tray.CollectionChanged -= OnTrayChanged;
-            _tray = stop ? null : ViewModel?.UnifiedOperator.Children;
-            if (_tray is null)
-                return;
-            _tray.CollectionChanged += OnTrayChanged;
-            OnTrayChanged(null, null);
-        }
-
-        // Once the new card is in the visual tree.
-        private void OnTrayChanged(object? sender, NotifyCollectionChangedEventArgs? e) =>
-            Dispatcher.UIThread.Post(FanTray, DispatcherPriority.Background);
-
-        private void FanTray()
-        {
-            int count = _tray?.Count ?? 0;
-            if (count == 0)
-                return;
-
-            // Enhanced fanning parameters for dramatic poker hand effect
-            double cardWidth = UIConstants.JokerSpriteWidth;
-
-            // Adjust parameters based on card count for optimal visual effect
-            double baseAngle;
-            double angleDelta;
-            double xOffset;
-            double yArcHeight;
-
-            if (count == 1)
-            {
-                // Single card - no rotation, centered
-                baseAngle = 0;
-                angleDelta = 0;
-                xOffset = 0;
-                yArcHeight = 0;
-            }
-            else if (count == 2)
-            {
-                // Two cards - slight spread
-                baseAngle = -8.0;
-                angleDelta = 16.0;
-                xOffset = 25.0;
-                yArcHeight = 3.0;
-            }
-            else if (count <= 4)
-            {
-                // 3-4 cards - moderate fan
-                baseAngle = -12.0;
-                angleDelta = 24.0 / (count - 1);
-                xOffset = 22.0;
-                yArcHeight = 8.0;
-            }
-            else if (count <= 6)
-            {
-                // 5-6 cards - fuller fan
-                baseAngle = -15.0;
-                angleDelta = 30.0 / (count - 1);
-                xOffset = 20.0;
-                yArcHeight = 12.0;
-            }
-            else
-            {
-                // 7+ cards - dramatic poker hand fan
-                baseAngle = -18.0;
-                angleDelta = 36.0 / (count - 1);
-                xOffset = 17.0;
-                yArcHeight = 15.0;
-            }
-
-            // Center the fan horizontally
-            double totalWidth = (count - 1) * xOffset + cardWidth;
-            double startX = -totalWidth / 2.0 + cardWidth / 2.0;
-
-            // Apply transforms to each card container. Match only the tagged
-            // top-level transform Border (the card now contains a FilterItemCard
-            // and a remove button with their own inner Borders).
-            var containers = UnifiedTrayItemsControl
-                .GetVisualDescendants()
-                .OfType<Border>()
-                .Where(b => (b.Tag as string) == "trayCard")
-                .ToList();
-
-            for (int i = 0; i < Math.Min(count, containers.Count); i++)
-            {
-                var container = containers[i];
-                if (container.RenderTransform is not TransformGroup transformGroup)
-                    continue;
-
-                // Calculate angle for this card
-                double normalizedPosition = count > 1 ? (double)i / (count - 1) : 0.5;
-                double angle = baseAngle + (i * angleDelta);
-
-                // Calculate position with arc effect
-                double x = startX + (i * xOffset);
-
-                // Parabolic arc: the middle card is highest, the outer ones hang lower
-                double centerOffset = normalizedPosition - 0.5; // -0.5 to 0.5
-                double y = yArcHeight * (4 * centerOffset * centerOffset); // Parabola formula
-
-                // Update transforms
-                if (transformGroup.Children.Count >= 2)
-                {
-                    if (transformGroup.Children[0] is RotateTransform rotateTransform)
-                    {
-                        rotateTransform.Angle = angle;
-                    }
-
-                    if (transformGroup.Children[1] is TranslateTransform translateTransform)
-                    {
-                        translateTransform.X = x;
-                        translateTransform.Y = y;
-                    }
-                }
-
-                // Set Z-Index so cards on the right appear in front
-                container.ZIndex = 100 + i;
-            }
-        }
-
-        #endregion
 
         #region Dragging
 
@@ -332,7 +203,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
             Control card = group is null
                 ? new FilterItemCard { DataContext = CloneFilterItem(drag.Item) }
-                : new FilterOperatorControl { DataContext = group, MinWidth = 300, Opacity = 0.95 };
+                : new FilterOperatorControl { DataContext = group, MinWidth = 300, MaxWidth = 560, Opacity = 0.95 };
             // A wide tray is dragged by a smaller picture, which has to stay under the cursor.
             var grip = drag.Pressed - drag.Home;
             drag.Grip = group is null ? grip : new Point(Math.Clamp(grip.X, 0, 280), Math.Clamp(grip.Y, 0, 110));
@@ -345,6 +216,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 RenderTransformOrigin = new RelativePoint(0.5, 0.8, RelativeUnit.Relative),
             };
             DragAdornerLayer.Children.Add(drag.Ghost);
+            _sinceGhostMoved.Restart();
             _ghostTimer.Start();
 
             if (drag.Source != UnifiedTray)
@@ -371,9 +243,12 @@ namespace BalatroSeedOracle.Components.FilterTabs
         {
             if (_drag is not { Ghost: not null } drag)
                 return;
+            // By the time that passed, not per tick, or it would trail behind on a busy computer.
+            var step = 1 - Math.Exp(-_sinceGhostMoved.Elapsed.TotalMilliseconds / 45);
+            _sinceGhostMoved.Restart();
             var left = drag.Target - new Point(drag.Position.X, drag.Position.Y);
-            drag.Position.X += left.X * 0.3;
-            drag.Position.Y += left.Y * 0.3;
+            drag.Position.X += left.X * step;
+            drag.Position.Y += left.Y * step;
             drag.Lean.Angle = Math.Clamp(left.X * -0.5, -15, 15);
         }
 

@@ -393,4 +393,53 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
             d.Drag(d.Card("MustDropZone", "Baron"), to);
             Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedShould.Select(c => c.Name));
         });
+
+    private static string Many(int cards) =>
+        "name: Many\ndeck: Red\nstake: White\nshould:\n  - or:\n" + string.Concat(Enumerable.Repeat("      - joker: Baron\n", cards)) + "    score: 5\n";
+
+    [Theory]
+    [InlineData(5)]
+    [InlineData(14)]
+    [InlineData(40)]
+    public void AGroup_HoldsAllItsCards(int count) =>
+        WithDesigner(Many(count), d =>
+        {
+            var box = d.Named("ShouldDropZone");
+            var group = box.GetVisualDescendants().OfType<FilterOperatorControl>().Single();
+            AssertInside(group, box);
+            var cards = group.GetVisualDescendants().OfType<FilterItemCard>().Where(c => c.IsEffectivelyVisible).ToList();
+            Assert.Equal(count, cards.Count);
+            Assert.All(cards, card => AssertInside(card, group));
+        });
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(9)]
+    [InlineData(30)]
+    public void TheTray_ShowsEveryCardWhole_AndAnyCanBeTakenOut(int count) =>
+        WithDesigner(Two, d =>
+        {
+            var tray = d.Named("UnifiedTray");
+            for (var i = 0; i < count; i++)
+                d.Cards.UnifiedOperator.Children.Add(new FilterItem { Name = $"Card{i}", DisplayName = $"Card {i}", Type = "Joker", Category = "Jokers" });
+            Pump(10);
+            var cards = tray.GetVisualDescendants().OfType<FilterItemCard>().ToList();
+            Assert.Equal(count, cards.Count);
+            Assert.All(cards, card => AssertInside(card, tray));
+
+            var at = cards[0].TranslatePoint(new Point(16, 16), d.Window)!.Value;
+            d.Window.MouseMove(at);
+            Pump(3);
+            d.Window.MouseDown(at, MouseButton.Left);
+            d.Window.MouseUp(at, MouseButton.Left);
+            Pump(3);
+            Assert.Equal(count - 1, d.Cards.UnifiedOperator.Children.Count);
+            Assert.DoesNotContain(d.Cards.UnifiedOperator.Children, c => c.Name == "Card0");
+        });
+
+    private static void AssertInside(Control inner, Control outer)
+    {
+        var bounds = new Rect(inner.Bounds.Size).TransformToAABB(inner.TransformToVisual(outer)!.Value);
+        Assert.True(new Rect(outer.Bounds.Size).Inflate(1).Contains(bounds), $"{bounds} is outside {outer.Bounds.Size}");
+    }
 }

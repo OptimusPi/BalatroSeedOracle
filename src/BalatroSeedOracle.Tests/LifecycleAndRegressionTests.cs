@@ -5,6 +5,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Avalonia.Xaml.Interactivity;
 using AvaloniaEdit;
 using BalatroSeedOracle.Behaviors;
@@ -600,7 +602,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
-    public void FilterOperatorControl_ReattachingToVisualTree_ResubscribesToOperatorChildren()
+    public void AGroupShownAgain_StillFollowsItsCards()
     {
         OnUi(() =>
         {
@@ -608,24 +610,18 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
 
             var op = new FilterOperatorItem("OR");
             var control = new FilterOperatorControl { DataContext = op };
-            var subField = typeof(FilterOperatorControl).GetField(
-                "_subscribedOperatorItem",
-                BindingFlags.NonPublic | BindingFlags.Instance
-            )!;
-
             var window = new Window { Content = control };
             window.Show();
             try
             {
-                Assert.Same(op, subField.GetValue(control));
-
-                // Detach from visual tree
                 window.Content = null;
-                Assert.Null(subField.GetValue(control));
-
-                // Re-attach to visual tree
                 window.Content = control;
-                Assert.Same(op, subField.GetValue(control));
+                for (var i = 1; i <= 6; i++)
+                {
+                    op.Children.Add(new FilterItem { Name = $"Card{i}", Type = "Joker" });
+                    Dispatcher.UIThread.RunJobs();
+                    Assert.Equal(i, control.GetVisualDescendants().OfType<FilterItemCard>().Count(c => c.IsEffectivelyVisible));
+                }
             }
             finally
             {

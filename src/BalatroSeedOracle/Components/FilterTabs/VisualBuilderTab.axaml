@@ -5,6 +5,7 @@
              xmlns:behaviors="using:BalatroSeedOracle.Behaviors"
              xmlns:converters="using:BalatroSeedOracle.Converters"
              xmlns:models="using:BalatroSeedOracle.Models"
+             xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:components="using:BalatroSeedOracle.Components"
              x:Class="BalatroSeedOracle.Components.FilterTabs.VisualBuilderTab"
              x:DataType="vm:VisualBuilderTabViewModel"
@@ -48,6 +49,14 @@
         </Style>
         <Style Selector="Border.zone-card:pointerover Button.zone-remove">
             <Setter Property="IsVisible" Value="True"/>
+        </Style>
+
+        <!-- Cards of a hand: the one under the pointer comes to the front. -->
+        <Style Selector="ItemsControl.hand ContentPresenter:pointerover">
+            <Setter Property="ZIndex" Value="1"/>
+        </Style>
+        <Style Selector="Border.nameless components|FilterItemCard Viewbox">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
 
         <Style Selector="Border.dropzone-overlay TextBlock > Border.Effect">
@@ -664,50 +673,42 @@
                                            VerticalAlignment="Center"/>
                             </Border>
 
-                            <!-- Card display area (single ItemsControl with programmatic fan/overlap) -->
-                            <Grid Grid.Row="1" Margin="8" ClipToBounds="False">
-                                <ItemsControl x:Name="UnifiedTrayItemsControl" ItemsSource="{Binding UnifiedOperator.Children}">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <Canvas/>
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Width="71" Height="95" Tag="trayCard" Background="Transparent" RenderTransformOrigin="0.5,0.8">
-                                                <Border.RenderTransform>
-                                                    <TransformGroup>
-                                                        <RotateTransform Angle="0"/>
-                                                        <TranslateTransform X="0" Y="0"/>
-                                                    </TransformGroup>
-                                                </Border.RenderTransform>
-                                                <Grid Width="71" Height="95">
-                                                    <!-- Full card with edition/sticker/soul overlays (fixes visual-only edition bug).
-                                                         Viewbox scales the card+label to fit the tray cell instead of overflowing. -->
-                                                    <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
-                                                        <components:FilterItemCard DataContext="{Binding}"/>
-                                                    </Viewbox>
-                                                    <!-- Remove-from-tray button (fixes 'can't remove without new filter') -->
-                                                    <Button Content="✕"
-                                                            Width="18" Height="18"
-                                                            Padding="0"
-                                                            FontSize="14"
-                                                            HorizontalAlignment="Right"
-                                                            VerticalAlignment="Top"
-                                                            ZIndex="200"
-                                                            Background="{StaticResource Red}"
-                                                            Foreground="{StaticResource White}"
-                                                            CornerRadius="9"
-                                                            Cursor="Hand"
-                                                            ToolTip.Tip="Remove from clause"
-                                                            Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromTrayCommand}"
-                                                            CommandParameter="{Binding}"/>
-                                                </Grid>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </Grid>
+                            <!-- The cards, small enough to be seen whole; the name is in the tooltip -->
+                            <ItemsControl Grid.Row="1" Margin="8,2" VerticalAlignment="Center"
+                                          Classes="hand" ItemsSource="{Binding UnifiedOperator.Children}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <controls:HandPanel Gap="6"/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Width="40" Height="54" Classes="zone-card nameless" Background="Transparent"
+                                                ToolTip.Tip="{Binding DisplayName}">
+                                            <Grid>
+                                                <Viewbox Stretch="Uniform" StretchDirection="DownOnly">
+                                                    <components:FilterItemCard DataContext="{Binding}"/>
+                                                </Viewbox>
+                                                <!-- On the left, the side the next card never covers -->
+                                                <Button Classes="zone-remove"
+                                                        Width="18" Height="18"
+                                                        Padding="0" Margin="0"
+                                                        HorizontalAlignment="Left"
+                                                        VerticalAlignment="Top"
+                                                        Background="{StaticResource Red}"
+                                                        Foreground="{StaticResource White}"
+                                                        CornerRadius="9"
+                                                        ToolTip.Tip="Remove from clause"
+                                                        AutomationProperties.Name="Remove from clause"
+                                                        Command="{Binding $parent[UserControl].((vm:VisualBuilderTabViewModel)DataContext).RemoveFromTrayCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <PathIcon Data="{StaticResource CloseIconData}" Width="12" Height="12"/>
+                                                </Button>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Grid>
                     </Border>
 
