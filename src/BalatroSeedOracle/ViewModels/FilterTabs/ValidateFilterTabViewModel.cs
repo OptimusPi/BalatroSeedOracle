@@ -23,6 +23,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(SaveCurrentFilterCommand))]
         [NotifyCanExecuteChangedFor(nameof(ExportFilterCommand))]
+        [NotifyCanExecuteChangedFor(nameof(GoToSearchCommand))]
         private string _filterName = "";
 
         [ObservableProperty]

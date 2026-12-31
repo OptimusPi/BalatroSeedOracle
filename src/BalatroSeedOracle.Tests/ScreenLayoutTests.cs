@@ -1,0 +1,140 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.VisualTree;
+using BalatroSeedOracle.Services;
+using BalatroSeedOracle.ViewModels;
+using BalatroSeedOracle.ViewModels.FilterTabs;
+using BalatroSeedOracle.Views.Modals;
+using Xunit;
+
+namespace BalatroSeedOracle.Tests;
+
+/// <summary>The screens inside the real main menu, at the size the app is drawn at.</summary>
+[Collection(HeadlessAvaloniaCollection.Name)]
+public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
+{
+    private static void Pump(int times)
+    {
+        for (var i = 0; i < times; i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(25);
+        }
+    }
+
+    private void InMenu(Action<Views.BalatroMainMenu, Window> check) =>
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var profile = new UserProfileService();
+            FiltersModalViewModel designer = null!;
+            designer = new FiltersModalViewModel(profile, () => new ValidateFilterTabViewModel(designer));
+            var menu = new Views.BalatroMainMenu(
+                new BalatroMainMenuViewModel(
+                    profile,
+                    new SearchModalViewModel(profile),
+                    designer,
+                    () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
+                )
+            );
+            var window = new Window { Width = 1582, Height = 830, Content = menu };
+            window.Show();
+            try
+            {
+                // Drawn without a graphics card, the moving background is most of a frame.
+                window.GetVisualDescendants().OfType<Control>().First(c => c.Name == "BackgroundControl").IsVisible = false;
+                Pump(5);
+                check(menu, window);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return true;
+        });
+
+    private static T Shown<T>(Window window)
+        where T : Control => window.GetVisualDescendants().OfType<T>().Single(c => c.IsEffectivelyVisible);
+
+    private static Button Back(Window window) =>
+        window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "BackButton" && b.IsEffectivelyVisible);
+
+    private static void GoBack(Window window)
+    {
+        Back(window).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Pump(25);
+    }
+
+    private static Rect On(Window window, Control control) =>
+        new(control.TranslatePoint(default, window)!.Value, control.Bounds.Size);
+
+    [Fact]
+    public void Settings_ShowsEveryButtonWithoutScrolling() =>
+        InMenu((menu, window) =>
+        {
+            menu.ShowSettingsModal();
+            Pump(25);
+
+            var settings = Shown<SettingsModal>(window);
+            var scroller = settings.GetVisualDescendants().OfType<ScrollViewer>().First();
+            Assert.True(
+                scroller.Extent.Height <= scroller.Viewport.Height,
+                $"{scroller.Extent.Height} high in {scroller.Viewport.Height}."
+            );
+            var vm = (SettingsModalViewModel)settings.DataContext!;
+            Assert.Contains(
+                settings.GetVisualDescendants().OfType<Button>(),
+                b => ReferenceEquals(b.Command, vm.OpenVisualizerCommand)
+            );
+        });
+
+    [Fact]
+    public void Back_FromAScreenOpenedInSettings_ReturnsToSettings() =>
+        InMenu((menu, window) =>
+        {
+            menu.ShowSettingsModal();
+            Pump(25);
+
+            foreach (var open in new[] { menu.ShowAudioVisualizerSettingsModal, menu.ShowWordListsModalFromSettings, menu.ShowCreditsModal })
+            {
+                open();
+                Pump(25);
+                Assert.DoesNotContain(window.GetVisualDescendants(), v => v is SettingsModal);
+                GoBack(window);
+                Assert.NotNull(Shown<SettingsModal>(window));
+            }
+
+            GoBack(window);
+            Assert.False(menu.ViewModel.IsModalVisible);
+        });
+
+    [Fact]
+    public void WordLists_EndAboveTheBackButton() =>
+        InMenu((menu, window) =>
+        {
+            menu.ShowWordListsModal();
+            Pump(25);
+
+            var lists = Shown<WordListsModal>(window);
+            var status = lists.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "StatusText");
+            Assert.True(On(window, status).Bottom <= On(window, Back(window)).Top);
+        });
+
+    [Fact]
+    public void GoToSearch_IsOfferedOnceTheFilterHasAName() =>
+        avalonia.Run(() =>
+        {
+            var designer = new FiltersModalViewModel();
+            var tab = new ValidateFilterTabViewModel(designer) { FilterName = "" };
+            var told = 0;
+            tab.GoToSearchCommand.CanExecuteChanged += (_, _) => told++;
+
+            tab.FilterName = "Named";
+
+            Assert.True(told > 0);
+            Assert.True(tab.GoToSearchCommand.CanExecute(null));
+            return true;
+        });
+}

@@ -382,7 +382,7 @@ namespace BalatroSeedOracle.Views
                     );
                 }
 
-                var modal = new StandardModal("🎰 SEED SEARCH");
+                var modal = new StandardModal("🎰 SEED SEARCH") { Large = true };
                 modal.SetContent(searchContent);
                 modal.BackClicked += (s, e) =>
                 {
@@ -573,7 +573,7 @@ namespace BalatroSeedOracle.Views
                 DebugLogger.Log("BalatroMainMenu", $"✅ Filter loaded for editing: {filterId}");
 
                 // THEN show the modal with loaded content
-                var modal = new StandardModal("🎨 Filter Designer");
+                var modal = new StandardModal("🎨 Filter Designer") { Large = true };
                 modal.SetContent(filtersModal);
                 modal.BackClicked += async (s, e) =>
                 {
@@ -691,88 +691,28 @@ namespace BalatroSeedOracle.Views
             ShowModalContent(modal, "WORD LISTS");
         }
 
-        /// <summary>
-        /// Show word lists modal from Settings (with back navigation to Settings)
-        /// VIEW-ONLY: Creates WordListsModal UserControl with back navigation stack management
-        /// </summary>
-        public void ShowWordListsModalFromSettings()
+        /// <summary>Show the word lists; Back returns to the screen they were opened from.</summary>
+        public void ShowWordListsModalFromSettings() => ShowOver("WORD LISTS", new Modals.WordListsModal());
+
+        /// <summary>Show the credits; Back returns to the screen they were opened from.</summary>
+        public void ShowCreditsModal() =>
+            ShowOver("CREDITS", new Modals.CreditsModal(new ViewModels.CreditsModalViewModel()));
+
+        /// <summary>Show a screen on top of the one that is open; Back returns to that one.</summary>
+        private void ShowOver(string title, UserControl content)
         {
-            // Save Settings modal for back navigation
-            if (_activeModalContent != null)
+            var (behind, behindTitle) = (_activeModalContent, _activeModalTitle);
+            var modal = new StandardModal(title);
+            modal.SetContent(content);
+            modal.BackClicked += (_, _) =>
             {
-                _previousModalContent = _activeModalContent;
-                _previousModalTitle = "SETTINGS";
-            }
-
-            var wordListsModal = new Modals.WordListsModal();
-            var modal = new StandardModal("WORD LISTS");
-            modal.SetContent(wordListsModal);
-            modal.BackClicked += (s, e) =>
-            {
-                // Check if we have a previous modal to return to
-                if (_previousModalContent != null && _previousModalTitle != null)
-                {
-                    // Return to Settings modal
-                    var previousContent = _previousModalContent;
-                    var previousTitle = _previousModalTitle;
-
-                    // Clear stack for next navigation
-                    _previousModalContent = null;
-                    _previousModalTitle = null;
-
-                    // Restore previous modal
-                    ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-                }
-                else
-                {
-                    // No previous modal - close entirely
+                if (behind is null)
                     HideModalContent();
-                }
-            };
-            // Keep backdrop visible during transition to prevent flicker
-            ShowModalContent(modal, "WORD LISTS", keepBackdrop: true);
-        }
-
-        /// <summary>
-        /// Show credits modal from Settings (with back navigation to Settings)
-        /// VIEW-ONLY: Creates CreditsModal UserControl with back navigation stack management
-        /// </summary>
-        public void ShowCreditsModal()
-        {
-            // Save Settings modal for back navigation
-            if (_activeModalContent != null)
-            {
-                _previousModalContent = _activeModalContent;
-                _previousModalTitle = "SETTINGS";
-            }
-
-            var creditsModal = new Modals.CreditsModal(new ViewModels.CreditsModalViewModel());
-            var modal = new StandardModal("CREDITS");
-            modal.SetContent(creditsModal);
-            modal.BackClicked += (s, e) =>
-            {
-                // Check if we have a previous modal to return to
-                if (_previousModalContent != null && _previousModalTitle != null)
-                {
-                    // Return to Settings modal
-                    var previousContent = _previousModalContent;
-                    var previousTitle = _previousModalTitle;
-
-                    // Clear stack for next navigation
-                    _previousModalContent = null;
-                    _previousModalTitle = null;
-
-                    // Restore previous modal
-                    ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-                }
                 else
-                {
-                    // No previous modal - close entirely
-                    HideModalContent();
-                }
+                    ShowModalContent(behind, behindTitle, keepBackdrop: true);
             };
-            // Keep backdrop visible during transition to prevent flicker
-            ShowModalContent(modal, "CREDITS", keepBackdrop: true);
+            // The backdrop stays up in between, or it flickers.
+            ShowModalContent(modal, title, keepBackdrop: true);
         }
 
         /// <summary>
@@ -812,21 +752,13 @@ namespace BalatroSeedOracle.Views
         /// </summary>
         public void ShowAudioVisualizerSettingsModal()
         {
-            _previousModalContent = null;
-            _previousModalTitle = null;
-
-            var userProfileService = App.GetService<UserProfileService>()
-                ?? throw new InvalidOperationException("UserProfileService not registered");
-            var viewModel = new ViewModels.AudioVisualizerSettingsModalViewModel(userProfileService);
+            var viewModel = ViewModel.CreateVisualizerSettings();
             viewModel.MainColorChangedEvent += (_, index) => ViewModel.ApplyMainColor(_shaderBackground, index);
             viewModel.AccentColorChangedEvent += (_, index) => ViewModel.ApplyAccentColor(_shaderBackground, index);
             viewModel.TimeSpeedChangedEvent += (_, speed) => ViewModel.ApplyTimeSpeed(_shaderBackground, speed);
             var audioVisualizerSettingsModal = new Modals.AudioVisualizerSettingsModal();
             audioVisualizerSettingsModal.DataContext = viewModel;
-            var modal = new StandardModal("AUDIO VISUALIZER");
-            modal.SetContent(audioVisualizerSettingsModal);
-            modal.BackClicked += (s, ev) => HideModalContent();
-            ShowModalContent(modal, "AUDIO VISUALIZER");
+            ShowOver("AUDIO VISUALIZER", audioVisualizerSettingsModal);
         }
 
         /// <summary>
@@ -843,7 +775,7 @@ namespace BalatroSeedOracle.Views
                     "BalatroMainMenu requires ViewModel with CreateAnalyzeModalViewModel."
                 );
             var analyzeModal = new AnalyzeModal(analyzeVm);
-            var modal = new StandardModal("ANALYZE");
+            var modal = new StandardModal("ANALYZE") { Large = true };
             modal.SetContent(analyzeModal);
             modal.BackClicked += (s, ev) => HideModalContent();
             ShowModalContent(modal, "SEED ANALYZER");
@@ -1131,7 +1063,7 @@ namespace BalatroSeedOracle.Views
                 analyzeModal.SetSeedAndAnalyze(seed);
 
             var (behind, behindTitle) = (_activeModalContent, _activeModalTitle);
-            var modal = new StandardModal("ANALYZE");
+            var modal = new StandardModal("ANALYZE") { Large = true };
             modal.SetContent(analyzeModal);
             modal.BackClicked += (_, _) =>
             {

@@ -614,6 +614,7 @@
                                                         FontSize="14"
                                                         Height="35"
                                                         MinWidth="120"
+                                                        HorizontalAlignment="Center"
                                                         Click="OnBrowseFilterClick"/>
                                             </StackPanel>
                                         </Border>

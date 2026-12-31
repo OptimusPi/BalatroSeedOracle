@@ -34,6 +34,12 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
+        private void OpenVisualizer()
+        {
+            App.GetService<Views.BalatroMainMenu>()?.ShowAudioVisualizerSettingsModal();
+        }
+
+        [RelayCommand]
         private void OpenCredits()
         {
             App.GetService<Views.BalatroMainMenu>()?.ShowCreditsModal();

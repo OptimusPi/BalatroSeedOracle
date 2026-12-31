@@ -113,6 +113,9 @@ namespace BalatroSeedOracle.ViewModels
             LoadSettings();
         }
 
+        /// <summary>The settings of the background and its music effects, for this profile.</summary>
+        public AudioVisualizerSettingsModalViewModel CreateVisualizerSettings() => new(_userProfileService);
+
         /// <summary>Creates an AnalyzeModalViewModel via DI factory (no ServiceHelper). Used by View to show analyze modal.</summary>
         public AnalyzeModalViewModel CreateAnalyzeModalViewModel() => _analyzeModalFactory();
 

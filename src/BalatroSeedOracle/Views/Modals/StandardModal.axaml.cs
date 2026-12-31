@@ -33,6 +33,16 @@ namespace BalatroSeedOracle.Views.Modals
             set => SetValue(SqueezeProperty, value);
         }
 
+        public static readonly StyledProperty<bool> LargeProperty =
+            AvaloniaProperty.Register<StandardModal, bool>(nameof(Large));
+
+        /// <summary>When true, the modal takes most of the window.</summary>
+        public bool Large
+        {
+            get => GetValue(LargeProperty);
+            set => SetValue(LargeProperty, value);
+        }
+
         public StandardModal()
         {
             InitializeComponent();

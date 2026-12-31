@@ -4,7 +4,7 @@
              x:Class="BalatroSeedOracle.Views.Modals.WordListsModal"
              x:DataType="vm:WordListsModalViewModel">
     
-    <StackPanel Spacing="20" Margin="20">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12" Margin="20">
         <!-- Explanatory Text -->
         <TextBlock Text="Make lists of seeds to search, like memorable words. Then pick Word List as the search mode."
                   FontFamily="{StaticResource BalatroFont}"
@@ -17,7 +17,8 @@
                   Margin="0,0,0,8"/>
 
         <!-- Simple file list at the top -->
-        <Border Background="{StaticResource DarkBorder}"
+        <Border Grid.Row="1"
+                Background="{StaticResource DarkBorder}"
                 CornerRadius="12"
                 Padding="16">
             <Grid>
@@ -67,11 +68,11 @@
         </Border>
         
         <!-- Text Editor -->
-        <Border Background="{StaticResource DarkBackground}"
+        <Border Grid.Row="2"
+                Background="{StaticResource DarkBackground}"
                 BorderBrush="{StaticResource ModalBorder}"
                 BorderThickness="2"
-                CornerRadius="8"
-                Height="400">
+                CornerRadius="8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -109,10 +110,11 @@
         </Border>
         
         <!-- Status text -->
-        <TextBlock Name="StatusText"
+        <TextBlock Grid.Row="3"
+                   Name="StatusText"
                    Text="{Binding StatusMessage}"
                    Foreground="{StaticResource VeryLightGrey}"
                    FontSize="18"
                    HorizontalAlignment="Center"/>
-    </StackPanel>
+    </Grid>
 </UserControl>
