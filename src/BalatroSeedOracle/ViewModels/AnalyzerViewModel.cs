@@ -181,7 +181,7 @@ public partial class AnalyzerViewModel : ObservableObject
         if (CurrentIndex >= 0 && CurrentIndex < SeedList.Count)
         {
             CurrentSeed = SeedList[CurrentIndex];
-            CurrentAnteIndex = 0; // Reset to Ante 1 when changing seeds
+            _startsAtAnteOne = true;
             _ = AnalyzeCurrentSeedAsync();
         }
     }
@@ -380,8 +380,17 @@ public partial class AnalyzerViewModel : ObservableObject
         }
     }
 
+    private bool _startsAtAnteOne = true;
+
     private void PublishAnalysis(MotelyUnitTestAnalysis analysis)
     {
+        if (_startsAtAnteOne)
+        {
+            // The list begins with ante 0, which only Hieroglyph and Petroglyph lead to.
+            _startsAtAnteOne = false;
+            CurrentAnteIndex = Math.Max(0, analysis.Antes.ToList().FindIndex(a => a.Ante == 1));
+        }
+
         // Keep the selected ante in range when depth shrinks (e.g. ante 15 → max 8).
         if (analysis.Antes.Count == 0)
             CurrentAnteIndex = 0;

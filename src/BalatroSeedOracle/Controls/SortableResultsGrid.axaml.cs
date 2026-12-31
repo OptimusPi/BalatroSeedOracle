@@ -243,11 +243,9 @@ public partial class SortableResultsGrid : UserControl
                 newCollection.CollectionChanged += OnItemsSourceCollectionChanged;
 
                 // Initial load
+                ViewModel.ClearResults();
                 if (newCollection.Count > 0)
-                {
-                    ViewModel.ClearResults();
                     ViewModel.AddResults(newCollection);
-                }
             }
             else
             {
@@ -275,7 +273,7 @@ public partial class SortableResultsGrid : UserControl
                 break;
 
             case NotifyCollectionChangedAction.Remove:
-                // Past its cap the live window drops its oldest result for every new one.
+                // Past its cap the live window drops its worst result for every better one.
                 // Drop just that one: reloading the whole window per match floods the UI thread.
                 if (e.OldItems != null)
                 {

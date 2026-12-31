@@ -578,7 +578,7 @@ namespace BalatroSeedOracle.ViewModels
         public int ResultsCount => SearchResults.Count;
 
         /// <summary>Every match the running search has found. The live grid keeps only the
-        /// newest <see cref="MaxLiveResults"/>, so its count stops there; the engine's doesn't.</summary>
+        /// best <see cref="MaxLiveResults"/>, so its count stops there; the engine's doesn't.</summary>
         public long FoundCount => Math.Max(LatestProgress?.MatchingSeeds ?? 0, SearchResults.Count);
 
         public string CurrentSearchId => _currentSearchId;
@@ -641,6 +641,7 @@ namespace BalatroSeedOracle.ViewModels
 
             _runningMode = SelectedSearchMode;
             WasStopped = false;
+            _liveResults.ForgetBest();
             IsSearching = true;
 
             // Fresh search is on-screen by definition.
@@ -707,7 +708,7 @@ namespace BalatroSeedOracle.ViewModels
                     if (IsMinimized)
                         return;
 
-                    if (!_liveResults.TryEnter())
+                    if (!_liveResults.TryEnter(tally.Score))
                         return;
 
                     var seed = tally.Seed;
@@ -972,7 +973,7 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// Replaces the live grid with the newest <see cref="MaxLiveResults"/> seeds in the seed lake.
+        /// Replaces the live grid with the best <see cref="MaxLiveResults"/> seeds in the seed lake.
         /// Returns how many seeds the lake holds, or null when there is no lake to read.
         /// </summary>
         private int? FillLiveGridFromLake()
@@ -988,23 +989,27 @@ namespace BalatroSeedOracle.ViewModels
 
             try
             {
-                var lines = Services.SeedLakeSink.ReadLines(lakePath).ToList();
-                var total = lines.Count;
+                var total = 0;
+                var best = Helpers.LiveResults.Best(Read(), MaxLiveResults);
                 LastKnownResultCount = total;
 
                 SearchResults.Clear();
-                // Newest finds are at the end of the file; the grid shows the most recent window.
-                foreach (var line in lines.Skip(Math.Max(0, total - MaxLiveResults)))
+                foreach (var result in best)
+                    SearchResults.Add(result);
+
+                IEnumerable<Models.SearchResult> Read()
                 {
-                    if (Services.SeedLakeSink.TryParseLine(line, out var seed, out var score, out var scores))
+                    foreach (var line in Services.SeedLakeSink.ReadLines(lakePath))
                     {
-                        SearchResults.Add(new Models.SearchResult
-                        {
-                            Seed = seed,
-                            TotalScore = score,
-                            Scores = scores,
-                            Labels = _tallyLabels.Length > 0 ? _tallyLabels : null,
-                        });
+                        total++;
+                        if (Services.SeedLakeSink.TryParseLine(line, out var seed, out var score, out var scores))
+                            yield return new Models.SearchResult
+                            {
+                                Seed = seed,
+                                TotalScore = score,
+                                Scores = scores,
+                                Labels = _tallyLabels.Length > 0 ? _tallyLabels : null,
+                            };
                     }
                 }
 
@@ -1165,15 +1170,9 @@ namespace BalatroSeedOracle.ViewModels
                 result.Labels = _tallyLabels;
             }
 
-            SearchResults.Add(result);
-
-            // The seed lake is the source of truth for the full result set. The
-            // in-memory grid is just a live window — cap it so a loose filter can't
-            // grow the UI collection without bound and choke the UI thread.
-            while (SearchResults.Count > MaxLiveResults)
-            {
-                SearchResults.RemoveAt(0);
-            }
+            // The seed lake has every seed. The grid is a window on it, capped so that a loose
+            // filter can't choke the UI thread.
+            Helpers.LiveResults.Add(SearchResults, result, MaxLiveResults);
 
             AddSeedFoundMessage(seed, score);
             OnPropertyChanged(nameof(ResultsCount));

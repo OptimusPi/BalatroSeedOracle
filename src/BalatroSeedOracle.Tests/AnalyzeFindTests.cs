@@ -56,7 +56,7 @@ public sealed class AnalyzeFindTests : IDisposable
         vm.SetSeeds(["ALEEB"]);
         for (var i = 0; i < 400 && vm.CurrentAnalysis is null; i++)
             await Task.Delay(25);
-        Assert.Equal("ANTE 0 of 16", vm.AnteNavigationDisplay); // antes 0 to 16 are 17
+        Assert.Equal("ANTE 1 of 16", vm.AnteNavigationDisplay); // antes 0 to 16 are 17
     }
 
     [Fact]
