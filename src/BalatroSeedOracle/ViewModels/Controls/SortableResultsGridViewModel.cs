@@ -235,6 +235,9 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 RefreshDisplayedResults();
         }
 
+        /// <summary>The rows were filled again. Carries the seeds that were selected before.</summary>
+        public event Action<IReadOnlyList<SearchResult>>? RowsRebuilt;
+
         private void RefreshDisplayedResults()
         {
             List<SearchResult> top1000;
@@ -251,11 +254,13 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 // are rebuilt only when they change, so the grid keeps its scroll place and selection.
                 if (!DisplayedResults.SequenceEqual(top1000))
                 {
+                    var selected = SelectedItems.ToList();
                     DisplayedResults.Clear();
                     foreach (var result in top1000)
                     {
                         DisplayedResults.Add(result);
                     }
+                    RowsRebuilt?.Invoke(selected);
 
                     DebugLogger.Log(
                         "SortableResultsGridVM",

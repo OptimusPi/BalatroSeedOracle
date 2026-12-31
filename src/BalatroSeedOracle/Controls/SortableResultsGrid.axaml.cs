@@ -154,6 +154,12 @@ public partial class SortableResultsGrid : UserControl
             FontSize = 18,
         };
         grid.SelectionChanged += (_, _) => ShowSelection(grid.SelectedItems);
+        // Unlike TreeDataGrid, this grid forgets its selection when the rows are filled again.
+        ViewModel.RowsRebuilt += selected =>
+        {
+            foreach (var row in selected.Where(ViewModel.DisplayedResults.Contains))
+                grid.SelectedItems.Add(row);
+        };
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SortableResultsGridViewModel.TallyLabels))
