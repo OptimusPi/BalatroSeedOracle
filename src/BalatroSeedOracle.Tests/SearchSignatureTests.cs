@@ -41,6 +41,9 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
                 Assert.Contains("Search completed", vm.ConsoleText);
                 Assert.DoesNotContain("NOT being saved", vm.ConsoleText);
 
+                if (!OperatingSystem.IsWindows())
+                    return 0; // elsewhere an open file doesn't keep others from writing to it
+
                 // As a second copy of the app holds it. The first sink is let go of first.
                 vm.Dispose();
                 using (new FileStream(Directory.GetFiles("SearchResults", name + "*").Single(), FileMode.Append, FileAccess.Write, FileShare.Read))

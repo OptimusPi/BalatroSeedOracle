@@ -188,6 +188,9 @@ public sealed class FilterBrowserTests(HeadlessAvaloniaFixture avalonia) : IDisp
     [Fact]
     public void A_filter_that_cannot_be_deleted_stays_and_says_so()
     {
+        if (!OperatingSystem.IsWindows())
+            return; // only Windows refuses to delete a file that is open
+
         avalonia.Run(() =>
         {
             var path = Write("held.yaml", Filter("Held"));

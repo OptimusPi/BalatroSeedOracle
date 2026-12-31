@@ -53,6 +53,9 @@ public sealed class ModalHelperTests(HeadlessAvaloniaFixture avalonia)
     [Fact]
     public void DeletingEverything_GoesOnPastAFileInUse_AndNamesIt()
     {
+        if (!OperatingSystem.IsWindows())
+            return; // only Windows refuses to delete a file that is open
+
         var dir = TestDataRoot.NewDir();
         foreach (var name in new[] { "a.csv", "b.csv", "c.csv", "notes.md" })
             File.WriteAllText(Path.Combine(dir, name), "x");
