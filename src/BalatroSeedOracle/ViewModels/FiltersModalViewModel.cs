@@ -153,20 +153,6 @@ namespace BalatroSeedOracle.ViewModels
         public string[] DeckDisplayValues { get; } = Enum.GetNames(typeof(MotelyDeck));
         public string[] StakeDisplayValues { get; } = Enum.GetNames(typeof(MotelyStake));
 
-        // The stake-by-UI-index mapping is order-specific and uses lowercase JSON values
-        // (MotelyStake enum has gaps so we can't derive this from Enum.GetNames).
-        private static readonly string[] StakeNamesByIndex =
-        {
-            "white",
-            "red",
-            "green",
-            "black",
-            "blue",
-            "purple",
-            "orange",
-            "gold",
-        };
-
         // Deck/Stake index helpers
         public int SelectedDeckIndex
         {

@@ -116,9 +116,6 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>Creates an AnalyzeModalViewModel via DI factory (no ServiceHelper). Used by View to show analyze modal.</summary>
         public AnalyzeModalViewModel CreateAnalyzeModalViewModel() => _analyzeModalFactory();
 
-        /// <summary>Exposed so parent View can pass factory to child widgets (e.g. DayLatroWidget) that cannot get it from DI.</summary>
-        public Func<AnalyzeModalViewModel> AnalyzeModalFactory => _analyzeModalFactory;
-
         partial void OnIsAnimatingChanged(bool value)
         {
             AnimationIcon = value ? "Pause" : "Play";
@@ -596,53 +593,6 @@ namespace BalatroSeedOracle.ViewModels
         public void ApplyTimeSpeed(BalatroShaderBackground? shader, float speed)
         {
             shader?.SetTime(speed); // Now controls animation speed
-        }
-
-        /// <summary>
-        /// Apply contrast to shader
-        /// </summary>
-        public void ApplyShaderContrast(BalatroShaderBackground? shader, float contrast)
-        {
-            shader?.SetContrast(contrast);
-        }
-
-        /// <summary>
-        /// Apply spin amount to shader
-        /// </summary>
-        public void ApplyShaderSpinAmount(BalatroShaderBackground? shader, float spinAmount)
-        {
-            shader?.SetSpinAmount(spinAmount);
-        }
-
-        /// <summary>
-        /// Apply zoom scale to shader
-        /// </summary>
-        public void ApplyShaderZoomPunch(BalatroShaderBackground? shader, float zoom)
-        {
-            shader?.SetZoomScale(zoom);
-        }
-
-        /// <summary>
-        /// Apply saturation to shader
-        /// </summary>
-        public void ApplyShaderMelodySaturation(BalatroShaderBackground? shader, float saturation)
-        {
-            shader?.SetSaturationAmount(saturation);
-        }
-
-        public void ApplyShaderPixelSize(BalatroShaderBackground? shader, float pixelSize)
-        {
-            shader?.SetPixelSize(pixelSize);
-        }
-
-        public void ApplyShaderSpinEase(BalatroShaderBackground? shader, float spinEase)
-        {
-            shader?.SetSpinEase(spinEase);
-        }
-
-        public void ApplyShaderLoopCount(BalatroShaderBackground? shader, float loopCount)
-        {
-            shader?.SetLoopCount(loopCount);
         }
 
         #endregion

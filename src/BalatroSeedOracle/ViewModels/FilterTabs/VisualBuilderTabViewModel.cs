@@ -133,9 +133,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         {
             public string GroupName { get; set; } = "";
             public ObservableCollection<FilterItem> Items { get; set; } = new();
-
-            // Vouchers: 8 wide (580px), Others: 5 wide (380px)
-            public double ShelfMaxWidth => GroupName == "Vouchers" ? 580 : 380;
         }
 
         [ObservableProperty]
@@ -176,8 +173,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         [ObservableProperty]
         private string _selectedSeal = "None"; // None, Purple, Gold, Red, Blue (for StandardCards only)
 
-        // Button icon images
-        public IImage? DebuffedIconImage => SpriteService.Instance.GetEditionImage("debuffed");
         public IImage? NegativeEditionImage =>
             SelectedMainCategory == "StandardCard"
                 ? SpriteService.Instance.GetEditionImage("negative") // Edition overlay for cards
@@ -209,8 +204,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "Joker";
         public bool ShowSealButtons =>
             string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "StandardCard";
-        public bool ShowEnhancementButtons =>
-            string.IsNullOrWhiteSpace(SearchFilter) && SelectedMainCategory == "StandardCard";
 
         // Negative edition is not available for Standard Cards
         public bool AllowNegativeEdition => SelectedMainCategory == "Joker";
@@ -221,7 +214,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             OnPropertyChanged(nameof(ShowEditionButtons));
             OnPropertyChanged(nameof(ShowStickerButtons));
             OnPropertyChanged(nameof(ShowSealButtons));
-            OnPropertyChanged(nameof(ShowEnhancementButtons));
             OnPropertyChanged(nameof(AllowNegativeEdition));
             OnPropertyChanged(nameof(EditionBaseImage));
             OnPropertyChanged(nameof(NegativeEditionImage)); // Update negative button icon when switching categories
@@ -239,25 +231,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 $"Category changed to: {value} - reset all editions/stickers/seals"
             );
         }
-
-        // Display name for current category
-        public string CurrentCategoryDisplay =>
-            SelectedCategory switch
-            {
-                "Favorites" => "Favorites",
-                "Legendary" => "Legendary",
-                "Rare" => "Rare",
-                "Uncommon" => "Uncommon",
-                "Common" => "Common",
-                "Voucher" => "Voucher",
-                "Tarot" => "Tarot",
-                "Planet" => "Planet",
-                "Spectral" => "Spectral",
-                "PlayingCards" => "Playing Cards",
-                "Tag" => "Tag",
-                "Boss" => "Boss",
-                _ => SelectedCategory,
-            };
 
         // Category view models for proper data template binding
         public ObservableCollection<CategoryViewModel> Categories { get; }
@@ -432,7 +405,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     OnPropertyChanged(nameof(ShowEditionButtons));
                     OnPropertyChanged(nameof(ShowStickerButtons));
                     OnPropertyChanged(nameof(ShowSealButtons));
-                    OnPropertyChanged(nameof(ShowEnhancementButtons));
                 }
             };
 
@@ -526,7 +498,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 }
             }
 
-            OnPropertyChanged(nameof(CurrentCategoryDisplay));
 
             // Ensure collections are populated when switching categories
             if (FilteredJokers.Count == 0)
@@ -2041,19 +2012,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             RefreshFilteredItems();
         }
 
-        public void UpdateItemConfig(string itemKey, ItemConfig config)
-        {
-            ItemConfigs[itemKey] = config;
-
-            // Sync with parent ViewModel if available
-            if (_parentViewModel is not null && _parentViewModel.ItemConfigs.ContainsKey(itemKey))
-            {
-                _parentViewModel.ItemConfigs[itemKey] = config;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Updated config for item: {itemKey}");
-        }
-
         public void RemoveItem(FilterItem item)
         {
             // Find which zone the item is in and get its index BEFORE removing
@@ -2518,71 +2476,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             // Helper buttons only affect shelf items, NOT drop zones
             DebugLogger.Log("VisualBuilderTab", $"Stickers applied to shelf items only");
-        }
-
-        /// <summary>
-        /// Helper method to apply sticker logic with Eternal restrictions
-        /// </summary>
-        private void ApplyStickerLogic(
-            ItemConfig config,
-            string itemName,
-            HashSet<string> eternalRestrictedJokers
-        )
-        {
-            // Soul Jokers (Legendary) - CANNOT have ANY stickers
-            var soulJokers = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "Perkeo",
-                "Triboulet",
-                "Yorick",
-                "Chicot",
-                "Canio",
-            };
-
-            // Build sticker list based on current toggles
-            var stickers = new List<string>();
-
-            // Soul Jokers CANNOT have ANY stickers
-            bool isSoulJoker = soulJokers.Contains(itemName);
-
-            // Perishable and Eternal are mutually exclusive
-            if (StickerPerishable && !isSoulJoker)
-            {
-                stickers.Add("perishable");
-            }
-            else if (StickerEternal && !isSoulJoker)
-            {
-                // Check if item type can be eternal
-                bool canTypeBeEternal = config.ItemType switch
-                {
-                    "Joker" or "SoulJoker" => true,
-                    "Tarot" or "Planet" or "Spectral" => true,
-                    "Voucher" => true,
-                    "StandardCard" => true,
-                    "SmallBlindTag" or "BigBlindTag" => false,
-                    "Boss" => false,
-                    _ => false,
-                };
-
-                // Check if specific joker is restricted from Eternal
-                bool isRestrictedJoker =
-                    (config.ItemType == "Joker" || config.ItemType == "SoulJoker")
-                    && eternalRestrictedJokers.Contains(itemName);
-
-                if (canTypeBeEternal && !isRestrictedJoker)
-                {
-                    stickers.Add("eternal");
-                }
-            }
-
-            // Rental can combine with Eternal but not Perishable
-            if (StickerRental && !StickerPerishable && !isSoulJoker)
-            {
-                stickers.Add("rental");
-            }
-
-            // Apply stickers (or clear if none selected)
-            config.Stickers = stickers.Any() ? stickers : null;
         }
 
         /// <summary>

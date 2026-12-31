@@ -46,9 +46,6 @@ public class UserProfileService
         Load();
     }
 
-    /// <summary>The file this profile reads and writes.</summary>
-    public string ProfilePath => _profilePath;
-
     public UserProfile GetProfile() => _profile;
 
     /// <summary>Parameterless save of the live profile (settings screens call this).</summary>

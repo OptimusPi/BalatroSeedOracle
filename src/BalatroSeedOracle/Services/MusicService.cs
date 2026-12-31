@@ -350,19 +350,6 @@ public sealed class MusicService : IDisposable
         }
     }
 
-    /// <summary>Re-read the stem mix (mixer preset and profile track volumes).</summary>
-    public void ReloadMix()
-    {
-        try
-        {
-            Mixer?.SetGains(_mixGains());
-        }
-        catch (Exception ex)
-        {
-            DebugLogger.LogError(nameof(MusicService), $"Cannot apply the stem mix: {ex.Message}");
-        }
-    }
-
     private bool Start()
     {
         try

@@ -305,9 +305,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        // Button color class - Blue when stopped, Yellow-Orange when running
-        public string CookButtonClass => IsSearching ? "btn-warning" : "btn-blue";
-
         public SearchModalViewModel(UserProfileService userProfileService)
         {
             _userProfileService = userProfileService;
@@ -487,7 +484,6 @@ namespace BalatroSeedOracle.ViewModels
         {
             StopSearchCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CookButtonText));
-            OnPropertyChanged(nameof(CookButtonClass));
         }
 
         partial void OnContinueFromLastChanged(bool value)
@@ -532,7 +528,6 @@ namespace BalatroSeedOracle.ViewModels
         public int ThreadCount { get; set; } = Environment.ProcessorCount;
         public int MaxThreadCount { get; } = Environment.ProcessorCount; // Auto-detect CPU cores
 
-        public string SearchStatus => IsSearching ? "Searching..." : "Ready";
         public double SearchProgress => LatestProgress?.PercentComplete ?? 0.0;
         public string ProgressText => LatestProgress?.ToString() ?? "No search active";
         public int ResultsCount => SearchResults.Count;

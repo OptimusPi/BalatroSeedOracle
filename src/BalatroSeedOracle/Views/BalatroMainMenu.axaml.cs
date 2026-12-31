@@ -50,8 +50,6 @@ namespace BalatroSeedOracle.Views
 
         public BalatroMainMenuViewModel ViewModel { get; }
 
-        public Action<UserControl>? RequestContentSwap { get; set; }
-
         /// <summary>
         /// Parameterless constructor required by Avalonia XAML compiler (AVLN3000).
         /// Must not be used at runtime. Resolve BalatroMainMenu from DI (constructor injection).
@@ -813,16 +811,6 @@ namespace BalatroSeedOracle.Views
         }
 
         /// <summary>
-        /// Show Filter Selection modal
-        /// VIEW-ONLY: Delegates to ShowSearchModal (FilterSelectionModal is part of Search flow)
-        /// </summary>
-        public void ShowFilterSelectionModal()
-        {
-            // FilterSelectionModal is part of the Search flow
-            ShowSearchModal();
-        }
-
-        /// <summary>
         /// Open analyzer with the specified filter (filter selection happens inside analyzer)
         /// MIXED: Creates AnalyzeModal UserControl via ViewModel factory
         /// VIEW: UserControl creation and presentation via ShowModalContent
@@ -1404,15 +1392,6 @@ namespace BalatroSeedOracle.Views
             }
         }
 
-        /// <summary>
-        /// Get the BalatroShaderBackground control for direct shader access
-        /// Used by ViewModel for direct shader parameter manipulation
-        /// </summary>
-        public BalatroShaderBackground? GetShaderBackground()
-        {
-            return _background as BalatroShaderBackground;
-        }
-
         #endregion
 
         #region Desktop Icon Management
@@ -1469,15 +1448,6 @@ namespace BalatroSeedOracle.Views
         #endregion
 
         #region Filter Management Helpers
-
-        /// <summary>
-        /// Get the parent window (needed for modal dialogs)
-        /// </summary>
-        public Window GetWindow()
-        {
-            return TopLevel.GetTopLevel(this) as Window
-                ?? throw new InvalidOperationException("Could not find parent window");
-        }
 
         /// <summary>
         /// Clone a filter and return the new filter ID

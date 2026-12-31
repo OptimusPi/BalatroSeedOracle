@@ -94,18 +94,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
         public IRelayCommand CopySelectedCommand { get; }
         public IRelayCommand ClearFilterCommand { get; }
 
-        // Read-only view of all results (for tally column initialization)
-        public IReadOnlyList<SearchResult> AllResults
-        {
-            get
-            {
-                lock (_lock)
-                {
-                    return _backingResults.ToList().AsReadOnly();
-                }
-            }
-        }
-
         // Events (some are subscribed externally via code-behind)
         public event EventHandler? PopOutRequested;
         public event EventHandler? ExportAllRequested;
@@ -513,14 +501,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
             StatsText =
                 $"Best: {highestScore} • Avg: {averageScore:F1} • Count: {TotalResultCount}{showingText}";
-        }
-
-        public IEnumerable<SearchResult> GetAllResults()
-        {
-            lock (_lock)
-            {
-                return _backingResults.ToList();
-            }
         }
 
         public IEnumerable<SearchResult> GetDisplayedResults()

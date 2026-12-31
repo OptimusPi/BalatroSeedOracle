@@ -452,34 +452,6 @@ namespace BalatroSeedOracle.Models
             return FormatUtils.FormatDisplayName(spriteName).Replace(" Of ", " of ");
         }
 
-        /// <summary>
-        /// Gets the correct item ID
-        /// </summary>
-        public static string GetCorrectItemId(string itemId)
-        {
-            return itemId;
-        }
-
-        /// <summary>
-        /// Checks if an item exists in the specified category
-        /// </summary>
-        public static bool ItemExists(string type, string itemId)
-        {
-            itemId = GetCorrectItemId(itemId);
-
-            return type switch
-            {
-                "Joker" => Jokers.ContainsKey(itemId),
-                "Tarot" => TarotCards.ContainsKey(itemId),
-                "Spectral" => SpectralCards.ContainsKey(itemId),
-                "Voucher" => Vouchers.ContainsKey(itemId),
-                "Tag" => Tags.ContainsKey(itemId),
-                "Boss" => BossBlinds.ContainsKey(itemId),
-                "Planet" => PlanetCards.ContainsKey(itemId),
-                _ => false,
-            };
-        }
-
         public static readonly List<string> LegendaryJokers = new List<string>();
         public static readonly Dictionary<string, List<string>> JokersByRarity =
             new Dictionary<string, List<string>>();

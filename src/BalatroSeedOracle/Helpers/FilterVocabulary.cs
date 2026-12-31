@@ -107,9 +107,6 @@ public static class FilterVocabulary
     public static bool IsRootKey(string word) =>
         RootKeys.Any(k => k.Equals(word, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The type a discriminator key selects, or null when the word is not a clause key.</summary>
-    public static Type? TypeForDiscriminator(string key) => DiscriminatorTypes.GetValueOrDefault(key);
-
     /// <summary>
     /// CamelCase keys a clause of this discriminator accepts — aliases included:
     /// <c>joker</c>, <c>sources</c>, <c>min</c>, … Empty for a word that is not a clause key.
@@ -178,21 +175,6 @@ public static class FilterVocabulary
             if (k.Equals(key, StringComparison.OrdinalIgnoreCase))
                 return t;
         return BlockEnumKeys.GetValueOrDefault(key);
-    }
-
-    /// <summary>
-    /// Names under a vocabulary kind: a discriminator (<c>joker</c> → its value enum), a kind
-    /// label (<c>edition foil</c> → MotelyItemEdition), or an enum type name (<c>MotelyVoucher</c>).
-    /// <paramref name="query"/> filters case-insensitively. Unknown kinds throw
-    /// <see cref="ArgumentException"/> — callers treat that as "not found".
-    /// </summary>
-    public static IReadOnlyList<string> ListItems(string kind, string? query)
-    {
-        var type = ResolveKind(kind);
-        var names = Enum.GetNames(type);
-        if (string.IsNullOrWhiteSpace(query))
-            return names;
-        return names.Where(n => n.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
     }
 
     // ── Build ──────────────────────────────────────────────────────────────────────────
