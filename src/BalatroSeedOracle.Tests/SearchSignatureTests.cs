@@ -146,6 +146,92 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ClearedResults_StayCleared_WhileTheSearchGoesOn()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var id = "bso-test-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory("SearchResults");
+        var lake = SeedLakeSink.SeedFilePath(null, id);
+        File.WriteAllLines(lake, ["SEED1,1", "SEED2,2", "SEED3,3"]);
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(new UserProfileService());
+                typeof(SearchModalViewModel).GetField("_lakeId", hidden)!.SetValue(vm, id);
+                vm.ReconnectFromLake();
+                Progress(3);
+                Assert.Equal(3, vm.FoundCount);
+
+                vm.ClearResultsCommand.Execute(null);
+                Progress(3);
+                Assert.Equal(0, vm.FoundCount);
+                Assert.Empty(vm.ResultsToExport());
+
+                File.AppendAllLines(lake, ["SEED4,1"]);
+                Progress(4);
+                Assert.Equal(1, vm.FoundCount);
+                vm.ReconnectFromLake();
+                Assert.Equal(["SEED4"], vm.SearchResults.Select(r => r.Seed));
+                Assert.Equal(["SEED4"], vm.ResultsToExport().Select(r => r.Seed));
+
+                Thread.Sleep(150);
+                vm.StartSearchCommand.Execute(null); // no filter: only a line, which brings the console up to date
+                Assert.DoesNotContain("Found 3 new seeds", vm.ConsoleText);
+                return 0;
+
+                void Progress(long found) =>
+                    typeof(SearchModalViewModel).GetMethod("OnProgressUpdated", hidden)!
+                        .Invoke(vm, [new MotelyProgress { MatchingSeeds = found, SeedsSearched = 1000 }]);
+            });
+        }
+        finally
+        {
+            File.Delete(lake);
+        }
+    }
+
+    [Fact]
+    public void ALateResult_DoesNotLandInTheNextSearch()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        File.WriteAllText(path, $"name: {name}\ndeck: Red\nstake: White\nshould:\n  - joker: Any\n    antes: [1, 2, 3]\n");
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(new UserProfileService());
+                var loading = vm.LoadFilterAsync(path);
+                Pump(() => loading.IsCompleted);
+                vm.SelectedSearchMode = SearchMode.SingleSeed;
+                vm.SeedInput = "ALEEB";
+                vm.StartSearchCommand.Execute(null);
+                // Found, and on its way to the screen, which has not got to it yet.
+                for (var i = 0; i < 200 && !Directory.GetFiles("SearchResults", name + "*").Any(f => SeedLakeSink.ReadLines(f).Any()); i++)
+                    Thread.Sleep(25);
+                Thread.Sleep(250);
+                vm.StopSearchCommand.Execute(null);
+                Assert.Empty(vm.SearchResults);
+
+                vm.SeedInput = "PIROCKS";
+                vm.StartSearchCommand.Execute(null);
+                Pump(() => !vm.IsSearching);
+                Pump(() => vm.SearchResults.Count > 0);
+                Assert.Equal(["PIROCKS"], vm.SearchResults.Select(r => r.Seed));
+                return 0;
+            });
+        }
+        finally
+        {
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+    }
+
+    [Fact]
     public void SavedProgress_IsOnlyContinuedByTheSameSearch()
     {
         var name = "bso-test-" + Guid.NewGuid().ToString("N");

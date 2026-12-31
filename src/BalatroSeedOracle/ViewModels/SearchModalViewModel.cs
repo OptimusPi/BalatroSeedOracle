@@ -389,7 +389,7 @@ namespace BalatroSeedOracle.ViewModels
             try
             {
                 var all = new List<Models.SearchResult>();
-                foreach (var line in Services.SeedLakeSink.ReadLines(lakePath))
+                foreach (var line in Services.SeedLakeSink.ReadLines(lakePath).Skip(_clearedLines))
                 {
                     if (Services.SeedLakeSink.TryParseLine(line, out var seed, out var score, out var scores))
                         all.Add(new Models.SearchResult { Seed = seed, TotalScore = score, Scores = scores });
@@ -575,7 +575,20 @@ namespace BalatroSeedOracle.ViewModels
 
         /// <summary>Every match the running search has found. The live grid keeps only the
         /// best <see cref="MaxLiveResults"/>, so its count stops there; the engine's doesn't.</summary>
-        public long FoundCount => Math.Max(Math.Max(LatestProgress?.MatchingSeeds ?? 0, _savedInAll), SearchResults.Count);
+        public long FoundCount =>
+            Math.Max(Math.Max(LatestProgress?.MatchingSeeds ?? 0, _savedInAll) - _clearedCount, SearchResults.Count);
+
+        /// <summary>How many of the found seeds, and of the lines in the seed lake, "Clear Results"
+        /// took off the screen. The lake keeps them; the grid, the count and an export don't.</summary>
+        private long _clearedCount;
+        private int _clearedLines;
+
+        /// <summary>Goes up with each search and filter, so that what one search still has on its
+        /// way to the screen isn't taken for the next one's.</summary>
+        private int _run;
+
+        /// <summary>The same for results, which "Clear Results" sends away too.</summary>
+        private int _shownSince;
 
         /// <summary>For a continued search: every seed in its file, those from before it was stopped too.</summary>
         private long _savedInAll;
@@ -673,7 +686,8 @@ namespace BalatroSeedOracle.ViewModels
             // Fresh search is on-screen by definition.
             IsMinimized = false;
 
-            ClearResults();
+            ForgetResults();
+            var run = _run;
             AddConsoleMessage(
                 $"Starting search in {SearchModeDisplayValues[(int)SelectedSearchMode]} mode..."
             );
@@ -721,7 +735,11 @@ namespace BalatroSeedOracle.ViewModels
 
             // Callbacks fire on worker threads — marshal to the UI thread.
             settings = settings.WithProgressCallback(p =>
-                Avalonia.Threading.Dispatcher.UIThread.Post(() => OnProgressUpdated(p))
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (run == _run)
+                        OnProgressUpdated(p);
+                })
             );
 
             if (plan.ScoreTallyColumnCount > 0)
@@ -742,10 +760,12 @@ namespace BalatroSeedOracle.ViewModels
                     var seed = tally.Seed;
                     var score = tally.Score;
                     var scores = tally.TallyValuesSpan.ToArray();
+                    var shownSince = Volatile.Read(ref _shownSince);
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
                         _liveResults.Leave();
-                        AddSearchResult(seed, score, scores);
+                        if (run == _run && shownSince == _shownSince)
+                            AddSearchResult(seed, score, scores);
                     });
                 });
             }
@@ -761,10 +781,12 @@ namespace BalatroSeedOracle.ViewModels
                     if (!_liveResults.TryEnter())
                         return;
 
+                    var shownSince = Volatile.Read(ref _shownSince);
                     Avalonia.Threading.Dispatcher.UIThread.Post(() =>
                     {
                         _liveResults.Leave();
-                        AddSearchResult(seed, 0, null);
+                        if (run == _run && shownSince == _shownSince)
+                            AddSearchResult(seed, 0, null);
                     });
                 });
             }
@@ -1010,16 +1032,48 @@ namespace BalatroSeedOracle.ViewModels
             return _search is not null;
         }
 
+        /// <summary>Take what was found so far off the screen. A running search goes on, and shows what it finds from here.</summary>
         [RelayCommand]
         private void ClearResults()
         {
+            Interlocked.Increment(ref _shownSince);
+            _clearedCount += FoundCount;
+            _clearedLines = LinesInLake();
             SearchResults.Clear();
-            LastKnownResultCount = 0;
-            LatestProgress = null;
-            _savedInAll = 0;
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
             BsoLogger.Log("SearchModalViewModel", "Results cleared");
+        }
+
+        private int LinesInLake()
+        {
+            if (string.IsNullOrWhiteSpace(_lakeId))
+                return 0;
+            _resultSink?.Flush();
+            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _lakeId);
+            try
+            {
+                return File.Exists(lakePath) ? Services.SeedLakeSink.ReadLines(lakePath).Count() : 0;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                BsoLogger.LogError("SearchModalViewModel", $"Failed to read '{lakePath}': {ex.Message}");
+                return 0;
+            }
+        }
+
+        /// <summary>Another search or filter: nothing of the one before is on show, or still to come.</summary>
+        private void ForgetResults()
+        {
+            _run++;
+            _clearedCount = 0;
+            _clearedLines = 0;
+            _savedInAll = 0;
+            LastKnownResultCount = 0;
+            LatestProgress = null;
+            SearchResults.Clear();
+            OnPropertyChanged(nameof(ResultsCount));
+            OnPropertyChanged(nameof(FoundCount));
         }
 
         /// <summary>
@@ -1066,7 +1120,8 @@ namespace BalatroSeedOracle.ViewModels
                 {
                     foreach (var line in Services.SeedLakeSink.ReadLines(lakePath))
                     {
-                        total++;
+                        if (++total <= _clearedLines)
+                            continue;
                         if (Services.SeedLakeSink.TryParseLine(line, out var seed, out var score, out var scores))
                             yield return new Models.SearchResult
                             {
@@ -1358,7 +1413,7 @@ namespace BalatroSeedOracle.ViewModels
                 _lakeId = string.Empty;
                 _searchedWith = null;
                 IsMinimized = false;
-                ClearResults();
+                ForgetResults();
             }
 
             _loadedText = content;
