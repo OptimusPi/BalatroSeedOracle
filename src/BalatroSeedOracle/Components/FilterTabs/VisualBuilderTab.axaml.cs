@@ -1,229 +1,121 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Layout;
-using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BalatroSeedOracle.Constants;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using BalatroSeedOracle.Services;
+using BalatroSeedOracle.ViewModels.FilterTabs;
 
 namespace BalatroSeedOracle.Components.FilterTabs
 {
     /// <summary>
-    /// PROPER MVVM Visual Builder Tab - zero business logic, pure view
-    /// ViewModel set via XAML binding, not code-behind
+    /// The card builder's view: cards are dragged from the shelf, the tray and the two boxes with
+    /// the mouse, and a right-click on a card in a box opens its settings.
     /// </summary>
     public partial class VisualBuilderTab : UserControl
     {
-        private Models.FilterItem? _draggedItem;
-        private Border? _dragAdorner;
-        private TranslateTransform? _adornerTransform; // Transform for positioning the ghost (allows sway to work)
-        private RotateTransform? _adornerLeanTransform; // Transform for velocity-based lean effect
-        private Canvas? _adornerLayer;
+        private const string MustBox = "MustDropZone";
+        private const string ShouldBox = "ShouldDropZone";
+
+        /// <summary>How far the pointer goes before a press is a drag; less is a click.</summary>
+        private const double DragThreshold = 6;
+
+        /// <summary>
+        /// What is dragged, from the press on. Every point is in the coordinates of
+        /// <c>DragAdornerLayer</c>: the window scales the whole app, so its own points don't fit here.
+        /// </summary>
+        private sealed class Drag(FilterItem item, Control source, string? fromBox, Point pressed)
+        {
+            public FilterItem Item { get; } = item;
+            public Control Source { get; } = source;
+
+            /// <summary>The box it is in, or null when it comes from the shelf or the tray.</summary>
+            public string? FromBox { get; } = fromBox;
+            public Point Pressed { get; } = pressed;
+
+            /// <summary>The picture under the cursor, once the drag has begun.</summary>
+            public Border? Ghost { get; set; }
+            public TranslateTransform Position { get; } = new();
+            public RotateTransform Lean { get; } = new();
+            public Point Home { get; set; }
+            public Point Grip { get; set; }
+            public Point Target { get; set; }
+
+            /// <summary>Let go where nothing takes it: it slides back and is no longer led by the mouse.</summary>
+            public bool IsReturning { get; set; }
+        }
+
+        private Drag? _drag;
         private TopLevel? _topLevel;
-        private bool _isDragging = false;
-        private bool _isAnimating = false; // Track if rubber-band animation is playing
-        private Avalonia.Point _dragStartPosition;
-        private Avalonia.Point _dragOffset; // Offset from card origin to click point (maintains grab position)
-        private Avalonia.Point _previousMousePosition; // Track previous frame position for velocity calculation
-        private Control? _originalDragSource; // Store the original control to animate back to
-        private string? _sourceDropZone; // Track which drop zone the item came from (MustDropZone, ShouldDropZone, MustNotDropZone, or null for shelf)
-
-        // Pending drag: press arms it, real movement past the threshold starts it.
-        // Without this, a fast click is a full drag start+cancel and the drop zones flash.
-        private const double DragStartThreshold = 6.0;
-        private Models.FilterItem? _pendingDragItem;
-        private Control? _pendingDragSource;
-        private string? _pendingSourceDropZone;
-        private bool _pendingFromShelf;
-        private Avalonia.Point _pendingPressPoint;
-
-        // Simple LERP system for smooth drag adornment positioning
-        private Avalonia.Point _adornerTargetPosition; // Target position (where mouse is)
-        private Avalonia.Point _canvasOffset; // Offset from Canvas to TopLevel (for coordinate conversion)
-        private Avalonia.Threading.DispatcherTimer? _springUpdateTimer;
-
-        // Tracks whichever ViewModel we're currently subscribed to, so a DataContext
-        // reassignment (the control is reused across a navigation, not torn down) unsubscribes
-        // from the OLD ViewModel first instead of leaking a subscription to it — mirrors the
-        // cleanup OnDetachedFromVisualTree already does at final teardown.
-        private ViewModels.FilterTabs.VisualBuilderTabViewModel? _subscribedViewModel;
+        private ObservableCollection<FilterItem>? _tray;
+        private readonly DispatcherTimer _ghostTimer = new() { Interval = TimeSpan.FromMilliseconds(16) };
 
         public VisualBuilderTab()
         {
             InitializeComponent();
-
-            // Initialize 60fps spring physics timer
-            _springUpdateTimer = new Avalonia.Threading.DispatcherTimer
-            {
-                Interval = TimeSpan.FromMilliseconds(16), // 60fps
-            };
-            _springUpdateTimer.Tick += OnSpringUpdateTick;
-
-            // CRITICAL FIX: DO NOT set DataContext here - let parent FiltersModalViewModel set it!
-            // The parent creates the ViewModel in InitializeTabs() and assigns it via DataContext property.
-            // Setting DataContext here would create a DIFFERENT instance, breaking parent-child communication!
-
-            // Setup drop zones AFTER the control is attached to visual tree
-            this.AttachedToVisualTree += (s, e) => SetupDropZones();
-
-            // Subscribe to ViewModel when DataContext is set by parent
-            this.DataContextChanged += (s, e) =>
-            {
-                UnsubscribeFromViewModel(_subscribedViewModel);
-                _subscribedViewModel = null;
-
-                if (DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
-                {
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"DataContext set to: {DataContext?.GetType().Name ?? "null"}"
-                    );
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"ViewModel collections - Must: {vm.SelectedMust.Count}, Should: {vm.SelectedShould.Count}"
-                    );
-
-                    SubscribeToViewModel(vm);
-                    _subscribedViewModel = vm;
-                    // Arrow position is now handled via data binding in XAML
-                }
-            };
+            _ghostTimer.Tick += (_, _) => MoveGhost();
+            // The parent sets the DataContext; this view is kept and shown again between tabs.
+            DataContextChanged += (_, _) => WatchTray();
         }
 
-        // CRITICAL-001 FIX: Use named methods for event handlers so they can be unsubscribed
-        private void SubscribeToViewModel(ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
+        private VisualBuilderTabViewModel? ViewModel => DataContext as VisualBuilderTabViewModel;
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
         {
-            vm.SelectedMust.CollectionChanged += OnMustCollectionChanged;
-            vm.SelectedShould.CollectionChanged += OnShouldCollectionChanged;
-            vm.PropertyChanged += OnViewModelPropertyChanged;
-            vm.UnifiedOperator.Children.CollectionChanged -= OnUnifiedTrayChildrenChanged;
-            vm.UnifiedOperator.Children.CollectionChanged += OnUnifiedTrayChildrenChanged;
+            base.OnAttachedToVisualTree(e);
+            // On the window, so a drag is followed wherever the pointer goes.
+            _topLevel = TopLevel.GetTopLevel(this);
+            if (_topLevel is not null)
+            {
+                _topLevel.PointerMoved += OnPointerMovedOnWindow;
+                _topLevel.PointerReleased += OnPointerReleasedOnWindow;
+            }
+            WatchTray();
         }
 
-        private void UnsubscribeFromViewModel(ViewModels.FilterTabs.VisualBuilderTabViewModel? vm)
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
         {
-            if (vm is null)
+            EndDrag();
+            if (_topLevel is not null)
+            {
+                _topLevel.PointerMoved -= OnPointerMovedOnWindow;
+                _topLevel.PointerReleased -= OnPointerReleasedOnWindow;
+                _topLevel = null;
+            }
+            WatchTray(stop: true);
+            base.OnDetachedFromVisualTree(e);
+        }
+
+        #region The tray's fan of cards
+
+        private void WatchTray(bool stop = false)
+        {
+            if (_tray is not null)
+                _tray.CollectionChanged -= OnTrayChanged;
+            _tray = stop ? null : ViewModel?.UnifiedOperator.Children;
+            if (_tray is null)
                 return;
-
-            vm.PropertyChanged -= OnViewModelPropertyChanged;
-            vm.SelectedMust.CollectionChanged -= OnMustCollectionChanged;
-            vm.SelectedShould.CollectionChanged -= OnShouldCollectionChanged;
-            vm.UnifiedOperator.Children.CollectionChanged -= OnUnifiedTrayChildrenChanged;
+            _tray.CollectionChanged += OnTrayChanged;
+            OnTrayChanged(null, null);
         }
 
-        private void EnsureTopLevelSubscribed()
+        // Once the new card is in the visual tree.
+        private void OnTrayChanged(object? sender, NotifyCollectionChangedEventArgs? e) =>
+            Dispatcher.UIThread.Post(FanTray, DispatcherPriority.Background);
+
+        private void FanTray()
         {
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (_topLevel != null && _topLevel != topLevel)
-            {
-                _topLevel.PointerMoved -= OnPointerMovedManualDrag;
-                _topLevel.PointerReleased -= OnPointerReleasedManualDrag;
-            }
-            _topLevel = topLevel;
-            if (_topLevel != null)
-            {
-                _topLevel.PointerMoved -= OnPointerMovedManualDrag;
-                _topLevel.PointerReleased -= OnPointerReleasedManualDrag;
-                _topLevel.PointerMoved += OnPointerMovedManualDrag;
-                _topLevel.PointerReleased += OnPointerReleasedManualDrag;
-            }
-        }
-
-        private void SetupDropZones()
-        {
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Drop zones found - Must: {MustDropZone != null}, Should: {ShouldDropZone != null}"
-            );
-
-            if (
-                _subscribedViewModel == null
-                && DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm
-            )
-            {
-                SubscribeToViewModel(vm);
-                _subscribedViewModel = vm;
-            }
-
-            // Setup operator tray drop zones
-            SetupOperatorTray();
-
-            // Attach pointer handlers to TopLevel so we get events even when pointer moves outside the control
-            EnsureTopLevelSubscribed();
-            if (_topLevel != null)
-            {
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    "Manual drag pointer handlers attached to TopLevel"
-                );
-            }
-            else
-            {
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    "Failed to attach pointer handlers - no TopLevel"
-                );
-            }
-        }
-
-        private void SetupOperatorTray()
-        {
-            // Subscribe to UnifiedOperator.Children collection changes to update fanned layout
-            if (DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
-            {
-                vm.UnifiedOperator.Children.CollectionChanged -= OnUnifiedTrayChildrenChanged;
-                vm.UnifiedOperator.Children.CollectionChanged += OnUnifiedTrayChildrenChanged;
-                // Initial layout
-                UpdateUnifiedTrayFannedLayout();
-            }
-        }
-
-        private void OnUnifiedTrayChildrenChanged(
-            object? sender,
-            NotifyCollectionChangedEventArgs e
-        )
-        {
-            // Update the fanned card layout whenever children change
-            UpdateUnifiedTrayFannedLayout();
-        }
-
-        private void UpdateUnifiedTrayFannedLayout()
-        {
-            if (DataContext is not ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
-                return;
-
-            if (UnifiedTrayItemsControl == null)
-                return;
-
-            // Wait for the visual tree to be fully rendered
-            Avalonia.Threading.Dispatcher.UIThread.Post(
-                () =>
-                {
-                    CalculateUnifiedTrayFannedPositions(vm);
-                },
-                Avalonia.Threading.DispatcherPriority.Background
-            );
-        }
-
-        private void CalculateUnifiedTrayFannedPositions(
-            ViewModels.FilterTabs.VisualBuilderTabViewModel vm
-        )
-        {
-            if (UnifiedTrayItemsControl == null)
-                return;
-
-            int count = vm.UnifiedOperator.Children.Count;
+            int count = _tray?.Count ?? 0;
             if (count == 0)
                 return;
 
@@ -300,10 +192,10 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 double normalizedPosition = count > 1 ? (double)i / (count - 1) : 0.5;
                 double angle = baseAngle + (i * angleDelta);
 
-                // Calculate position with arc effect (cards curve upward at edges)
+                // Calculate position with arc effect
                 double x = startX + (i * xOffset);
 
-                // Parabolic arc: higher at edges, lower in center
+                // Parabolic arc: the middle card is highest, the outer ones hang lower
                 double centerOffset = normalizedPosition - 0.5; // -0.5 to 0.5
                 double y = yArcHeight * (4 * centerOffset * centerOffset); // Parabola formula
 
@@ -327,86 +219,27 @@ namespace BalatroSeedOracle.Components.FilterTabs
             }
         }
 
-        private void OnItemPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+        #endregion
+
+        #region Dragging
+
+        private void OnItemPointerPressed(object? sender, PointerPressedEventArgs e)
         {
-            // Prevent starting a new drag if one is already in progress or animating
-            if (_isDragging || _isAnimating)
+            if (sender is not Control { DataContext: FilterItem item } card)
                 return;
-
-            try
-            {
-                Models.FilterItem? item = null;
-
-                // Handle Border (invisible hitbox), Image, StackPanel, and Grid elements
-                if (sender is Border border)
-                {
-                    item = border.DataContext as Models.FilterItem;
-                }
-                else if (sender is Image image)
-                {
-                    item = image.DataContext as Models.FilterItem;
-                }
-                else if (sender is StackPanel stackPanel)
-                {
-                    item = stackPanel.DataContext as Models.FilterItem;
-                }
-                else if (sender is Grid grid)
-                {
-                    item = grid.DataContext as Models.FilterItem;
-                }
-
-                if (item != null)
-                {
-                    // Check which button was pressed
-                    var pointerPoint = e.GetCurrentPoint(sender as Control);
-
-                    // RIGHT-CLICK on shelf items: Do nothing (no config for shelf items)
-                    if (pointerPoint.Properties.IsRightButtonPressed)
-                    {
-                        e.Handled = true;
-                        return;
-                    }
-
-                    // LEFT-CLICK ONLY: Start drag operation
-                    if (!pointerPoint.Properties.IsLeftButtonPressed)
-                    {
-                        return; // Not left click, ignore
-                    }
-                    // Arm a pending drag; it becomes real only after the pointer
-                    // travels DragStartThreshold px (see OnPointerMovedManualDrag).
-                    EnsureTopLevelSubscribed();
-                    _pendingDragItem = item;
-                    _pendingDragSource = sender as Control;
-                    _pendingSourceDropZone = null; // This item is from the shelf, not a drop zone
-                    _pendingFromShelf = true;
-                    _pendingPressPoint = _topLevel != null ? e.GetPosition(_topLevel) : e.GetPosition(this);
-                }
-                else
-                {
-                    DebugLogger.Log("VisualBuilderTab", "No item found for drag operation");
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("VisualBuilderTab", $"Drag operation failed: {ex.Message}");
-                RemoveDragAdorner();
-                _isDragging = false;
-            }
+            // A right-click opens the shelf card's menu, when the button is let go.
+            if (e.GetCurrentPoint(card).Properties.IsRightButtonPressed)
+                e.Handled = true;
+            else
+                Press(item, card, null, e);
         }
 
-        /// <summary>
-        /// An operator box in Must/Should drags like a card (same pending-drag arming, same
-        /// drop handling), but has no per-item config, so a right-click does nothing.
-        /// </summary>
-        private void OnDropZoneOperatorPointerPressed(
-            object? sender,
-            Avalonia.Input.PointerPressedEventArgs e
-        )
+        private void OnDropZoneOperatorPointerPressed(object? sender, PointerPressedEventArgs e)
         {
+            // The settings of what was clicked: a card in the group, or the group itself.
             if (e.GetCurrentPoint(sender as Control).Properties.IsRightButtonPressed)
             {
-                // The settings of what was clicked: a card in the group, or the group itself.
-                if ((e.Source as StyledElement)?.DataContext is Models.FilterItem item)
+                if ((e.Source as StyledElement)?.DataContext is FilterItem item)
                     ShowItemConfigPopup(item, sender as Control);
                 e.Handled = true;
                 return;
@@ -414,442 +247,195 @@ namespace BalatroSeedOracle.Components.FilterTabs
             OnDropZoneItemPointerPressed(sender, e);
         }
 
-        private void OnDropZoneItemPointerPressed(
-            object? sender,
-            Avalonia.Input.PointerPressedEventArgs e
-        )
+        private void OnDropZoneItemPointerPressed(object? sender, PointerPressedEventArgs e)
         {
-            // Prevent starting a new drag if one is already in progress or animating
-            if (_isDragging || _isAnimating)
+            if (sender is not Control { DataContext: FilterItem item } card || ViewModel is not { } vm)
                 return;
+            if (e.GetCurrentPoint(card).Properties.IsRightButtonPressed)
+            {
+                ShowItemConfigPopup(item, card);
+                e.Handled = true;
+                return;
+            }
+            Press(item, card, vm.SelectedMust.Contains(item) ? MustBox : ShouldBox, e);
+        }
 
+        private void OnUnifiedTrayPointerPressed(object? sender, PointerPressedEventArgs e)
+        {
+            if (sender is Control tray && ViewModel is { UnifiedOperator: { Children.Count: > 0 } group })
+                Press(group, tray, null, e);
+        }
+
+        private void Press(FilterItem item, Control source, string? fromBox, PointerPressedEventArgs e)
+        {
+            if (_drag?.Ghost is null && e.GetCurrentPoint(source).Properties.IsLeftButtonPressed)
+                _drag = new Drag(item, source, fromBox, e.GetPosition(DragAdornerLayer));
+        }
+
+        private void OnPointerMovedOnWindow(object? sender, PointerEventArgs e)
+        {
+            if (_drag is not { IsReturning: false } drag)
+                return;
+            // The button was let go where the app couldn't see it.
+            if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
+            {
+                EndDrag();
+                return;
+            }
+
+            var at = e.GetPosition(DragAdornerLayer);
+            if (drag.Ghost is null)
+            {
+                var moved = at - drag.Pressed;
+                if (moved.X * moved.X + moved.Y * moved.Y < DragThreshold * DragThreshold)
+                    return;
+                BeginDrag(drag);
+            }
+
+            drag.Target = at - drag.Grip;
+            UnifiedTray.BorderThickness = new Thickness(drag.Item is not FilterOperatorItem && IsOver(at, UnifiedTray) ? 3 : 2);
+        }
+
+        private async void OnPointerReleasedOnWindow(object? sender, PointerReleasedEventArgs e)
+        {
+            if (e.InitialPressMouseButton != MouseButton.Left || _drag is not { IsReturning: false } drag)
+                return;
             try
             {
-                // The sender is the Border (not Grid), so get its DataContext
-                var control = sender as Control;
-                var item = control?.DataContext as Models.FilterItem;
-
-                if (item == null)
-                {
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"No item found for drop zone drag - sender type: {sender?.GetType().Name}"
-                    );
-                    return;
-                }
-
-                // Check which button was pressed
-                var pointerPoint = e.GetCurrentPoint(control);
-
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"Drop zone item pressed - Left: {pointerPoint.Properties.IsLeftButtonPressed}, Right: {pointerPoint.Properties.IsRightButtonPressed}, Middle: {pointerPoint.Properties.IsMiddleButtonPressed}"
-                );
-
-                // RIGHT-CLICK: Open config popup
-                if (pointerPoint.Properties.IsRightButtonPressed)
-                {
-                    DebugLogger.Log("VisualBuilderTab", $"Opening config popup for {item.Name}");
-                    ShowItemConfigPopup(item, control);
-                    e.Handled = true;
-                    return;
-                }
-
-                // LEFT-CLICK ONLY: Start drag operation
-                if (!pointerPoint.Properties.IsLeftButtonPressed)
-                {
-                    return; // Not left click, ignore
-                }
-
-                var vm = DataContext as ViewModels.FilterTabs.VisualBuilderTabViewModel;
-                if (vm == null)
+                if (drag.Ghost is null || ViewModel is not { } vm || Drop(vm, drag, e.GetPosition(DragAdornerLayer)))
                     return;
 
-                // Figure out which drop zone this item is in by checking which collection contains it
-                // NOTE: We do NOT remove the item here! This allows:
-                // 1. Dragging duplicates (same item with different config to same zone)
-                // 2. Cancelling drag with rubber-band animation
-                // We only remove when successfully dropped to a DIFFERENT zone
-                if (vm.SelectedMust.Contains(item))
-                {
-                    _sourceDropZone = "MustDropZone";
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"Drag initiated from Must zone: {item.Name}"
-                    );
-                }
-                else if (vm.SelectedShould.Contains(item))
-                {
-                    _sourceDropZone = "ShouldDropZone";
-                    DebugLogger.Log(
-                        "VisualBuilderTab",
-                        $"Drag initiated from Should zone: {item.Name}"
-                    );
-                }
-
-                // Arm a pending drag; it becomes real only after the pointer
-                // travels DragStartThreshold px (see OnPointerMovedManualDrag).
-                EnsureTopLevelSubscribed();
-                _pendingDragItem = item;
-                _pendingDragSource = control;
-                _pendingSourceDropZone = _sourceDropZone;
-                _pendingFromShelf = false;
-                _pendingPressPoint = _topLevel != null ? e.GetPosition(_topLevel) : e.GetPosition(this);
+                // Nowhere it can go: it slides back. It never left the place it came from.
+                drag.IsReturning = true;
+                drag.Target = drag.Home;
+                await Task.Delay(250);
             }
             catch (Exception ex)
             {
-                DebugLogger.LogError("VisualBuilderTab", $"Drop zone drag failed: {ex.Message}");
-                RemoveDragAdorner();
-                _isDragging = false;
-            }
-        }
-
-        private void OnSpringUpdateTick(object? sender, EventArgs e)
-        {
-            if (_dragAdorner == null || _adornerTransform == null)
-                return;
-
-            UpdateSpringPhysics();
-        }
-
-        private void UpdateSpringPhysics()
-        {
-            if (_adornerTransform == null)
-                return;
-
-            // Simple lerp towards target - no complex physics needed!
-            const double lerpFactor = 0.3; // adjust for feel (higher = faster, snappier)
-
-            double currentX = _adornerTransform.X;
-            double currentY = _adornerTransform.Y;
-
-            // Interpolate position towards target
-            _adornerTransform.X = currentX + ((_adornerTargetPosition.X - currentX) * lerpFactor);
-            _adornerTransform.Y = currentY + ((_adornerTargetPosition.Y - currentY) * lerpFactor);
-
-            // Lean based on distance to target (simple and works!)
-            if (_adornerLeanTransform != null)
-            {
-                double deltaX = _adornerTargetPosition.X - currentX;
-                double leanAngle = -deltaX * 0.5; // Scale factor
-                leanAngle = Math.Clamp(leanAngle, -15.0, 15.0);
-                _adornerLeanTransform.Angle = leanAngle;
-            }
-        }
-
-        /// <summary>Promotes an armed pending drag into the real one: ghost, hidden original, overlays.</summary>
-        private void StartPendingDrag(PointerEventArgs e)
-        {
-            var item = _pendingDragItem;
-            if (item == null)
-                return;
-
-            _draggedItem = item;
-            _isDragging = true;
-            _originalDragSource = _pendingDragSource;
-            _sourceDropZone = _pendingSourceDropZone;
-
-            var topLevel = TopLevel.GetTopLevel(this);
-            if (topLevel != null && _originalDragSource != null)
-            {
-                var sourcePos = _originalDragSource.TranslatePoint(new Avalonia.Point(0, 0), topLevel);
-                _dragStartPosition = sourcePos ?? e.GetPosition(topLevel);
-                var clickPos = e.GetPosition(topLevel);
-                _dragOffset = new Avalonia.Point(
-                    clickPos.X - _dragStartPosition.X,
-                    clickPos.Y - _dragStartPosition.Y
-                );
-                _previousMousePosition = clickPos;
-            }
-            else
-            {
-                _dragStartPosition = e.GetPosition(this);
-                _dragOffset = new Avalonia.Point(0, 0);
-                _previousMousePosition = e.GetPosition(this);
-            }
-
-            if (_pendingFromShelf)
-            {
-                // COMPLETELY hide the original card during drag (not just opacity)
-                // This prevents CardDragBehavior from interfering with ghost movement
-                item.IsBeingDragged = true;
-            }
-
-            CreateDragAdorner(item, _dragStartPosition);
-            _springUpdateTimer?.Start();
-
-            if (_originalDragSource != null)
-            {
-                _originalDragSource.Opacity = 0; // Hide original while dragging
-            }
-
-            if (_sourceDropZone != null)
-            {
-                // Dragging FROM a drop zone: show return-to-shelf + the OTHER zones
-                if (ReturnOverlay != null)
-                {
-                    ReturnOverlay.IsVisible = true;
-                }
-                ShowDropZoneOverlays(_sourceDropZone);
-            }
-            else
-            {
-                // Dragging from the shelf: show ALL drop zone overlays
-                ShowDropZoneOverlays();
-            }
-
-            ClearPendingDrag();
-        }
-
-        private void ClearPendingDrag()
-        {
-            _pendingDragItem = null;
-            _pendingDragSource = null;
-            _pendingSourceDropZone = null;
-            _pendingFromShelf = false;
-        }
-
-        private void OnPointerMovedManualDrag(object? sender, PointerEventArgs e)
-        {
-            // A pending drag becomes real once the pointer travels far enough.
-            if (!_isDragging && _pendingDragItem != null && _topLevel != null)
-            {
-                var pos = e.GetPosition(_topLevel);
-                var dx = pos.X - _pendingPressPoint.X;
-                var dy = pos.Y - _pendingPressPoint.Y;
-                if ((dx * dx) + (dy * dy) >= DragStartThreshold * DragStartThreshold)
-                {
-                    StartPendingDrag(e);
-                }
-            }
-
-            if (!_isDragging || _draggedItem == null)
-                return;
-
-            try
-            {
-                // Update target position only - timer will handle spring physics
-                if (_topLevel != null)
-                {
-                    var mousePosition = e.GetPosition(_topLevel);
-
-                    // Update target position (where the mouse cursor is, minus grab offset AND canvas offset)
-                    _adornerTargetPosition = new Avalonia.Point(
-                        mousePosition.X - _dragOffset.X - _canvasOffset.X,
-                        mousePosition.Y - _dragOffset.Y - _canvasOffset.Y
-                    );
-
-                    // Restart spring timer if it was stopped by settlement optimization
-                    if (_springUpdateTimer != null && !_springUpdateTimer.IsEnabled)
-                    {
-                        _springUpdateTimer.Start();
-                    }
-
-                    // Update previous position for other calculations
-                    _previousMousePosition = mousePosition;
-                }
-
-                if (_topLevel == null)
-                    return;
-                var cursorPos = e.GetPosition(_topLevel);
-
-                // Check if over unified operator tray (only allow non-operators to be dropped)
-                bool isOverTray = false;
-                if (_draggedItem != null && _draggedItem is not FilterOperatorItem)
-                {
-                    if (IsPointOverControl(cursorPos, UnifiedTray, _topLevel))
-                    {
-                        isOverTray = true;
-                        // Highlight unified tray
-                        if (UnifiedTray != null)
-                            UnifiedTray.BorderThickness = new Avalonia.Thickness(3);
-                    }
-                    else
-                    {
-                        // Reset tray border
-                        if (UnifiedTray != null)
-                            UnifiedTray.BorderThickness = new Avalonia.Thickness(2);
-                    }
-                }
-
-                // Keep return overlay visible the ENTIRE time when dragging FROM a drop zone
-                // Only hide it when actually dropping or canceling
-                if (ReturnOverlay != null && _sourceDropZone != null)
-                {
-                    ReturnOverlay.IsVisible = true;
-                }
-
-                // Check if over item grid (return to shelf)
-                if (IsPointOverControl(cursorPos, ItemGridBorder, _topLevel) && !isOverTray)
-                {
-                    // Drop zone overlays are handled by PointerEntered/Exited events - don't manipulate them here
-                }
-                // Check if over drop zone container
-                else if (
-                    DropZoneContainer != null
-                    && IsPointOverControl(cursorPos, DropZoneContainer, _topLevel)
-                )
-                {
-                    // Drop zone overlays are handled by PointerEntered/Exited events - don't manipulate them here
-                    // Zones stay always visible - no accordion-style expansion during drag
-                }
-                else
-                {
-                    // Not over any drop zone or return area
-                    // Drop zone overlays are handled by PointerEntered/Exited events - don't manipulate them here
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Error in OnPointerMovedManualDrag: {ex.Message}"
-                );
-            }
-        }
-
-        private bool IsPointOverControl(Avalonia.Point point, Control? control, TopLevel topLevel)
-        {
-            if (control == null)
-                return false;
-
-            try
-            {
-                // Transform point from TopLevel coordinates to control coordinates
-                var controlPos = control.TranslatePoint(new Avalonia.Point(0, 0), topLevel);
-                if (!controlPos.HasValue)
-                    return false;
-
-                var bounds = new Avalonia.Rect(
-                    controlPos.Value,
-                    new Avalonia.Size(control.Bounds.Width, control.Bounds.Height)
-                );
-                return bounds.Contains(point);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        private void RemoveDragOverClassExcept(Border? exceptZone)
-        {
-            // Keep overlay visible when dragging from drop zones
-            // Only hide return overlay if dragging from shelf (not from a drop zone)
-            // When dragging from a drop zone, keep it visible the entire time
-            if (ReturnOverlay != null && _sourceDropZone == null)
-            {
-                // Only hide if we're not hovering over the return zone
-                if (exceptZone != ItemGridBorder)
-                {
-                    ReturnOverlay.IsVisible = false;
-                }
-            }
-
-            if (MustDropZone != exceptZone)
-                MustDropZone?.Classes.Remove("drag-over");
-            if (ShouldDropZone != exceptZone)
-                ShouldDropZone?.Classes.Remove("drag-over");
-            if (ItemGridBorder != exceptZone)
-                ItemGridBorder?.Classes.Remove("drag-over");
-        }
-
-        private async void OnPointerReleasedManualDrag(object? sender, PointerReleasedEventArgs e)
-        {
-            // Release before the movement threshold: it was a click, not a drag.
-            ClearPendingDrag();
-
-            if (!_isDragging || _draggedItem == null)
-                return;
-
-            try
-            {
-                RemoveDragOverClassExcept(null);
-                if (UnifiedTray != null)
-                    UnifiedTray.BorderThickness = new Avalonia.Thickness(2);
-
-                if (
-                    DataContext is not ViewModels.FilterTabs.VisualBuilderTabViewModel vm
-                    || _topLevel is not { } topLevel
-                    || Drop(vm, _draggedItem, e.GetPosition(topLevel), topLevel)
-                )
-                    return;
-
-                // Nowhere it can go: it slides back. It never left the box it came from.
-                _isDragging = false; // or the ghost would go on following the pointer
-                await AnimateGhostBackToOrigin();
+                DebugLogger.LogError("VisualBuilderTab", $"Dropping {drag.Item.Name} failed: {ex.Message}");
             }
             finally
             {
-                // Always cleanup
-                RemoveDragAdorner();
-                if (_draggedItem != null)
-                {
-                    _draggedItem.IsBeingDragged = false;
-                }
-
-                // Restore original control visibility
-                if (_originalDragSource != null)
-                {
-                    _originalDragSource.Opacity = 1; // Show original again
-                    DebugLogger.Log("VisualBuilderTab", "Restored original card visibility");
-                }
-
-                _isDragging = false;
-                _draggedItem = null;
-                _originalDragSource = null;
-                _sourceDropZone = null; // Clear the source zone
+                if (_drag == drag)
+                    EndDrag();
             }
         }
+
+        /// <summary>Lift the card: its picture goes under the cursor and the places that take it light up.</summary>
+        private void BeginDrag(Drag drag)
+        {
+            var group = drag.Item as FilterOperatorItem;
+            var picture = PictureOf(drag);
+            drag.Home = picture.TranslatePoint(default, DragAdornerLayer) ?? drag.Pressed;
+            drag.Target = drag.Home;
+            (drag.Position.X, drag.Position.Y) = (drag.Home.X, drag.Home.Y);
+
+            Control card = group is null
+                ? new FilterItemCard { DataContext = CloneFilterItem(drag.Item) }
+                : new FilterOperatorControl { DataContext = group, MinWidth = 300, Opacity = 0.95 };
+            // A wide tray is dragged by a smaller picture, which has to stay under the cursor.
+            var grip = drag.Pressed - drag.Home;
+            drag.Grip = group is null ? grip : new Point(Math.Clamp(grip.X, 0, 280), Math.Clamp(grip.Y, 0, 110));
+
+            drag.Ghost = new Border
+            {
+                Background = Brushes.Transparent,
+                Child = card,
+                RenderTransform = new TransformGroup { Children = { drag.Lean, drag.Position } },
+                RenderTransformOrigin = new RelativePoint(0.5, 0.8, RelativeUnit.Relative),
+            };
+            DragAdornerLayer.Children.Add(drag.Ghost);
+            _ghostTimer.Start();
+
+            if (drag.Source != UnifiedTray)
+                drag.Source.Opacity = 0;
+            drag.Item.IsBeingDragged = group is null;
+
+            MustDropOverlay.IsVisible = drag.FromBox != MustBox;
+            // Banned cards only make sense in Must.
+            ShouldDropOverlay.IsVisible = drag.FromBox != ShouldBox && group is not { OperatorType: "BannedItems" };
+            ReturnOverlay.IsVisible = drag.FromBox is not null;
+            FavoritesDropOverlay.IsVisible = group is null;
+        }
+
+        /// <summary>The part of what was pressed that looks like the card, without the space around it.</summary>
+        private static Control PictureOf(Drag drag)
+        {
+            // A shelf card is pressed through a transparent border that lies beside it.
+            var around = (drag.Source.GetVisualParent() ?? drag.Source).GetVisualDescendants().OfType<UserControl>()
+                .FirstOrDefault(c => c.DataContext == drag.Item && c is FilterItemCard or FilterOperatorControl);
+            return around is FilterItemCard { Content: Control card } ? card : around ?? drag.Source;
+        }
+
+        private void MoveGhost()
+        {
+            if (_drag is not { Ghost: not null } drag)
+                return;
+            var left = drag.Target - new Point(drag.Position.X, drag.Position.Y);
+            drag.Position.X += left.X * 0.3;
+            drag.Position.Y += left.Y * 0.3;
+            drag.Lean.Angle = Math.Clamp(left.X * -0.5, -15, 15);
+        }
+
+        private void EndDrag()
+        {
+            if (_drag is not { } drag)
+                return;
+            _drag = null;
+            _ghostTimer.Stop();
+            if (drag.Ghost is null)
+                return;
+
+            DragAdornerLayer.Children.Remove(drag.Ghost);
+            drag.Source.Opacity = 1;
+            drag.Item.IsBeingDragged = false;
+            UnifiedTray.BorderThickness = new Thickness(2);
+            foreach (var overlay in new[] { MustDropOverlay, ShouldDropOverlay, ReturnOverlay, FavoritesDropOverlay })
+                overlay.IsVisible = false;
+        }
+
+        private bool IsOver(Point at, Control control) =>
+            DragAdornerLayer.TranslatePoint(at, control) is { } inside && new Rect(control.Bounds.Size).Contains(inside);
 
         /// <summary>
         /// Put a dragged card or group where it was let go. A card in the filter is moved there as
         /// it is; one from the shelf stays on the shelf and a copy is added. False when nothing
         /// there takes it.
         /// </summary>
-        private bool Drop(
-            ViewModels.FilterTabs.VisualBuilderTabViewModel vm,
-            Models.FilterItem dragged,
-            Avalonia.Point at,
-            TopLevel topLevel
-        )
+        private bool Drop(VisualBuilderTabViewModel vm, Drag drag, Point at)
         {
-            bool Over(Control? control) => IsPointOverControl(at, control, topLevel);
+            var dragged = drag.Item;
+            var group = dragged as FilterOperatorItem;
 
-            var fromBox = _sourceDropZone != null;
-            var group = dragged as Models.FilterOperatorItem;
-
-            Models.FilterItem Take()
+            FilterItem Take()
             {
-                if (fromBox)
-                {
-                    vm.RemoveItem(dragged);
-                    return dragged;
-                }
-                return CloneFilterItem(dragged);
+                if (drag.FromBox is null)
+                    return CloneFilterItem(dragged);
+                vm.RemoveItem(dragged);
+                return dragged;
             }
 
-            if (group is null && Over(UnifiedTray))
+            if (group is null && IsOver(at, UnifiedTray))
             {
                 vm.UnifiedOperator.Children.Add(Take());
             }
-            else if (group is null && Over(FavoritesDropOverlay))
+            else if (group is null && IsOver(at, FavoritesDropOverlay))
             {
                 vm.AddFavorite(dragged);
             }
-            else if (Over(ItemGridBorder))
+            else if (IsOver(at, ItemGridBorder))
             {
-                if (!fromBox)
+                if (drag.FromBox is null)
                     return false;
                 vm.RemoveItem(dragged);
             }
-            else if (Over(MustDropZone) || Over(ShouldDropZone))
+            else if (IsOver(at, MustDropZone) || IsOver(at, ShouldDropZone))
             {
-                var must = Over(MustDropZone);
-                if (_sourceDropZone == (must ? "MustDropZone" : "ShouldDropZone"))
+                var must = IsOver(at, MustDropZone);
+                if (drag.FromBox == (must ? MustBox : ShouldBox))
                     return true; // it is there already
                 if (!must && group is { OperatorType: "BannedItems" })
-                    return false; // banned cards only make sense in Must
+                    return false;
 
                 var box = must ? vm.SelectedMust : vm.SelectedShould;
                 if (group is not null && group == vm.UnifiedOperator)
@@ -868,8 +454,8 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         /// <summary>Move the tray's cards into a box, as a group of their own; the tray is then empty.</summary>
         private static void DropTray(
-            Models.FilterOperatorItem tray,
-            System.Collections.ObjectModel.ObservableCollection<Models.FilterItem> box
+            FilterOperatorItem tray,
+            ObservableCollection<FilterItem> box
         )
         {
             var cards = tray.Children.ToList();
@@ -878,10 +464,10 @@ namespace BalatroSeedOracle.Components.FilterTabs
             // All banned cards are in one group.
             var banned = tray.OperatorType == "BannedItems";
             var group = banned
-                ? box.OfType<Models.FilterOperatorItem>().FirstOrDefault(g => g.OperatorType == "BannedItems")
+                ? box.OfType<FilterOperatorItem>().FirstOrDefault(g => g.OperatorType == "BannedItems")
                 : null;
             var isNew = group is null;
-            group ??= new Models.FilterOperatorItem(tray.OperatorType)
+            group ??= new FilterOperatorItem(tray.OperatorType)
             {
                 DisplayName = tray.DisplayName,
                 Name = tray.Name,
@@ -897,67 +483,42 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 box.Add(group);
         }
 
-        private async Task AnimateGhostBackToOrigin()
+        private static FilterItem CloneFilterItem(FilterItem source)
         {
-            if (_dragAdorner == null || _topLevel == null)
-                return;
-
-            _isAnimating = true; // Prevent new drags during animation
-
-            try
+            return new FilterItem
             {
-                if (_adornerTransform == null)
-                    return;
-
-                // Get current position
-                var startX = _adornerTransform.X;
-                var startY = _adornerTransform.Y;
-
-                // Target is the original position
-                var targetX = _dragStartPosition.X - 35;
-                var targetY = _dragStartPosition.Y - 47;
-
-                // Animate over 200ms with easing
-                var duration = 200; // milliseconds
-                var startTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-
-                while (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startTime < duration)
-                {
-                    var elapsed = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - startTime;
-                    var progress = (double)elapsed / duration;
-
-                    // Ease out quad for smooth deceleration
-                    var eased = 1 - (1 - progress) * (1 - progress);
-
-                    var currentX = startX + (targetX - startX) * eased;
-                    var currentY = startY + (targetY - startY) * eased;
-
-                    _adornerTransform.X = currentX;
-                    _adornerTransform.Y = currentY;
-
-                    await Task.Delay(16); // ~60fps
-                }
-
-                // Ensure final position is exact
-                _adornerTransform.X = targetX;
-                _adornerTransform.Y = targetY;
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Error animating ghost back: {ex.Message}"
-                );
-            }
-            finally
-            {
-                _isAnimating = false; // Allow new drags after animation completes
-            }
+                Name = source.Name,
+                Type = source.Type,
+                Category = source.Category,
+                DisplayName = source.DisplayName,
+                ItemKey = source.ItemKey,
+                ItemImage = source.ItemImage,
+                IsFavorite = source.IsFavorite,
+                Status = source.Status,
+                Value = source.Value,
+                Label = source.Label,
+                Score = source.Score,
+                MinCount = source.MinCount,
+                Antes = source.Antes != null ? (int[])source.Antes.Clone() : null,
+                Edition = source.Edition,
+                Rank = source.Rank,
+                Suit = source.Suit,
+                Enhancement = source.Enhancement,
+                Seal = source.Seal,
+                Stickers =
+                    source.Stickers != null ? new List<string>(source.Stickers) : null,
+                IsInBannedItemsTray = source.IsInBannedItemsTray,
+                Clause = source.Clause,
+            };
         }
 
-        private void ShowItemConfigPopup(Models.FilterItem item, Control? sourceControl)
+        #endregion
+
+        #region A card's settings, and Start Over
+
+        private void ShowItemConfigPopup(FilterItem item, Control? sourceControl)
         {
-            var vm = DataContext as ViewModels.FilterTabs.VisualBuilderTabViewModel;
+            var vm = DataContext as VisualBuilderTabViewModel;
             if (vm == null)
                 return;
 
@@ -997,8 +558,8 @@ namespace BalatroSeedOracle.Components.FilterTabs
         }
 
         /// <summary>Whether a zone holds the card, itself or inside an and/or.</summary>
-        private static bool Holds(IEnumerable<Models.FilterItem> zone, Models.FilterItem item) =>
-            zone.Any(card => card == item || (card is Models.FilterOperatorItem group && Holds(group.Children, item)));
+        private static bool Holds(IEnumerable<FilterItem> zone, FilterItem item) =>
+            zone.Any(card => card == item || (card is FilterOperatorItem group && Holds(group.Children, item)));
 
         /// <summary>
         /// Handle clicks on the overlay background (dismiss popup)
@@ -1027,13 +588,11 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         private async void OnStartOverClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            if (DataContext is not ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
+            if (DataContext is not VisualBuilderTabViewModel vm)
                 return;
             if (!await Helpers.ModalHelper.ShowConfirmationAsync("Start over?", "Clear everything in this filter and start fresh?", "Start over"))
                 return;
 
-            // Clears Must/Should/MustNot and the operator tray, keeping the
-            // parent filter's collections and ItemConfigs in sync.
             vm.ClearAllCommand.Execute(null);
             vm.SearchFilter = "";
             vm.SetCategory("Joker");
@@ -1045,579 +604,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
         // leaving them null -> SetupDropZones() silently attaches nothing and drag/drop dies.
         // The constructor's InitializeComponent() call binds to the generated overload.
 
-        private void CreateDragAdorner(Models.FilterItem item, Avalonia.Point startPosition)
-        {
-            DebugLogger.Log("VisualBuilderTab", $"Creating drag adorner for item: {item?.Name}");
-
-            try
-            {
-                // Use our local Canvas instead of the global AdornerLayer
-                _adornerLayer = DragAdornerLayer;
-                if (_adornerLayer == null)
-                {
-                    DebugLogger.LogError("VisualBuilderTab", "DragAdornerLayer Canvas not found!");
-                    return;
-                }
-
-                _topLevel = TopLevel.GetTopLevel(this);
-
-                // Create ghost image - different for operators vs regular items
-                Control cardContent;
-
-                if (item is Models.FilterOperatorItem operatorItem)
-                {
-                    // Show the ACTUAL FilterOperatorControl with fanned cards, not a simplified pill!
-                    var operatorControl = new FilterOperatorControl
-                    {
-                        DataContext = operatorItem,
-                        Width = 300, // Wide enough for fanned cards
-                        Height = 120, // Tall enough for fanned cards
-                        Opacity = 0.95, // Slight transparency during drag
-                    };
-
-                    cardContent = operatorControl;
-                }
-                else
-                {
-                    // Regular item - show card image (native 1x Balatro sprite size)
-                    var imageGrid = new Grid { Width = 71, Height = 95 };
-
-                    // HIGH-003 FIX: Always add image with fallback for null sources
-                    var imageSource = item?.ItemImage;
-                    if (imageSource == null)
-                    {
-                        DebugLogger.LogError(
-                            "VisualBuilderTab",
-                            $"Item {item?.Name ?? "unknown"} has no image - using transparent fallback"
-                        );
-                    }
-
-                    imageGrid.Children.Add(
-                        new Image
-                        {
-                            Source = imageSource, // Can be null - Avalonia handles gracefully
-                            Width = 71,
-                            Height = 95,
-                            Stretch = Stretch.Uniform,
-                            Opacity = imageSource != null ? 1.0 : 0.3, // NO transparency for valid images
-                        }
-                    );
-
-                    // Soul face overlay for legendary jokers
-                    if (item?.SoulFaceImage != null)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.SoulFaceImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    // Edition overlay (foil, holo, polychrome, negative)
-                    if (item?.EditionImage != null)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.EditionImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    // Seal overlay (purple, gold, red, blue - for StandardCards)
-                    if (!string.IsNullOrEmpty(item?.Seal) && item.Seal != "None")
-                    {
-                        var sealImage = SpriteService.Instance.GetSealImage(
-                            item.Seal.ToLowerInvariant()
-                        );
-                        if (sealImage != null)
-                        {
-                            imageGrid.Children.Add(
-                                new Image
-                                {
-                                    Source = sealImage,
-                                    Width = 71,
-                                    Height = 95,
-                                    Stretch = Stretch.Uniform,
-                                    Opacity = 1.0,
-                                }
-                            );
-                        }
-                    }
-
-                    // Sticker overlays (perishable, eternal, rental - for Jokers)
-                    if (item?.PerishableStickerImage != null)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.PerishableStickerImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    if (item?.EternalStickerImage != null)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.EternalStickerImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    if (item?.RentalStickerImage != null)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.RentalStickerImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    // Debuffed overlay (for BannedItems tray)
-                    if (item?.DebuffedOverlayImage != null && item?.IsInBannedItemsTray == true)
-                    {
-                        imageGrid.Children.Add(
-                            new Image
-                            {
-                                Source = item.DebuffedOverlayImage,
-                                Width = 71,
-                                Height = 95,
-                                Stretch = Stretch.Uniform,
-                                Opacity = 1.0,
-                            }
-                        );
-                    }
-
-                    // INCLUDE LABEL in the drag adorner (not just card image)
-                    var whiteBrush =
-                        Application.Current?.FindResource("White") as IBrush ?? Brushes.White;
-
-                    var cardWithLabel = new StackPanel
-                    {
-                        Spacing = 6,
-                        Children =
-                        {
-                            imageGrid,
-                            new TextBlock
-                            {
-                                Text = item?.DisplayName ?? "",
-                                FontSize = 18,
-                                Foreground = whiteBrush,
-                                TextAlignment = TextAlignment.Center,
-                                TextWrapping = TextWrapping.Wrap,
-                                MaxWidth = 72,
-                                MinHeight = 40,
-                                MaxLines = 2,
-                            },
-                        },
-                    };
-
-                    cardContent = new Border
-                    {
-                        Background = Brushes.Transparent,
-                        Child = cardWithLabel,
-                    };
-                }
-
-                // ADD BALATRO-STYLE SWAY PHYSICS TO THE CARD!
-                // Apply the CardDragBehavior for tilt, sway, and juice effects
-                var dragBehavior = new Behaviors.CardDragBehavior
-                {
-                    IsEnabled = true,
-                    JuiceAmount = 0.05, // Balatro actual value from card.lua:4307
-                };
-                Avalonia.Xaml.Interactivity.Interaction.GetBehaviors(cardContent).Add(dragBehavior);
-
-                _dragAdorner = new Border
-                {
-                    Background = Brushes.Transparent,
-                    Child = cardContent, // Card WITH label now!
-                };
-
-                // Initialize adorner to appear at the mouse position (accounting for drag offset)
-                // The adorner should immediately snap to where it would be if following the mouse
-                // Mouse position = startPosition + _dragOffset (startPosition is card pos, offset is from card to mouse)
-                // Adorner position = Mouse position - _dragOffset (to keep grab point under cursor)
-                // This simplifies to just startPosition, BUT we want it to snap to current mouse immediately
-
-                // Get current mouse position if available
-                var currentMousePos =
-                    _topLevel != null
-                        ? _previousMousePosition
-                        : // Use the stored mouse position from drag start
-                        new Avalonia.Point(
-                            startPosition.X + _dragOffset.X,
-                            startPosition.Y + _dragOffset.Y
-                        );
-
-                // Position adorner so the grabbed point stays under the cursor
-                // CRITICAL: Convert TopLevel coordinates to Canvas coordinates!
-                // The Canvas is inside VisualBuilderTab, not at TopLevel origin
-                if (_topLevel != null)
-                {
-                    var canvasOffsetPoint = _adornerLayer.TranslatePoint(
-                        new Avalonia.Point(0, 0),
-                        _topLevel
-                    );
-                    _canvasOffset = canvasOffsetPoint ?? new Avalonia.Point(0, 0);
-                }
-                else
-                {
-                    _canvasOffset = new Avalonia.Point(0, 0);
-                }
-
-                double initialX = currentMousePos.X - _dragOffset.X - _canvasOffset.X;
-                double initialY = currentMousePos.Y - _dragOffset.Y - _canvasOffset.Y;
-
-                _adornerTargetPosition = new Avalonia.Point(initialX, initialY);
-
-                // Create transform group for positioning AND velocity-based lean
-                _adornerTransform = new TranslateTransform { X = initialX, Y = initialY };
-                _adornerLeanTransform = new RotateTransform { Angle = 0.0 };
-
-                // Apply transforms: translate for position, rotate for velocity lean
-                // Set rotation origin to center-bottom of card for natural lean
-                var transformGroup = new TransformGroup();
-                transformGroup.Children.Add(_adornerLeanTransform);
-                transformGroup.Children.Add(_adornerTransform);
-
-                _dragAdorner.RenderTransform = transformGroup;
-                _dragAdorner.RenderTransformOrigin = new RelativePoint(
-                    0.5,
-                    0.8,
-                    RelativeUnit.Relative
-                ); // Pivot near bottom-center
-                _dragAdorner.HorizontalAlignment = HorizontalAlignment.Left;
-                _dragAdorner.VerticalAlignment = VerticalAlignment.Top;
-
-                // Don't use SetAdornedElement - it causes relative positioning issues
-                _adornerLayer.Children.Add(_dragAdorner);
-
-                // TRIGGER THE SWAY ANIMATION manually by simulating a pointer press on the card
-                // Since the ghost won't receive real pointer events, we fake them
-                if (_topLevel != null)
-                {
-                    var fakePointerArgs = new PointerPressedEventArgs(
-                        cardContent,
-                        new Avalonia.Input.Pointer(0, PointerType.Mouse, true),
-                        _topLevel,
-                        new Avalonia.Point(35, 47), // Center of the card
-                        (ulong)DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-                        new PointerPointProperties(
-                            RawInputModifiers.None,
-                            PointerUpdateKind.LeftButtonPressed
-                        ),
-                        KeyModifiers.None
-                    );
-
-                    cardContent.RaiseEvent(fakePointerArgs);
-                }
-
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"Ghost image created at ({startPosition.X}, {startPosition.Y}) with sway animation triggered"
-                );
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Failed to create drag adorner: {ex.Message}"
-                );
-            }
-        }
-
-        private void RemoveDragAdorner()
-        {
-            try
-            {
-                // Stop spring physics timer
-                _springUpdateTimer?.Stop();
-
-                // CRITICAL: Hide adorner BEFORE attempting removal (prevents ghost flash)
-                if (_dragAdorner != null)
-                {
-                    _dragAdorner.IsVisible = false;
-                }
-
-                if (_dragAdorner != null && _adornerLayer != null)
-                {
-                    try
-                    {
-                        _adornerLayer.Children.Remove(_dragAdorner);
-                    }
-                    catch (Exception ex)
-                    {
-                        DebugLogger.LogError(
-                            "RemoveDragAdorner",
-                            $"Failed to remove adorner: {ex.Message}"
-                        );
-                        // If removal fails, try clearing entire layer as fallback
-                        try
-                        {
-                            _adornerLayer.Children.Clear();
-                        }
-                        catch
-                        {
-                            // Even clearing failed - layer might be disposed
-                        }
-                    }
-
-                    // Properly dispose visual elements to prevent memory leak
-                    if (_dragAdorner.Child is StackPanel stack)
-                    {
-                        // Clear bindings and references
-                        foreach (var child in stack.Children)
-                        {
-                            if (child is Image img)
-                            {
-                                img.Source = null;
-                            }
-                        }
-                        stack.Children.Clear();
-                    }
-
-                    DebugLogger.Log("VisualBuilderTab", "Ghost image removed and disposed");
-                }
-            }
-            finally
-            {
-                // ALWAYS clear references, even if cleanup fails
-                // Do NOT clear _topLevel here: subsequent drags rely on it, and
-                // OnDetachedFromVisualTree needs it to unsubscribe PointerMoved/PointerReleased.
-                _dragAdorner = null;
-                _adornerTransform = null;
-                _adornerLeanTransform = null;
-                _adornerLayer = null;
-            }
-
-            // Hide all drop zone overlays when drag ends
-            HideAllDropZoneOverlays();
-        }
-
-        private static Models.FilterItem CloneFilterItem(Models.FilterItem source)
-        {
-            return new Models.FilterItem
-            {
-                Name = source.Name,
-                Type = source.Type,
-                Category = source.Category,
-                DisplayName = source.DisplayName,
-                ItemKey = source.ItemKey,
-                ItemImage = source.ItemImage,
-                IsFavorite = source.IsFavorite,
-                Status = source.Status,
-                Value = source.Value,
-                Label = source.Label,
-                Score = source.Score,
-                MinCount = source.MinCount,
-                Antes = source.Antes != null ? (int[])source.Antes.Clone() : null,
-                Edition = source.Edition,
-                Rank = source.Rank,
-                Suit = source.Suit,
-                Enhancement = source.Enhancement,
-                Seal = source.Seal,
-                Stickers =
-                    source.Stickers != null ? new List<string>(source.Stickers) : null,
-                IsInBannedItemsTray = source.IsInBannedItemsTray,
-                Clause = source.Clause,
-            };
-        }
-
-        /// <summary>
-        /// Show drop zone overlays. If excludeZone is specified, that zone won't show its overlay.
-        /// Shows ALL valid drop targets when drag starts so user knows where they can drop.
-        /// </summary>
-        private void ShowDropZoneOverlays(string? excludeZone = null)
-        {
-            // Show ALL drop zone overlays so user can see where to drop
-            // Check if we're dragging a BannedItems operator (cannot drop in SHOULD)
-            bool isDraggingBannedItems =
-                _draggedItem is FilterOperatorItem opItem && opItem.OperatorType == "BannedItems";
-
-            // Show all overlays except the source zone (if dragging from a zone)
-            if (MustDropOverlay != null)
-                MustDropOverlay.IsVisible = (excludeZone != "MustDropZone");
-            if (ShouldDropOverlay != null)
-                ShouldDropOverlay.IsVisible =
-                    (excludeZone != "ShouldDropZone") && !isDraggingBannedItems;
-
-            // A card can be a favorite; a group can't.
-            if (FavoritesDropOverlay != null)
-                FavoritesDropOverlay.IsVisible = _draggedItem is not FilterOperatorItem;
-        }
-
-        /// <summary>
-        /// Hide all drop zone overlays including Favorites
-        /// </summary>
-        private void HideAllDropZoneOverlays()
-        {
-            if (MustDropOverlay != null)
-                MustDropOverlay.IsVisible = false;
-
-            if (ShouldDropOverlay != null)
-                ShouldDropOverlay.IsVisible = false;
-
-            if (ReturnOverlay != null)
-                ReturnOverlay.IsVisible = false;
-
-            if (FavoritesDropOverlay != null)
-                FavoritesDropOverlay.IsVisible = false;
-        }
-
-        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-        {
-            // CRITICAL-001 FIX: Unsubscribe from ViewModel events to prevent memory leaks
-            UnsubscribeFromViewModel(_subscribedViewModel);
-            _subscribedViewModel = null;
-
-            // Stop the spring-physics timer if torn down mid-drag — DispatcherTimer holds a
-            // strong reference to its Tick target, so a still-running timer keeps this whole
-            // control alive indefinitely after it's supposed to be gone.
-            _springUpdateTimer?.Stop();
-
-            // Detach global pointer handlers
-            if (_topLevel != null)
-            {
-                _topLevel.PointerMoved -= OnPointerMovedManualDrag;
-                _topLevel.PointerReleased -= OnPointerReleasedManualDrag;
-                _topLevel = null;
-            }
-
-            // Ensure cleanup on navigation away
-            RemoveDragAdorner();
-            base.OnDetachedFromVisualTree(e);
-        }
-
-        // Collection change handlers with stored references for unsubscription
-        private void OnMustCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
-        {
-            if (DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
-            {
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"SelectedMust CollectionChanged - Action: {e.Action}, NewItems: {e.NewItems?.Count ?? 0}, Count: {vm.SelectedMust.Count}"
-                );
-            }
-        }
-
-        private void OnShouldCollectionChanged(object? s, NotifyCollectionChangedEventArgs e)
-        {
-            if (DataContext is ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
-            {
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"SelectedShould CollectionChanged - Action: {e.Action}, NewItems: {e.NewItems?.Count ?? 0}, Count: {vm.SelectedShould.Count}"
-                );
-            }
-        }
-
-        #region Unified Operator Tray Handlers
-
-        /// <summary>
-        /// Handle clicking on unified operator in tray - starts dragging the populated operator
-        /// </summary>
-        private void OnUnifiedTrayPointerPressed(object? sender, PointerPressedEventArgs e)
-        {
-            if (_isDragging || _isAnimating)
-                return;
-
-            var vm = DataContext as ViewModels.FilterTabs.VisualBuilderTabViewModel;
-            if (vm == null || vm.UnifiedOperator.Children.Count == 0)
-                return;
-
-            var pointerPoint = e.GetCurrentPoint(sender as Control);
-            if (!pointerPoint.Properties.IsLeftButtonPressed)
-                return;
-
-            EnsureTopLevelSubscribed();
-
-            // Start dragging the unified operator with its children
-            _draggedItem = vm.UnifiedOperator;
-            _isDragging = true;
-            _originalDragSource = sender as Control;
-            _sourceDropZone = null; // From tray, not a drop zone
-
-            var topLevel = _topLevel;
-            if (topLevel != null && _originalDragSource != null)
-            {
-                var sourcePos = _originalDragSource.TranslatePoint(
-                    new Avalonia.Point(0, 0),
-                    topLevel
-                );
-                _dragStartPosition = sourcePos ?? e.GetPosition(topLevel);
-
-                // Store the click offset relative to the card origin (where user grabbed)
-                var clickPos = e.GetPosition(topLevel);
-                _dragOffset = new Avalonia.Point(
-                    clickPos.X - _dragStartPosition.X,
-                    clickPos.Y - _dragStartPosition.Y
-                );
-
-                // Initialize previous position for velocity tracking
-                _previousMousePosition = clickPos;
-            }
-            else
-            {
-                _dragStartPosition = e.GetPosition(this);
-                _dragOffset = new Avalonia.Point(0, 0);
-                _previousMousePosition = e.GetPosition(this);
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Started dragging unified operator ({vm.UnifiedOperator.OperatorType}) with {vm.UnifiedOperator.Children.Count} children"
-            );
-
-            CreateDragAdorner(_draggedItem, _dragStartPosition);
-
-            // Start spring physics timer
-            _springUpdateTimer?.Start();
-
-            ShowDropZoneOverlays();
-
-            e.Handled = true;
-        }
-
         #endregion
-
-        #region Property Changed Handler
-
-        private void OnViewModelPropertyChanged(
-            object? sender,
-            System.ComponentModel.PropertyChangedEventArgs e
-        )
-        {
-            // Arrow positioning is now handled via data binding in XAML
-            // Other property change handling can go here if needed
-        }
-
-        #endregion
-
-
     }
 }

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using BalatroSeedOracle.Components;
 using BalatroSeedOracle.Components.FilterTabs;
@@ -59,12 +60,22 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
         public string Saved() => JamlConfigText.ToJaml(Filter.BuildConfigFromCurrentState() with { Id = "" });
     }
 
-    private void WithDesigner(string filter, Action<Designer> test) =>
+    private void WithDesigner(string filter, Action<Designer> test, double scale = 1) =>
         avalonia.Run(() =>
         {
             LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
             var parent = new FiltersModalViewModel();
-            var window = new Window { Width = 1400, Height = 800, Content = new Views.Modals.FiltersModal(parent) };
+            // As the main window does: one canvas, scaled to the window.
+            var window = new Window
+            {
+                Width = 1400 * scale,
+                Height = 800 * scale,
+                Content = new LayoutTransformControl
+                {
+                    LayoutTransform = new ScaleTransform(scale, scale),
+                    Child = new Panel { Width = 1400, Height = 800, Children = { new Views.Modals.FiltersModal(parent) } },
+                },
+            };
             window.Show();
             try
             {
@@ -299,5 +310,87 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
             DragFromShelf(d, fool);
             Assert.Null(Assert.Single(d.Cards.SelectedMust).Edition);
             Assert.DoesNotContain("egative", d.Saved());
+        });
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(0.75)]
+    public void InAnyWindowSize_TheCardStaysUnderTheCursor_AndTheWholeBoxTakesIt(double scale) =>
+        WithDesigner(Two, d =>
+        {
+            var from = d.Card("MustDropZone", "Baron");
+            var card = d.Named("MustDropZone").GetVisualDescendants().OfType<FilterItemCard>().First(c => c.DataContext == d.Cards.SelectedMust[1]);
+            var home = ((Control)card.Content!).TranslatePoint(default, d.Window)!.Value;
+
+            d.Window.MouseMove(from);
+            d.Window.MouseDown(from, MouseButton.Left);
+            foreach (var (x, y) in new[] { (0.97, 0.97), (0.03, 0.05), (0.97, 0.9) })
+            {
+                var at = d.In(d.Named("ShouldDropZone"), x, y);
+                d.Window.MouseMove(at, RawInputModifiers.LeftMouseButton);
+                d.Window.MouseMove(at + new Point(1, 0), RawInputModifiers.LeftMouseButton);
+                Pump(40);
+                var ghost = Assert.Single(((Canvas)d.Named("DragAdornerLayer")).Children);
+                var off = ghost.TranslatePoint(default, d.Window)!.Value - (home + (at - from));
+                Assert.True(Math.Abs(off.X) < 8 && Math.Abs(off.Y) < 8, $"the card is {off} away from the cursor at {x}, {y}");
+            }
+            d.Window.MouseUp(d.In(d.Named("ShouldDropZone"), 0.97, 0.97), MouseButton.Left);
+            Pump(30);
+            Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedShould.Select(c => c.Name));
+        }, scale);
+
+    [Fact]
+    public void TheRightButton_DoesNotDropWhatTheLeftOneDrags() =>
+        WithDesigner(Two, d =>
+        {
+            var before = d.Saved();
+            var from = d.Card("MustDropZone", "Baron");
+            var to = d.In(d.Named("ShouldDropZone"));
+            d.Window.MouseMove(from);
+            d.Window.MouseDown(from, MouseButton.Left);
+            d.Window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+            d.Window.MouseDown(to, MouseButton.Right, RawInputModifiers.LeftMouseButton);
+            d.Window.MouseUp(to, MouseButton.Right, RawInputModifiers.LeftMouseButton);
+            Pump(10);
+            Assert.Equal(before, d.Saved());
+            d.Window.MouseUp(to, MouseButton.Left);
+            Pump(30);
+            Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedShould.Select(c => c.Name));
+        });
+
+    [Fact]
+    public void AClickOnTheTray_IsNotADrag() =>
+        WithDesigner(Two, d =>
+        {
+            d.Drag(d.Card("MustDropZone", "Baron"), d.In(d.Named("UnifiedTray")));
+            var tray = d.In(d.Named("UnifiedTray"), 0.9, 0.7);
+            d.Window.MouseMove(tray);
+            d.Window.MouseDown(tray, MouseButton.Left);
+            Pump(3);
+            Assert.False(d.Named("MustDropOverlay").IsVisible);
+            Assert.Empty(((Canvas)d.Named("DragAdornerLayer")).Children);
+            d.Window.MouseUp(tray, MouseButton.Left);
+        });
+
+    [Fact]
+    public void ADragWhoseReleaseWasMissed_EndsWhenTheMouseComesBack() =>
+        WithDesigner(Two, d =>
+        {
+            var before = d.Saved();
+            var from = d.Card("MustDropZone", "Baron");
+            var to = d.In(d.Named("ShouldDropZone"));
+            d.Window.MouseMove(from);
+            d.Window.MouseDown(from, MouseButton.Left);
+            d.Window.MouseMove(to, RawInputModifiers.LeftMouseButton);
+            Pump(5);
+            d.Window.MouseMove(to + new Point(5, 5)); // no button held
+            Pump(30);
+            Assert.Empty(((Canvas)d.Named("DragAdornerLayer")).Children);
+            Assert.False(d.Named("MustDropOverlay").IsVisible);
+            Assert.Equal(before, d.Saved());
+
+            d.Window.MouseUp(to, MouseButton.Left);
+            d.Drag(d.Card("MustDropZone", "Baron"), to);
+            Assert.Equal(["Blueprint", "Baron"], d.Cards.SelectedShould.Select(c => c.Name));
         });
 }
