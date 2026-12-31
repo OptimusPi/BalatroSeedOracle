@@ -657,7 +657,6 @@ namespace BalatroSeedOracle.ViewModels
                 if (children.Count == 0)
                     return null;
                 logic.Clauses = children.ToArray();
-                logic.Label = operatorItem.DisplayName;
                 return logic;
             }
 

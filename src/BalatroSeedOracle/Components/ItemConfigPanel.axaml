@@ -67,6 +67,10 @@
                         </StackPanel>
                     </UniformGrid>
 
+                    <CheckBox Content="Count only its best match"
+                              IsChecked="{Binding OnlyBestScores}"
+                              IsVisible="{Binding HasScoreMode}"/>
+
                     <StackPanel Spacing="2">
                         <TextBlock Text="Label" Classes="setting"/>
                         <TextBox Text="{Binding Label}" PlaceholderText="Name for its results column"/>

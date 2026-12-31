@@ -59,13 +59,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private string _autoSaveStatus = "";
 
         [ObservableProperty]
-        private bool _isAutoSaving = false;
-
-        [ObservableProperty]
         private string _searchFilter = "";
-
-        [ObservableProperty]
-        private bool _isLoading = true;
 
  // "Or" or "And"
 
@@ -137,25 +131,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         [ObservableProperty]
         private ObservableCollection<ItemGroup> _groupedItems = new();
-
-        // Helper button visibility properties
-        [ObservableProperty]
-        private bool _isJokerCategorySelected = true;
-
-        [ObservableProperty]
-        private bool _isConsumableCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isSkipTagCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isBossCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isVoucherCategorySelected = false;
-
-        [ObservableProperty]
-        private bool _isStandardCardCategorySelected = false;
 
         // Phase 3: Edition/Sticker/Seal selectors (apply to ALL items in shelf)
         [ObservableProperty]
@@ -382,8 +357,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             RemoveFromShouldCommand = new RelayCommand<FilterItem>(RemoveFromShould);
             RemoveFromMustNotCommand = new RelayCommand<FilterItem>(RemoveFromMustNot);
 
-
-
             ToggleOperatorCommand = new RelayCommand(ToggleOperator);
             ClearTrayCommand = new RelayCommand(ClearTray);
 
@@ -471,14 +444,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SearchFilter = "";
             SelectedMainCategory = category;
 
-            // Update visibility flags
-            IsJokerCategorySelected = category == "Joker";
-            IsConsumableCategorySelected = category == "Consumable";
-            IsSkipTagCategorySelected = category == "SkipTag";
-            IsBossCategorySelected = category == "Boss";
-            IsVoucherCategorySelected = category == "Voucher";
-            IsStandardCardCategorySelected = category == "StandardCard";
-
             // Use cached items if available for the empty search state
             if (_groupedItemsCache.TryGetValue(category, out var cachedItems))
             {
@@ -497,7 +462,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     _groupedItemsCache[category] = GroupedItems.ToList();
                 }
             }
-
 
             // Ensure collections are populated when switching categories
             if (FilteredJokers.Count == 0)
@@ -1308,7 +1272,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
                     ApplyFilter();
-                    IsLoading = false;
                 });
             }
             catch (Exception ex)
@@ -1322,7 +1285,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 // Even on error, clear loading state and show empty state
                 await Dispatcher.UIThread.InvokeAsync(() =>
                 {
-                    IsLoading = false;
                     // Set empty collections so UI doesn't crash
                     GroupedItems.Clear();
                 });
@@ -2084,7 +2046,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             TriggerAutoSave();
         }
 
-
         /// <summary>
         /// Triggers a debounced auto-save operation.
         /// Cancels any pending save and schedules a new one after the debounce delay.
@@ -2137,77 +2098,39 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             try
             {
-                // Update UI to show saving status
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsAutoSaving = true;
-                    AutoSaveStatus = "Auto-saving...";
-                });
-
-                // Get the filter name from parent
-                var filterName = _parentViewModel.FilterName;
-
-                // Skip auto-save if filter name is empty (unsaved filter)
-                if (string.IsNullOrWhiteSpace(filterName))
-                {
-                    await Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        IsAutoSaving = false;
-                        AutoSaveStatus = "";
-                    });
-                    DebugLogger.Log("VisualBuilderTab", "Auto-save skipped: filter name is empty");
-                    return;
-                }
-
-                // Build config from current state using parent's method
+                // A filter with no name yet, one opened from a file, or a name already taken:
+                // the reason, if there is one to give, stays on screen.
                 var filePath = _parentViewModel.AutoSaveTarget(out var skipReason);
                 if (filePath is null)
                 {
-                    await Dispatcher.UIThread.InvokeAsync(() =>
-                    {
-                        IsAutoSaving = false;
-                        AutoSaveStatus = skipReason;
-                    });
-                    if (skipReason.Length > 0)
-                        DebugLogger.Log("VisualBuilderTab", $"Auto-save skipped: {skipReason}");
+                    ShowAutoSaveStatus(skipReason);
                     return;
                 }
 
-                var config = _parentViewModel.BuildConfigFromCurrentState();
-                FilterFiles.Save(config, filePath);
+                var saved = FilterFiles.Save(_parentViewModel.BuildConfigFromCurrentState(), filePath);
+                ShowAutoSaveStatus(saved ? AutoSaved : $"Not saved: couldn't write {System.IO.Path.GetFileName(filePath)}");
+                if (!saved)
+                    return;
 
-                // Update UI with result
-                await Dispatcher.UIThread.InvokeAsync(() =>
+                await Task.Delay(2000);
+                Dispatcher.UIThread.Post(() =>
                 {
-                    IsAutoSaving = false;
-                    AutoSaveStatus = "Auto-saved";
-                    DebugLogger.Log("VisualBuilderTab", $"Auto-saved filter: {filterName}");
-
-                    // Clear the status after 2 seconds
-                    Task.Delay(2000)
-                        .ContinueWith(_ =>
-                        {
-                            Dispatcher.UIThread.InvokeAsync(() =>
-                            {
-                                AutoSaveStatus = "";
-                            });
-                        });
+                    if (AutoSaveStatus == AutoSaved)
+                        AutoSaveStatus = "";
                 });
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("VisualBuilderTab", $"Auto-save exception: {ex.Message}");
-
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    IsAutoSaving = false;
-                    AutoSaveStatus = "Auto-save error";
-                });
+                ShowAutoSaveStatus($"Not saved: {ex.Message}");
             }
         }
 
-        #endregion
+        private const string AutoSaved = "Saved";
 
+        private void ShowAutoSaveStatus(string status) => Dispatcher.UIThread.Post(() => AutoSaveStatus = status);
+
+        #endregion
 
         #region Phase 3: Edition/Sticker/Seal Commands
 

@@ -633,6 +633,7 @@
                     <RowDefinition Height="1.5*"/>  <!-- MUST - Bigger drop zone -->
                     <RowDefinition Height="6"/>     <!-- Spacing -->
                     <RowDefinition Height="1.5*"/>  <!-- SHOULD - Bigger drop zone -->
+                    <RowDefinition Height="Auto"/>  <!-- Whether the filter was saved -->
                 </Grid.RowDefinitions>
 
                 <!-- UNIFIED OPERATOR TRAY at top of right column -->
@@ -1202,70 +1203,81 @@
                     </Grid>
                 </Border>
 
-                <!-- ItemConfig Full-Screen Mode Overlay - covers categories and item shelf, focuses user on config -->
-                <Grid x:Name="PopupOverlay"
-                      Grid.Column="0"
-                      Grid.ColumnSpan="3"
-                      IsVisible="False"
-                      Background="{StaticResource SemiTransparentBlack}"
-                      ZIndex="1000"
-                      PointerPressed="OnOverlayBackgroundClick"
-                      Margin="-16,0,0,-16">
-                    <Grid ColumnDefinitions="*,400" Margin="20,40">
-                        <!-- Left Side: Item Preview (Raised above the dimming) -->
-                        <Border Grid.Column="0"
-                                ZIndex="10"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Margin="0,0,20,0"
-                                Background="Transparent"
-                                IsHitTestVisible="False">
-                            <StackPanel Spacing="20">
-                                <TextBlock Text="Editing Item" 
-                                           FontFamily="{StaticResource BalatroFont}" 
-                                           FontSize="18" 
-                                           Foreground="{StaticResource White}"
-                                           HorizontalAlignment="Center">
-                                    <TextBlock.Effect>
-                                        <DropShadowEffect Color="Black" BlurRadius="10" OffsetX="2" OffsetY="2" Opacity="1"/>
-                                    </TextBlock.Effect>
-                                </TextBlock>
-                                
-                                <ContentControl x:Name="ItemPreviewContent" HorizontalAlignment="Center">
-                                    <ContentControl.RenderTransform>
-                                        <ScaleTransform ScaleX="2.5" ScaleY="2.5"/>
-                                    </ContentControl.RenderTransform>
-                                    <ContentControl.Effect>
-                                        <DropShadowEffect Color="Black" BlurRadius="30" OffsetX="0" OffsetY="10" Opacity="0.8"/>
-                                    </ContentControl.Effect>
-                                </ContentControl>
-                            </StackPanel>
-                        </Border>
-
-                        <!-- Right Side: Config Panel -->
-                        <Border Grid.Column="1"
-                                Background="{StaticResource ModalBackground}"
-                                BorderBrush="{StaticResource ModalInnerPanel}"
-                                BorderThickness="3"
-                                CornerRadius="12"
-                                Padding="0"
-                                BoxShadow="{StaticResource DeepBoxShadow}"
-                                HorizontalAlignment="Stretch"
-                                VerticalAlignment="Stretch"
-                                PointerPressed="OnPopupContentClick">
-                            <ContentControl x:Name="PopupContent"/>
-                        </Border>
-                    </Grid>
-                </Grid>
-
-                <!-- Drag-and-drop Adornment Layer - hosted locally to avoid browser-mode AdornerLayer issues -->
-                <Canvas x:Name="DragAdornerLayer"
-                        Grid.Column="0"
-                        Grid.ColumnSpan="3"
-                        IsHitTestVisible="False"
-                        ZIndex="2000"
-                        Background="Transparent"/>
+                <TextBlock Grid.Row="5"
+                           Text="{Binding AutoSaveStatus}"
+                           IsVisible="{Binding AutoSaveStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                           FontFamily="{StaticResource BalatroFont}"
+                           FontSize="14"
+                           Foreground="{StaticResource LightCream}"
+                           HorizontalAlignment="Center"
+                           TextWrapping="Wrap"
+                           TextAlignment="Center"
+                           Margin="0,4,0,0"/>
             </Grid>
+
+            <!-- A card's settings, over the whole builder -->
+            <Grid x:Name="PopupOverlay"
+                  Grid.Column="0"
+                  Grid.ColumnSpan="3"
+                  IsVisible="False"
+                  Background="{StaticResource SemiTransparentBlack}"
+                  ZIndex="1000"
+                  PointerPressed="OnOverlayBackgroundClick"
+                  Margin="-16,0,-16,-16">
+                <Grid ColumnDefinitions="*,400" Margin="20,40">
+                    <!-- Left Side: Item Preview (Raised above the dimming) -->
+                    <Border Grid.Column="0"
+                            ZIndex="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Margin="0,0,20,0"
+                            Background="Transparent"
+                            IsHitTestVisible="False">
+                        <StackPanel Spacing="20">
+                            <TextBlock Text="Editing Item" 
+                                       FontFamily="{StaticResource BalatroFont}" 
+                                       FontSize="18" 
+                                       Foreground="{StaticResource White}"
+                                       HorizontalAlignment="Center">
+                                <TextBlock.Effect>
+                                    <DropShadowEffect Color="Black" BlurRadius="10" OffsetX="2" OffsetY="2" Opacity="1"/>
+                                </TextBlock.Effect>
+                            </TextBlock>
+                            
+                            <ContentControl x:Name="ItemPreviewContent" HorizontalAlignment="Center">
+                                <ContentControl.RenderTransform>
+                                    <ScaleTransform ScaleX="2.5" ScaleY="2.5"/>
+                                </ContentControl.RenderTransform>
+                                <ContentControl.Effect>
+                                    <DropShadowEffect Color="Black" BlurRadius="30" OffsetX="0" OffsetY="10" Opacity="0.8"/>
+                                </ContentControl.Effect>
+                            </ContentControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Right Side: Config Panel -->
+                    <Border Grid.Column="1"
+                            Background="{StaticResource ModalBackground}"
+                            BorderBrush="{StaticResource ModalInnerPanel}"
+                            BorderThickness="3"
+                            CornerRadius="12"
+                            Padding="0"
+                            BoxShadow="{StaticResource DeepBoxShadow}"
+                            HorizontalAlignment="Stretch"
+                            VerticalAlignment="Stretch"
+                            PointerPressed="OnPopupContentClick">
+                        <ContentControl x:Name="PopupContent"/>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Drag-and-drop Adornment Layer - hosted locally to avoid browser-mode AdornerLayer issues -->
+            <Canvas x:Name="DragAdornerLayer"
+                    Grid.Column="0"
+                    Grid.ColumnSpan="3"
+                    IsHitTestVisible="False"
+                    ZIndex="2000"
+                    Background="Transparent"/>
         </Grid>
     </Grid>
 </UserControl>

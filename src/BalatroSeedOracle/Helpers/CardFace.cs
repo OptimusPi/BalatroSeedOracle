@@ -32,6 +32,9 @@ public static class CardFace
                 return $"{erratic.Suit} in deck";
         }
 
+        if (clause is LogicClause { Clauses: { Length: > 0 } inside })
+            return string.Join(clause is AndClause ? " and " : " or ", inside.Select(FullName));
+
         var type = clause.GetTypeName() ?? "";
         return Names(clause) switch
         {
@@ -83,7 +86,7 @@ public static class CardFace
             ParkingPayoutClause => sprites.GetJokerImage("ReservedParking"),
             BloodstoneTriggerClause => sprites.GetJokerImage("Bloodstone"),
             MisprintMultClause => sprites.GetJokerImage("Misprint"),
-            LogicClause => null,
+            LogicClause logic => logic.Clauses is [var first, ..] ? Art(first) : null,
             _ when item is not null && type.EndsWith("Joker", System.StringComparison.Ordinal) =>
                 sprites.GetJokerImage(item, clause.GetEditionString() == "Negative" ? "negative" : null),
             _ => null,

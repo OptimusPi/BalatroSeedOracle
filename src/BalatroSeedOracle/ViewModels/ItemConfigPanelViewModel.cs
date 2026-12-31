@@ -61,6 +61,7 @@ namespace BalatroSeedOracle.ViewModels
             _label = clause.Label ?? "";
             _score = clause.Score;
             _minCount = clause.Min;
+            _onlyBestScores = clause is OrClause { Mode: LogicScoreMode.Max };
             _edition = clause.GetEditionString() ?? Any;
             _seal = clause.GetSealString() ?? Any;
             _enhancement = clause.GetEnhancementString() ?? Any;
@@ -103,7 +104,7 @@ namespace BalatroSeedOracle.ViewModels
                 Type = item.Type,
                 Category = item.Category,
                 DisplayName = item.DisplayName,
-                ItemImage = item.ItemImage,
+                ItemImage = item.ItemImage ?? CardFace.Art(clause),
                 Edition = item.Edition,
                 Stickers = item.Stickers,
                 Seal = item.Seal,
@@ -127,6 +128,12 @@ namespace BalatroSeedOracle.ViewModels
 
         [ObservableProperty]
         private decimal? _minCount;
+
+        /// <summary>An "or" that scores can count every match in it, or only its best one.</summary>
+        public bool HasScoreMode => IsScored && _clause is OrClause;
+
+        [ObservableProperty]
+        private bool _onlyBestScores;
 
         public bool HasEdition => Has("Edition");
         public bool HasStickers => Has("Stickers");
@@ -314,6 +321,8 @@ namespace BalatroSeedOracle.ViewModels
             clause.Label = string.IsNullOrWhiteSpace(Label) ? null : Label.Trim();
             clause.Score = (int)(Score ?? 1);
             clause.Min = (int)(MinCount ?? 1);
+            if (HasScoreMode)
+                ((OrClause)clause).Mode = OnlyBestScores ? LogicScoreMode.Max : LogicScoreMode.Sum;
 
             SetDecoration(clause, "Edition", Edition, _clause.GetEditionString(), clause.SetEditionString);
             SetDecoration(clause, "Seal", Seal, _clause.GetSealString(), clause.SetSealString);

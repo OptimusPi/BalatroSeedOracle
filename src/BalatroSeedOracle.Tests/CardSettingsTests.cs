@@ -207,6 +207,30 @@ public sealed class CardSettingsTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void AnOrGroup_NamesItsColumnAfterItsCards_AndCanCountOnlyItsBestMatch()
+    {
+        var (plain, best) = InBuilder(null, (parent, builder) =>
+        {
+            var group = new FilterOperatorItem("OR");
+            group.Children.Add(new FilterItem { Type = "Joker", Name = "Blueprint" });
+            group.Children.Add(new FilterItem { Type = "Joker", Name = "Baron" });
+            builder.SelectedShould.Add(group);
+            var before = (OrClause)Saved(parent).Should.Single();
+
+            var panel = Panel(group, scored: true);
+            Assert.True(panel.HasScoreMode);
+            Assert.False(Panel(group).HasScoreMode); // in Must there is no score to count
+            panel.OnlyBestScores = true;
+            panel.ApplyCommand.Execute(null);
+            Assert.Null(panel.Error);
+            return (before, (OrClause)Saved(parent).Should.Single());
+        });
+        Assert.Null(plain.Label); // the engine then names it "Blueprint or Baron"
+        Assert.NotEqual(LogicScoreMode.Max, plain.Mode);
+        Assert.Equal(LogicScoreMode.Max, best.Mode);
+    }
+
+    [Fact]
     public void Cancel_ChangesNothing_AndABadSettingIsRefusedWithAReason()
     {
         InBuilder("must:\n  - joker: Blueprint\n    edition: Foil\n", (parent, builder) =>

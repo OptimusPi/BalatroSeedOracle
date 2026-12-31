@@ -70,7 +70,7 @@ namespace BalatroSeedOracle.Controls
         public int Value
         {
             get => GetValue(ValueProperty);
-            set => SetValue(ValueProperty, Math.Max(Minimum, Math.Min(Maximum, value)));
+            set => SetValue(ValueProperty, Math.Max(Minimum, Math.Min(Top, value)));
         }
 
         public int Minimum
@@ -84,6 +84,9 @@ namespace BalatroSeedOracle.Controls
             get => GetValue(MaximumProperty);
             set => SetValue(MaximumProperty, value);
         }
+
+        /// <summary>The highest value it goes to: <see cref="Maximum"/>, but never past the last name.</summary>
+        private int Top => DisplayValues is { Length: > 0 } names ? Math.Min(Maximum, names.Length - 1) : Maximum;
 
         public int Increment
         {
@@ -146,22 +149,18 @@ namespace BalatroSeedOracle.Controls
                 LabelText.IsVisible = !string.IsNullOrWhiteSpace(Label);
             }
 
-            // Update button states - direct field access from x:Name
-
-            // In circular stake mode, arrows should always be enabled if we have multiple values
-            bool circularStake = IsCircularStakeSpinner();
-
-            if (DecrementButton != null)
-                DecrementButton.IsEnabled = circularStake
-                    ? HasMultipleValuesForCircular()
-                    : Value > Minimum;
-
-            if (IncrementButton != null)
-                IncrementButton.IsEnabled = circularStake
-                    ? HasMultipleValuesForCircular()
-                    : Value < Maximum;
+            UpdateArrows();
         }
 
+        private void UpdateArrows()
+        {
+            // The stake spinner goes round, so its arrows always work.
+            var goesRound = IsCircularStakeSpinner() && Top > Minimum;
+            if (DecrementButton != null)
+                DecrementButton.IsEnabled = goesRound || Value > Minimum;
+            if (IncrementButton != null)
+                IncrementButton.IsEnabled = goesRound || Value < Top;
+        }
 
         protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
         {
@@ -195,21 +194,17 @@ namespace BalatroSeedOracle.Controls
                     {
                         ValueChanged?.Invoke(this, newValue);
                     }
-
-                    // Update button states - direct field access from x:Name
-                    bool circularStake = IsCircularStakeSpinner();
-
-                    if (DecrementButton != null)
-                        DecrementButton.IsEnabled = circularStake
-                            ? HasMultipleValuesForCircular()
-                            : newValue > Minimum;
-
-                    if (IncrementButton != null)
-                        IncrementButton.IsEnabled = circularStake
-                            ? HasMultipleValuesForCircular()
-                            : newValue < Maximum;
                 }
             }
+
+            if (
+                change.Property == ValueProperty
+                || change.Property == MinimumProperty
+                || change.Property == MaximumProperty
+                || change.Property == DisplayValuesProperty
+                || change.Property == SpinnerTypeProperty
+            )
+                UpdateArrows();
         }
 
         // view-only: OK — increment/decrement/edit handlers operate on this reusable
@@ -225,7 +220,7 @@ namespace BalatroSeedOracle.Controls
                 }
                 else
                 {
-                    Value = Maximum;
+                    Value = Top;
                 }
             }
             else
@@ -239,7 +234,7 @@ namespace BalatroSeedOracle.Controls
             if (IsCircularStakeSpinner())
             {
                 // Wrap to start when at maximum
-                if (Value < Maximum)
+                if (Value < Top)
                 {
                     Value = Value + Increment;
                 }
@@ -250,7 +245,7 @@ namespace BalatroSeedOracle.Controls
             }
             else
             {
-                Value = Math.Min(Maximum, Value + Increment);
+                Value = Math.Min(Top, Value + Increment);
             }
         }
 
@@ -302,7 +297,7 @@ namespace BalatroSeedOracle.Controls
                     if (int.TryParse(inputText, out int newValue))
                     {
                         // Validate and set the value
-                        Value = Math.Max(Minimum, Math.Min(Maximum, newValue));
+                        Value = Math.Max(Minimum, Math.Min(Top, newValue));
                     }
                     // Check for "Auto" if allowed
                     else if (
@@ -334,14 +329,6 @@ namespace BalatroSeedOracle.Controls
         {
             var type = SpinnerType ?? string.Empty;
             return string.Equals(type, "stake", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private bool HasMultipleValuesForCircular()
-        {
-            // Prefer DisplayValues length if provided; otherwise use range check
-            if (DisplayValues != null)
-                return DisplayValues.Length > 1;
-            return Maximum > Minimum;
         }
     }
 }

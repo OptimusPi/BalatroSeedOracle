@@ -423,6 +423,9 @@ namespace BalatroSeedOracle.Components.FilterTabs
         {
             if (e.GetCurrentPoint(sender as Control).Properties.IsRightButtonPressed)
             {
+                // The settings of what was clicked: a card in the group, or the group itself.
+                if ((e.Source as StyledElement)?.DataContext is Models.FilterItem item)
+                    ShowItemConfigPopup(item, sender as Control);
                 e.Handled = true;
                 return;
             }

@@ -114,6 +114,68 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
             });
     }
 
+    [Fact]
+    public void AStoppedSearch_IsOfferedAgainWithItsDeckStakeAndScore()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        File.WriteAllText(path, $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - joker: Blueprint\n    edition: Negative\n    antes: [1]\n");
+        var profile = new UserProfileService();
+        try
+        {
+            avalonia.Run(() =>
+            {
+                using var vm = Open();
+                Assert.False(vm.IsContinueVisible);
+                Assert.Equal("Start Search", vm.CookButtonText);
+                vm.SelectedDeckIndex = Array.IndexOf(vm.DeckDisplayValues, "Ghost");
+                vm.MinScore = 7;
+                vm.StartSearchCommand.Execute(null);
+                for (var tries = 0; tries < 20 && profile.GetSearchState() is null; tries++)
+                    Pump(() => profile.GetSearchState() is not null);
+                Assert.Equal("Stop Search", vm.CookButtonText);
+                vm.StopSearchCommand.Execute(null);
+                Pump(() => !vm.IsSearching);
+                Assert.Equal("Resume Search", vm.CookButtonText);
+                return true;
+            });
+            avalonia.Run(() =>
+            {
+                using var vm = Open();
+                Assert.True(vm.IsContinueVisible);
+                Assert.True(vm.ContinueFromLast);
+                Assert.Equal(("Ghost", 7), (vm.DeckSelection, vm.MinScore));
+
+                vm.MinScore = 8; // another search: nothing of it was done yet
+                Assert.False(vm.IsContinueVisible);
+                Assert.Equal("Start Search", vm.CookButtonText);
+                return true;
+            });
+        }
+        finally
+        {
+            profile.ClearSearchState();
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+
+        SearchModalViewModel Open()
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var vm = new SearchModalViewModel(profile);
+            var loading = vm.LoadFilterAsync(path);
+            Pump(() => loading.IsCompleted);
+            return vm;
+        }
+    }
+
+    [Theory]
+    [InlineData(59, "00:00:59")]
+    [InlineData(86_399, "23:59:59")]
+    [InlineData(90_240, "1d 01:04")]
+    public void Durations_KeepTheirDays(int seconds, string text) =>
+        Assert.Equal(text, SearchModalViewModel.FormatDuration(TimeSpan.FromSeconds(seconds)));
+
     private static void Pump(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++)

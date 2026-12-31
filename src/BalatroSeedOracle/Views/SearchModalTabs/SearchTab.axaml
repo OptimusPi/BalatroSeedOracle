@@ -172,7 +172,7 @@
                                                 SpinnerType="default"
                                                 Value="{Binding SelectedSearchMode}"
                                                 Minimum="0"
-                                                Maximum="3"
+                                                Maximum="2"
                                                 ReadOnly="True"
                                                 DisplayValues="{Binding SearchModeDisplayValues}"
                                                 HorizontalAlignment="Stretch"
@@ -220,6 +220,7 @@
                         <CheckBox Name="SmartAutoModeCheckBox"
                                   Content="SMART Auto Mode"
                                   IsChecked="{Binding IsSmartAutoMode}"
+                                  IsVisible="{Binding IsSmartAutoVisible}"
                                   Foreground="{StaticResource White}"
                                   FontFamily="{StaticResource BalatroFont}"
                                   FontSize="18"
@@ -297,6 +298,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <!-- Console - simple scrollable TextBox that allows copy/paste -->
@@ -314,9 +316,20 @@
                     </ScrollViewer>
 
                     <!-- Bottom controls area -->
-                    <!-- Single row: Min Score on left, Continue checkbox center, COOK button on right -->
-                    <StackPanel Grid.Row="1"
-                                Margin="0,12,0,0"
+                    <!-- Single row: Min Score, start or stop, edit -->
+                    <CheckBox Grid.Row="1"
+                              Content="{Binding ContinueText}"
+                              IsChecked="{Binding ContinueFromLast}"
+                              IsVisible="{Binding IsContinueVisible}"
+                              Foreground="{StaticResource White}"
+                              FontFamily="{StaticResource BalatroFont}"
+                              FontSize="18"
+                              HorizontalAlignment="Center"
+                              Margin="0,8,0,0"
+                              ToolTip.Tip="This search was stopped part way. Untick to start it over."/>
+
+                    <StackPanel Grid.Row="2"
+                                Margin="0,8,0,0"
                                 Orientation="Horizontal"
                                 HorizontalAlignment="Center"
                                 Spacing="16"
@@ -327,7 +340,7 @@
                                                     SpinnerType="min-score"
                                                     Value="{Binding MinScore}"
                                                     Minimum="-1"
-                                                    Maximum="5"
+                                                    Maximum="999999"
                                                     AllowAuto="True"
                                                     Width="180"
                                                     ShadowDirection="south-east"/>
@@ -402,7 +415,7 @@
                                 <TextBlock Text="Threads" Classes="strip-label-text"/>
                             </Border>
                             <Border Grid.Column="1" Classes="strip-value gold">
-                                <TextBlock Text="{Binding ThreadCount}"
+                                <TextBlock Text="{Binding ThreadsUsed}"
                                            Classes="strip-value-text gold"/>
                             </Border>
                         </Grid>

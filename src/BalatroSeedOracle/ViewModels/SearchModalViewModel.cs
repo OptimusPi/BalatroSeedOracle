@@ -120,14 +120,8 @@ namespace BalatroSeedOracle.ViewModels
         public Models.VisualizerPresetTransition? ActiveSearchTransition { get; set; }
 
         // PROPER MVVM: Tab visibility controlled by ViewModel, not code-behind
-        [ObservableProperty]
-        private bool _isSettingsTabVisible = false;
 
-        [ObservableProperty]
-        private bool _isSearchTabVisible = false;
 
-        [ObservableProperty]
-        private bool _isResultsTabVisible = false;
 
         [ObservableProperty]
         private int _deckIndex = 0;
@@ -138,9 +132,6 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private int _lastKnownResultCount = 0;
 
-        // UX: generic Balatro-styled info text for the Results tab panel
-        [ObservableProperty]
-        private string _panelText = "Tip: Results appear below. Use Export to save seeds.";
 
         [ObservableProperty]
         private string? _currentFilterPath; // CRITICAL: Store the path to the loaded filter!
@@ -211,13 +202,14 @@ namespace BalatroSeedOracle.ViewModels
 
         // Visibility properties for mode-specific controls
         [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsThreadsVisible), nameof(ThreadsUsed))]
         private bool _isSmartAutoMode = true;
 
-        [ObservableProperty]
-        private bool _isThreadsVisible = true;
+        public bool IsThreadsVisible =>
+            SelectedSearchMode == SearchMode.WordList || (SelectedSearchMode == SearchMode.AllSeeds && !IsSmartAutoMode);
 
-        [ObservableProperty]
-        private bool _isContinueVisible = true;
+        public bool IsSmartAutoVisible => SelectedSearchMode == SearchMode.AllSeeds;
+
 
         [ObservableProperty]
         private bool _isSeedInputVisible = false;
@@ -270,11 +262,7 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private string _searchSpeed = "0 seeds/s";
 
-        [ObservableProperty]
-        private int _currentBatch = 0;
 
-        [ObservableProperty]
-        private int _maxBatch = 0;
 
         [ObservableProperty]
         private string _seedsProcessed = "0";
@@ -291,17 +279,13 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private string _rarity = "--";
 
-        // Search button dynamic properties - CRITICAL: State machine for PAUSE vs STOP
-        public string CookButtonText
+                public string CookButtonText
         {
             get
             {
-                if (!IsSearching)
-                    return ContinueFromLast ? "Resume Search" : "Start Search";
-
-                // If Continue is enabled, show PAUSE (saves state)
-                // If Continue is disabled, show STOP (doesn't save state)
-                return ContinueFromLast ? "Pause Search" : "Stop Search";
+                if (IsSearching)
+                    return "Stop Search";
+                return IsContinueVisible && ContinueFromLast ? "Resume Search" : "Start Search";
             }
         }
 
@@ -483,36 +467,82 @@ namespace BalatroSeedOracle.ViewModels
         partial void OnIsSearchingChanged(bool value)
         {
             StopSearchCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(IsContinueVisible));
             OnPropertyChanged(nameof(CookButtonText));
         }
 
-        partial void OnContinueFromLastChanged(bool value)
-        {
-            // Update button text when Continue checkbox changes
-            OnPropertyChanged(nameof(CookButtonText));
+        partial void OnContinueFromLastChanged(bool value) => OnPropertyChanged(nameof(CookButtonText));
 
-            if (value && !IsSearching)
+        partial void OnMinScoreChanged(int value) => RefreshSavedProgress();
+
+        partial void OnDeckSelectionChanged(string value) => RefreshSavedProgress();
+
+        partial void OnStakeSelectionChanged(string value) => RefreshSavedProgress();
+
+        /// <summary>Where this very search (filter, deck, stake and score) was stopped, or null.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(IsContinueVisible), nameof(ContinueText), nameof(CookButtonText))]
+        private SearchResumeState? _savedProgress;
+
+        public bool IsContinueVisible =>
+            SavedProgress is not null && SelectedSearchMode == SearchMode.AllSeeds && !IsSearching;
+
+        public string ContinueText =>
+            SavedProgress is { TotalBatches: > 0 } saved
+            && 100.0 * saved.LastCompletedBatch / saved.TotalBatches is >= 0.01 and var percent
+                ? $"Continue from {percent:0.##}%"
+                : "Continue where it stopped";
+
+        /// <summary>Look up the saved progress again; continuing is the default when there is some.</summary>
+        private void RefreshSavedProgress()
+        {
+            SavedProgress = LoadedConfig is { } config && !IsSearching ? FindSavedProgress(SignatureOf(config)) : null;
+            ContinueFromLast = SavedProgress is not null;
+        }
+
+        private SearchResumeState? FindSavedProgress(string signature) =>
+            _userProfileService.GetSearchState() is { LastCompletedBatch: > 0 } state
+            && !string.IsNullOrEmpty(CurrentFilterPath)
+            && string.Equals(state.ConfigPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
+            // Batches an earlier version of the filter passed over may match this one.
+            && state.Signature == signature
+                ? state
+                : null;
+
+        private string SignatureOf(JamlConfig config)
+        {
+            var (deck, stake) = DeckAndStakeOf(config);
+            return Services.SearchSignature.Of(config, deck, stake, EngineCutoff);
+        }
+
+        /// <summary>The deck and stake chosen on the screen, or the filter's own.</summary>
+        private (MotelyDeck Deck, MotelyStake Stake) DeckAndStakeOf(JamlConfig config) =>
+            (
+                Enum.TryParse<MotelyDeck>(DeckSelection, true, out var deck) ? deck : config.Deck,
+                Enum.TryParse<MotelyStake>(StakeSelection, true, out var stake) ? stake : config.Stake
+            );
+
+        /// <summary>
+        /// Put back the deck, stake and score the filter was last searched with, if that search
+        /// was stopped part way, so it can be continued.
+        /// </summary>
+        private void RestoreSavedSearch()
+        {
+            if (
+                _userProfileService.GetSearchState() is { } state
+                && string.Equals(state.ConfigPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
+            )
             {
-                var state = _userProfileService.GetSearchState();
-                if (state is not null
-                    && !string.IsNullOrEmpty(CurrentFilterPath)
-                    && string.Equals(state.ConfigPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
-                    && state.TotalBatches > 0)
-                {
-                    ProgressPercent = Math.Clamp(
-                        (double)state.LastCompletedBatch / state.TotalBatches * 100.0,
-                        0.0,
-                        100.0
-                    );
-                    AddConsoleMessage(
-                        $"Saved progress found — batch {state.LastCompletedBatch:N0} of {state.TotalBatches:N0} ({ProgressPercent:F1}%)"
-                    );
-                }
-                else
-                {
-                    ProgressPercent = 0.0;
-                }
+                var (deckIndex, stakeIndex, minScore) = (SelectedDeckIndex, SelectedStakeIndex, MinScore);
+                SelectedDeckIndex = Math.Max(0, Array.IndexOf(DeckDisplayValues, state.Deck));
+                SelectedStakeIndex = Math.Max(0, Array.IndexOf(StakeDisplayValues, state.Stake));
+                MinScore = state.MinScore;
+                RefreshSavedProgress();
+                if (SavedProgress is not null)
+                    return;
+                (SelectedDeckIndex, SelectedStakeIndex, MinScore) = (deckIndex, stakeIndex, minScore);
             }
+            RefreshSavedProgress();
         }
 
         #region Properties
@@ -525,7 +555,19 @@ namespace BalatroSeedOracle.ViewModels
 
         // Commands are auto-generated by [RelayCommand] attributes
 
-        public int ThreadCount { get; set; } = Environment.ProcessorCount;
+        /// <summary>The number of threads chosen; SMART mode uses every one when searching all seeds.</summary>
+        [ObservableProperty]
+        [NotifyPropertyChangedFor(nameof(ThreadsUsed))]
+        private int _threadCount = Environment.ProcessorCount;
+
+        public int ThreadsUsed =>
+            SelectedSearchMode switch
+            {
+                SearchMode.SingleSeed => 1,
+                SearchMode.AllSeeds when IsSmartAutoMode => MaxThreadCount,
+                _ => ThreadCount,
+            };
+
         public int MaxThreadCount { get; } = Environment.ProcessorCount; // Auto-detect CPU cores
 
         public double SearchProgress => LatestProgress?.PercentComplete ?? 0.0;
@@ -577,6 +619,7 @@ namespace BalatroSeedOracle.ViewModels
             AddConsoleMessage($"Search mode: {SearchModeDisplayValues[(int)SelectedSearchMode]}");
 
             string[]? seedList = null;
+            var resumes = false;
             if (SelectedSearchMode == SearchMode.SingleSeed)
             {
                 if (!Motely.CliSearchMode.TryNormalizeSeed(SeedInput.Trim(), out var seed) || seed.Length == 0)
@@ -603,7 +646,6 @@ namespace BalatroSeedOracle.ViewModels
             AddConsoleMessage(
                 $"Starting search in {SearchModeDisplayValues[(int)SelectedSearchMode]} mode..."
             );
-            PanelText = $"Searching with '{LoadedConfig.Name}'...";
 
             // Direct engine call: JamlConfig → plan (tally metadata) + settings (search).
             var engineCutoff = EngineCutoff;
@@ -612,42 +654,12 @@ namespace BalatroSeedOracle.ViewModels
 
             var settings = MotelySearchBuilder.CreateSettings(LoadedConfig, engineCutoff);
 
-            if (
-                !string.IsNullOrEmpty(DeckSelection)
-                && DeckSelection != "All Decks"
-                && Enum.TryParse<MotelyDeck>(DeckSelection, true, out var deck)
-            )
-            {
-                settings = settings.WithDeck(deck);
-            }
-            else
-            {
-                deck = LoadedConfig.Deck;
-            }
+            var (deck, stake) = DeckAndStakeOf(LoadedConfig);
+            settings = settings.WithDeck(deck).WithStake(stake);
+            _searchSignature = SignatureOf(LoadedConfig);
 
-            if (
-                !string.IsNullOrEmpty(StakeSelection)
-                && StakeSelection != "All Stakes"
-                && Enum.TryParse<MotelyStake>(StakeSelection, true, out var stake)
-            )
-            {
-                settings = settings.WithStake(stake);
-            }
-            else
-            {
-                stake = LoadedConfig.Stake;
-            }
-
-            _searchSignature = Services.SearchSignature.Of(LoadedConfig, deck, stake, engineCutoff);
-
-            var threads = SelectedSearchMode switch
-            {
-                SearchMode.SingleSeed => 1,
-                SearchMode.AllSeeds when IsSmartAutoMode => MaxThreadCount,
-                _ => ThreadCount,
-            };
-            settings = settings.WithThreadCount(threads);
-            AddConsoleMessage($"Thread count: {threads}");
+            settings = settings.WithThreadCount(ThreadsUsed);
+            AddConsoleMessage($"Thread count: {ThreadsUsed}");
 
             if (seedList is not null)
             {
@@ -657,33 +669,19 @@ namespace BalatroSeedOracle.ViewModels
             {
                 settings = settings.WithSequentialSearch().WithBatchCharacterCount(3);
 
-                if (ContinueFromLast)
+                if (!ContinueFromLast)
                 {
-                    var state = _userProfileService.GetSearchState();
-                    if (
-                        state is not null
-                        && state.LastCompletedBatch > 0
-                        && !string.IsNullOrEmpty(CurrentFilterPath)
-                        && string.Equals(
-                            state.ConfigPath,
-                            CurrentFilterPath,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                        // Batches an earlier version of the filter passed over may match this one.
-                        && state.Signature == _searchSignature
-                    )
-                    {
-                        settings = settings.WithStartBatchIndex((long)state.LastCompletedBatch);
-                        AddConsoleMessage($"Resuming from batch {state.LastCompletedBatch:N0}.");
-                    }
-                    else
-                    {
-                        AddConsoleMessage("No saved progress for this filter, deck, stake and score. Starting fresh.");
-                    }
+                    AddConsoleMessage("Starting search from the beginning (batch 0).");
+                }
+                else if (FindSavedProgress(_searchSignature) is { } saved)
+                {
+                    resumes = true;
+                    settings = settings.WithStartBatchIndex((long)saved.LastCompletedBatch);
+                    AddConsoleMessage($"Resuming from batch {saved.LastCompletedBatch:N0}.");
                 }
                 else
                 {
-                    AddConsoleMessage("Starting search from the beginning (batch 0).");
+                    AddConsoleMessage("No saved progress for this filter, deck, stake and score. Starting fresh.");
                 }
             }
 
@@ -755,6 +753,11 @@ namespace BalatroSeedOracle.ViewModels
             _lakeId = $"{_currentSearchId}-{_searchSignature}";
             _resultSink?.Dispose();
             _resultSink = new Services.SeedLakeSink(null, _lakeId);
+            if (resumes && FillLiveGridFromLake() is > 0 and var before)
+            {
+                AddConsoleMessage($"{before:N0} seeds were found before; they are in Results.");
+                LastKnownResultCount = 0; // counts what this run finds
+            }
 
             _searchCts = new CancellationTokenSource();
             _search = settings.Start(_searchCts.Token);
@@ -817,11 +820,15 @@ namespace BalatroSeedOracle.ViewModels
                 // User stop — treat as completion.
                 stopped = true;
             }
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnSearchFinished(stopped));
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnSearchFinished(search, stopped));
         }
 
-        private void OnSearchFinished(bool stopped)
+        private void OnSearchFinished(Motely.IMotelySearch search, bool stopped)
         {
+            // Stopped and started again before this arrived: the new search is still running.
+            if (_search is not null && _search != search)
+                return;
+
             IsSearching = false;
 
             // Rows the live grid skipped while the UI was behind are in the seed lake: show them now.
@@ -831,7 +838,6 @@ namespace BalatroSeedOracle.ViewModels
             if (stopped)
             {
                 AddConsoleMessage($"Search stopped. Found {FoundCount:N0} results.");
-                PanelText = $"Search stopped: {FoundCount:N0} seeds";
             }
             else
             {
@@ -841,10 +847,10 @@ namespace BalatroSeedOracle.ViewModels
                 if (_runningMode == SearchMode.AllSeeds)
                     _userProfileService.ClearSearchState();
                 AddConsoleMessage($"Search completed. Found {FoundCount:N0} results.");
-                PanelText = $"Search complete: {FoundCount:N0} seeds";
             }
 
             ActiveSearchTransition = null;
+            RefreshSavedProgress();
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
             BsoLogger.Log(
@@ -861,18 +867,7 @@ namespace BalatroSeedOracle.ViewModels
         [RelayCommand(CanExecute = nameof(CanStopSearch))]
         private void StopSearch()
         {
-            if (ContinueFromLast && _search is { ResumeBatchIndex: >= 0 } pausing)
-            {
-                // PAUSE mode: persist the engine's resume hint — the lowest batch no thread has run
-                // yet, so restarting there re-covers at most threadCount−1 batches and skips none.
-                // (−1 in provider mode: nothing to resume.)
-                AddConsoleMessage("Pausing search and saving progress...");
-                SaveResumeState(pausing.ResumeBatchIndex, pausing.TotalBatchCount);
-            }
-            else
-            {
-                AddConsoleMessage("Stopping search (progress will NOT be saved)...");
-            }
+            AddConsoleMessage(SaveProgress() ? "Stopping search. Its progress is saved." : "Stopping search...");
 
             _searchCts?.Cancel();
             _search?.Dispose();
@@ -886,6 +881,7 @@ namespace BalatroSeedOracle.ViewModels
 
             // Clear search transition when search stops
             ActiveSearchTransition = null;
+            RefreshSavedProgress();
         }
 
         private bool CanStopSearch()
@@ -938,7 +934,6 @@ namespace BalatroSeedOracle.ViewModels
             LatestProgress = null;
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
-            PanelText = "Tip: Results appear below. Use Export to save seeds.";
             BsoLogger.Log("SearchModalViewModel", "Results cleared");
         }
 
@@ -954,7 +949,6 @@ namespace BalatroSeedOracle.ViewModels
             if (FillLiveGridFromLake() is not { } total)
                 return;
 
-            PanelText = $"Reconnected — {total:N0} seeds in lake";
             AddConsoleMessage($"Reconnected to search. {total:N0} seeds saved to lake.");
         }
 
@@ -1030,6 +1024,11 @@ namespace BalatroSeedOracle.ViewModels
 
         partial void OnSelectedSearchModeChanged(SearchMode value)
         {
+            OnPropertyChanged(nameof(IsContinueVisible));
+            OnPropertyChanged(nameof(CookButtonText));
+            OnPropertyChanged(nameof(IsThreadsVisible));
+            OnPropertyChanged(nameof(IsSmartAutoVisible));
+            OnPropertyChanged(nameof(ThreadsUsed));
             UpdateControlVisibility();
             if (value == SearchMode.WordList)
                 RefreshWordLists();
@@ -1056,22 +1055,16 @@ namespace BalatroSeedOracle.ViewModels
             switch (SelectedSearchMode)
             {
                 case SearchMode.AllSeeds:
-                    IsThreadsVisible = true;
-                    IsContinueVisible = true;
                     IsSeedInputVisible = false;
                     IsWordListVisible = false;
                     break;
 
                 case SearchMode.SingleSeed:
-                    IsThreadsVisible = false;
-                    IsContinueVisible = false;
                     IsSeedInputVisible = true;
                     IsWordListVisible = false;
                     break;
 
                 case SearchMode.WordList:
-                    IsThreadsVisible = true;
-                    IsContinueVisible = false; // Wordlists don't support continue
                     IsSeedInputVisible = false;
                     IsWordListVisible = true;
                     break;
@@ -1081,8 +1074,6 @@ namespace BalatroSeedOracle.ViewModels
         public async Task LoadFilterAsync(string configPath)
         {
             await LoadConfigFromPathAsync(configPath);
-            PanelText =
-                $"Filter loaded: {LoadedConfig?.Name ?? Path.GetFileNameWithoutExtension(configPath)}";
         }
 
         [RelayCommand]
@@ -1133,31 +1124,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// PROPER MVVM: Update tab visibility when tab selection changes
-        /// Ensures only ONE tab is visible at a time
-        /// </summary>
-        public void UpdateTabVisibility(int tabIndex)
-        {
-            // Hide ALL tabs first
-            IsSettingsTabVisible = false;
-            IsSearchTabVisible = false;
-            IsResultsTabVisible = false;
-
-            // Show only the selected tab (0 = Search, 1 = Results)
-            switch (tabIndex)
-            {
-                case 0:
-                    IsSearchTabVisible = true;
-                    break;
-                case 1:
-                    IsResultsTabVisible = true;
-                    break;
-            }
-
-            BsoLogger.Log("SearchModalViewModel", $"Switched to tab {tabIndex}");
-        }
-
-        /// <summary>
         /// Implements in-modal back navigation for progressive/tabbed flow.
         /// Returns true if navigation occurred; false to signal modal should close.
         /// </summary>
@@ -1167,7 +1133,6 @@ namespace BalatroSeedOracle.ViewModels
             {
                 var newIndex = SelectedTabIndex - 1;
                 SelectedTabIndex = newIndex;
-                UpdateTabVisibility(newIndex);
                 return true;
             }
             return false;
@@ -1223,7 +1188,6 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             AddSeedFoundMessage(seed, score);
-            PanelText = $"Found {FoundCount:N0} seeds so far...";
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
         }
@@ -1285,6 +1249,8 @@ namespace BalatroSeedOracle.ViewModels
 
         public void Dispose()
         {
+            if (IsSearching)
+                SaveProgress();
             _searchCts?.Cancel();
             _search?.Dispose();
             _resultSink?.Dispose();
@@ -1370,13 +1336,16 @@ namespace BalatroSeedOracle.ViewModels
                 $"Successfully loaded filter: {config.Name} (Deck: {config.Deck}, Stake: {config.Stake})"
             );
 
+            RestoreSavedSearch();
+
             // Switch to the Search tab so user can start searching
             SelectedTabIndex = 0;
         }
 
         // Track last console log time to avoid spamming
-        private DateTime _lastConsoleLog = DateTime.MinValue;
         private DateTime _lastProgressLog = DateTime.MinValue;
+        private DateTime _lastProgressSave = DateTime.MinValue;
+        private static readonly TimeSpan ProgressSaveInterval = TimeSpan.FromSeconds(5);
 
         /// <summary>
         /// Handle engine progress. Always called on the UI thread — the engine's progress
@@ -1392,7 +1361,7 @@ namespace BalatroSeedOracle.ViewModels
             {
                 _lastProgressLog = now;
                 AddConsoleMessage(
-                    $"Progress: {e.SeedsSearched:N0} seeds | {e.SeedsPerMillisecond:F1} seeds/ms | {e.MatchingSeeds} found"
+                    $"{e.SeedsSearched:N0} seeds, {FormatSeedSpeed(e.SeedsPerMillisecond * 1000)}, {e.MatchingSeeds:N0} found"
                 );
             }
 
@@ -1405,22 +1374,27 @@ namespace BalatroSeedOracle.ViewModels
                 ApplyShaderParametersToMainMenu(MainMenu, interpolatedParams);
             }
 
-            // Save state every 10 batches (only for AllSeeds mode). Batch counts live on the
-            // running search, not on the progress record.
-            if (
-                _runningMode == SearchMode.AllSeeds
-                && _search is { CompletedBatchCount: > 0 and var completed, ResumeBatchIndex: >= 0 } running
-                && completed % 10 == 0
-                && !string.IsNullOrEmpty(CurrentFilterPath)
-            )
-            {
-                SaveResumeState(running.ResumeBatchIndex, running.TotalBatchCount);
-            }
+            // Every few seconds, so a crash or a power cut loses little.
+            if (now - _lastProgressSave >= ProgressSaveInterval && SaveProgress())
+                _lastProgressSave = now;
 
             UpdateUIFromProgress(e);
         }
 
         /// <param name="resumeBatch">The batch to start from on resume (<see cref="Motely.IMotelySearch.ResumeBatchIndex"/>).</param>
+        /// <summary>
+        /// Save where the running search of all seeds has got to: the lowest batch no thread has
+        /// run yet, so continuing there goes over a few batches again and skips none. False when
+        /// there is nothing to continue (a seed or word list, or no batch done).
+        /// </summary>
+        private bool SaveProgress()
+        {
+            if (_runningMode != SearchMode.AllSeeds || _search is not { ResumeBatchIndex: > 0 } running)
+                return false;
+            SaveResumeState(running.ResumeBatchIndex, running.TotalBatchCount);
+            return true;
+        }
+
         private void SaveResumeState(long resumeBatch, long totalBatchCount)
         {
             if (string.IsNullOrEmpty(CurrentFilterPath))
@@ -1450,15 +1424,6 @@ namespace BalatroSeedOracle.ViewModels
             // Calculate seeds per second once for use in multiple places
             double seedsPerSecond = e.SeedsPerMillisecond * 1000.0;
 
-            var now = DateTime.Now;
-            if ((now - _lastConsoleLog).TotalSeconds >= 5)
-            {
-                AddConsoleMessage(
-                    $"Progress: {e.PercentComplete:0.00}% (~{seedsPerSecond:N0} seeds/s) {e.MatchingSeeds} results"
-                );
-                _lastConsoleLog = now;
-            }
-
             // Log first result found as immediate feedback
             if (e.MatchingSeeds == 1 && LastKnownResultCount == 0)
             {
@@ -1469,18 +1434,10 @@ namespace BalatroSeedOracle.ViewModels
             ProgressPercent = e.PercentComplete;
             SearchSpeed = FormatSeedSpeed(seedsPerSecond);
             SeedsProcessed = FormatSeedsCount(e.SeedsSearched);
-            TimeElapsed = TimeSpan.FromMilliseconds(e.ElapsedMilliseconds).ToString(@"hh\:mm\:ss");
+            TimeElapsed = FormatDuration(TimeSpan.FromMilliseconds(e.ElapsedMilliseconds));
             EstimatedTimeRemaining = e.EstimatedTimeRemainingMilliseconds.HasValue
-                ? TimeSpan
-                    .FromMilliseconds(e.EstimatedTimeRemainingMilliseconds.Value)
-                    .ToString(@"hh\:mm\:ss")
+                ? FormatDuration(TimeSpan.FromMilliseconds(e.EstimatedTimeRemainingMilliseconds.Value))
                 : "--:--:--";
-
-            if (_search is { } search)
-            {
-                CurrentBatch = (int)Math.Min(search.CompletedBatchCount, int.MaxValue);
-                MaxBatch = (int)Math.Min(search.TotalBatchCount, int.MaxValue);
-            }
 
             // Smart Rate Formatting - Adaptive precision based on rarity tier
             if (e.SeedsSearched > 0 && e.MatchingSeeds > 0)
@@ -1526,7 +1483,6 @@ namespace BalatroSeedOracle.ViewModels
             OnPropertyChanged(nameof(ProgressText));
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
-            PanelText = $"{e.MatchingSeeds} seeds | {e.PercentComplete:0}%";
 
             // If results increased since last update, log the new seeds found
             if (e.MatchingSeeds > LastKnownResultCount)
@@ -1558,6 +1514,10 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>
         /// Format seed speed with K/M abbreviations (no decimals)
         /// </summary>
+        /// <summary>"05:12:30", or "3d 05:12" from a day up.</summary>
+        public static string FormatDuration(TimeSpan time) =>
+            time.TotalDays >= 1 ? $"{(int)time.TotalDays:N0}d {time:hh\\:mm}" : time.ToString(@"hh\:mm\:ss");
+
         private static string FormatSeedSpeed(double seedsPerSecond)
         {
             if (seedsPerSecond >= 1_000_000)
