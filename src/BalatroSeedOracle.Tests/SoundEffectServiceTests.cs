@@ -45,7 +45,7 @@ public class SoundEffectServiceTests
         Assert.False(service.IsOutputRunning);
 
         var mixed = new float[SoundEffectService.MixFormat.SampleRate * 2];
-        var read = service.Mixer!.Read(mixed, 0, mixed.Length);
+        var read = service.Mixer!.Read((mixed).AsSpan(0, mixed.Length));
         Assert.Equal(mixed.Length, read);
 
         using var stream = OpenSfx("paper1.ogg");

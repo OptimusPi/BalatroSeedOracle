@@ -26,7 +26,7 @@ public enum SoundEffect
 /// <summary>
 /// UI sound effects (card drops, filter switches) played with NAudio: the .ogg assets are
 /// decoded once with NAudio.Vorbis into 44.1 kHz stereo float buffers and mixed into one
-/// long-lived WinMM output (<see cref="WaveOutEvent"/> + <see cref="MixingSampleProvider"/>),
+/// long-lived WinMM output (<see cref="WaveOut"/> + <see cref="MixingSampleProvider"/>),
 /// so overlapping effects never block each other or the UI thread.
 /// <para>
 /// The background music (<see cref="MusicService"/>) is another input of the same mixer
@@ -204,7 +204,7 @@ public sealed class SoundEffectService : IDisposable
         var all = new List<float>(MixFormat.SampleRate * 2);
         var buffer = new float[MixFormat.SampleRate];
         int read;
-        while ((read = provider.Read(buffer, 0, buffer.Length)) > 0)
+        while ((read = provider.Read(buffer.AsSpan())) > 0)
             all.AddRange(new ArraySegment<float>(buffer, 0, read));
         return all.ToArray();
     }
@@ -241,11 +241,12 @@ public sealed class SoundEffectService : IDisposable
             return;
         }
 
-        WaveOutEvent? output = null;
+        WaveOut? output = null;
         try
         {
             // Init throws (MmException) when there is no output device; handled below.
-            output = new WaveOutEvent { DesiredLatency = 120, NumberOfBuffers = 3 };
+            // NAudio 3: BufferMilliseconds sizes each buffer (120ms total / 3 buffers = 40ms each).
+            output = new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 };
             output.PlaybackStopped += (_, e) =>
             {
                 if (e.Exception is not null)
@@ -258,7 +259,7 @@ public sealed class SoundEffectService : IDisposable
             _output = output;
             DebugLogger.Log(
                 nameof(SoundEffectService),
-                $"Audio output started (WaveOutEvent, {MixFormat.SampleRate} Hz stereo, state {output.PlaybackState})"
+                $"Audio output started (WaveOut, {MixFormat.SampleRate} Hz stereo, state {output.PlaybackState})"
             );
         }
         catch (Exception ex)
@@ -326,12 +327,12 @@ public sealed class SoundEffectService : IDisposable
 
         public WaveFormat WaveFormat { get; }
 
-        public int Read(float[] buffer, int offset, int count)
+        public int Read(Span<float> buffer)
         {
-            var available = Math.Min(count, _samples.Length - _position);
+            var available = Math.Min(buffer.Length, _samples.Length - _position);
             if (available <= 0)
                 return 0;
-            Array.Copy(_samples, _position, buffer, offset, available);
+            _samples.AsSpan(_position, available).CopyTo(buffer);
             _position += available;
             return available;
         }
