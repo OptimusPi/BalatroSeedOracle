@@ -284,9 +284,11 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             var search = SearchFilter.Trim();
             if (search.Length > 0)
             {
+                // The 300-odd playing cards join from the second letter: one letter finds most of
+                // them, and showing them all takes a moment.
                 AddGroup(
                     "SEARCH RESULTS",
-                    AllCards.Where(c =>
+                    AllCards.Where(c => search.Length > 1 || c.Type != "StandardCard").Where(c =>
                         c.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
                         || c.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
                 );

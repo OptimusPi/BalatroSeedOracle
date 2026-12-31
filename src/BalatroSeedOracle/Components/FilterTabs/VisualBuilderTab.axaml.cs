@@ -327,12 +327,6 @@ namespace BalatroSeedOracle.Components.FilterTabs
             }
         }
 
-        private void OnCardPointerEntered(object? sender, Avalonia.Input.PointerEventArgs e)
-        {
-            // No rotation code needed - the BalatroCardSwayBehavior handles all animation
-            // The invisible hitbox (sender) never rotates, preventing seizure-inducing flicker
-        }
-
         private void OnItemPointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
         {
             // Prevent starting a new drag if one is already in progress or animating

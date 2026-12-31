@@ -519,7 +519,7 @@
                                         <ItemsControl ItemsSource="{Binding Items}" ClipToBounds="False">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate DataType="models:FilterItem" x:DataType="models:FilterItem">
-                                                    <Grid Margin="1,2,1,8" Height="145" ClipToBounds="False">
+                                                    <Grid Margin="1,2,1,8" ClipToBounds="False">
                                                         <!-- Cards at original size with room for 2-line labels -->
                                                         <Grid.RenderTransform>
                                                             <ScaleTransform ScaleX="{StaticResource CardScaleFactor}" ScaleY="{StaticResource CardScaleFactor}"/>
@@ -540,7 +540,6 @@
                                                                  IsHitTestVisible="True"
                                                                  ToolTip.Tip="{Binding TooltipText}"
                                                                  PointerPressed="OnItemPointerPressed"
-                                                                 PointerEntered="OnCardPointerEntered"
                                                                  VerticalAlignment="Top"
                                                                  Height="95">
                                                             <Border.ContextMenu>

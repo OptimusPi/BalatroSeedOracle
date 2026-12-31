@@ -1,4 +1,8 @@
+using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using BalatroSeedOracle.Components;
 using BalatroSeedOracle.Models;
 using BalatroSeedOracle.ViewModels.FilterTabs;
 using Motely;
@@ -92,6 +96,32 @@ public class ShelfTests(HeadlessAvaloniaFixture avalonia)
                 shelf.RemoveFromFavoritesCommand.Execute(card);
             }
             Assert.DoesNotContain(card, Page(shelf, "Favorites").Values.SelectMany(c => c));
+        });
+
+    [Fact]
+    public void NoName_IsBrokenInsideAWord() =>
+        OnShelf(shelf =>
+        {
+            var caption = new FilterItemCard { DataContext = shelf.AllJokers[0] };
+            var window = new Window { Content = caption };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            var text = caption.GetVisualDescendants().OfType<TextBlock>().Single();
+            double Width(string word)
+            {
+                var alone = new TextBlock { Text = word, FontFamily = text.FontFamily, FontSize = text.FontSize };
+                alone.Measure(Size.Infinity);
+                return alone.DesiredSize.Width;
+            }
+            var cards = shelf.AllJokers.Concat(shelf.AllTarots).Concat(shelf.AllPlanets).Concat(shelf.AllSpectrals).Concat(shelf.AllTags)
+                .Concat(shelf.AllBosses).Concat(shelf.AllVouchers).Concat(shelf.AllWildcards).Concat(shelf.AllStandardCards);
+            var broken = cards.SelectMany(c => c.DisplayName.Split(' ')).Distinct()
+                .Select(word => (word, width: Width(word)))
+                .Where(w => w.width > text.MaxWidth)
+                .Select(w => $"{w.word} {w.width:0}")
+                .ToList();
+            window.Close();
+            Assert.True(broken.Count == 0, $"wider than {text.MaxWidth}: {string.Join(", ", broken)}");
         });
 
     [Fact]

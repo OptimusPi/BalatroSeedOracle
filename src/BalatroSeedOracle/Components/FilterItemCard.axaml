@@ -106,7 +106,7 @@
                        FontFamily="{StaticResource BalatroFont}"
                        FontSize="18"
                        Foreground="{StaticResource White}"
-                       MaxWidth="96"
+                       MaxWidth="108"
                        TextWrapping="WrapWithOverflow"
                        TextAlignment="Center"/>
         </Viewbox>
