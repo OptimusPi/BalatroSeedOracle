@@ -55,6 +55,8 @@
                     <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0">
                         <!-- Row 0: Copy and Export side-by-side -->
                         <Button Grid.Row="0" Grid.Column="0"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
                                 Content="Copy JAML"
                                 Command="{Binding CopyJsonCommand}"
                                 Classes="btn-blue"
@@ -64,6 +66,8 @@
                                 Margin="0,0,4,8"/>
 
                         <Button Grid.Row="0" Grid.Column="1"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
                                 Content="Export to File"
                                 Command="{Binding ExportFilterCommand}"
                                 Classes="btn-blue"
@@ -74,6 +78,8 @@
 
                         <!-- Row 1: Save (Full Width) -->
                         <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
                                 Content="Save Filter"
                                 Command="{Binding SaveCurrentFilterCommand}"
                                 Classes="btn-green"
@@ -85,6 +91,8 @@
 
                         <!-- Row 2: Go to Search (Full Width) -->
                         <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
                                 Content="Go to Search"
                                 Command="{Binding GoToSearchCommand}"
                                 Classes="btn-orange"
@@ -97,12 +105,15 @@
 
                         <!-- Row 3: Finish & Close (Full Width) -->
                         <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Center"
                                 Content="FINISH &amp; CLOSE"
                                 Command="{Binding FinishAndCloseCommand}"
                                 Classes="btn-red"
                                 Foreground="{StaticResource White}"
                                 Height="36"
-                                FontSize="13"/>
+                                FontSize="13"
+                                Margin="0"/>
                     </Grid>
                 </StackPanel>
 

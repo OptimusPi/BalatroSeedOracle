@@ -273,6 +273,7 @@
                             <ComboBox Name="WordListDropdown"
                                       ItemsSource="{Binding AvailableWordLists}"
                                       SelectedIndex="{Binding SelectedWordListIndex}"
+                                      PlaceholderText="No word lists yet"
                                       HorizontalAlignment="Stretch"
                                       FontFamily="{StaticResource BalatroFont}"
                                       FontSize="18"

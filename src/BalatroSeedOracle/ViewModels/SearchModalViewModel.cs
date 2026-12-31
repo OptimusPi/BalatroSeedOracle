@@ -40,6 +40,7 @@ namespace BalatroSeedOracle.ViewModels
         private System.Threading.CancellationTokenSource? _searchCts;
         private string[] _tallyLabels = Array.Empty<string>();
         private Task? _searchCompletionTask;
+        private SearchMode _runningMode;
         private string _currentSearchId = string.Empty;
 
         // The search owns its own seed lake (Seeds/<filter>.txt). Matches always land on disk
@@ -187,9 +188,6 @@ namespace BalatroSeedOracle.ViewModels
         public string[] StakeDisplayValues { get; } = Enum.GetNames(typeof(MotelyStake));
 
         [ObservableProperty]
-        private string _selectedWordList = "None";
-
-        [ObservableProperty]
         private ObservableCollection<string> _availableWordLists = new();
 
         // Search Mode Properties
@@ -223,11 +221,8 @@ namespace BalatroSeedOracle.ViewModels
 
         public bool CanMinimizeToDesktopVisible => _search is not null;
 
-        // WordList index properties for SpinnerControl binding
         [ObservableProperty]
         private int _selectedWordListIndex = 0;
-
-        public int WordListMaxIndex => Math.Max(0, AvailableWordLists.Count - 1);
 
         // Search parameters
         /// <summary>
@@ -580,22 +575,24 @@ namespace BalatroSeedOracle.ViewModels
             AddConsoleMessage($"Filter loaded: {LoadedConfig.Name}");
             AddConsoleMessage($"Search mode: {SearchModeDisplayValues[(int)SelectedSearchMode]}");
 
-            // Validate mode-specific requirements
-            if (
-                SelectedSearchMode == SearchMode.SingleSeed
-                && string.IsNullOrWhiteSpace(SeedInput)
-            )
+            string[]? seedList = null;
+            if (SelectedSearchMode == SearchMode.SingleSeed)
             {
-                AddConsoleMessage("Please enter a seed name for Single Seed mode.");
-                return Task.CompletedTask;
+                if (!Motely.CliSearchMode.TryNormalizeSeed(SeedInput.Trim(), out var seed) || seed.Length == 0)
+                {
+                    AddConsoleMessage("Enter a seed: up to 8 letters and numbers.");
+                    return Task.CompletedTask;
+                }
+                seedList = [seed];
+            }
+            else if (SelectedSearchMode == SearchMode.WordList)
+            {
+                seedList = SeedsOfChosenWordList();
+                if (seedList is null)
+                    return Task.CompletedTask;
             }
 
-            if (SelectedSearchMode == SearchMode.WordList)
-            {
-                AddConsoleMessage("Word list mode is not supported. Use sequential, single-seed, or seed lake mode.");
-                return Task.CompletedTask;
-            }
-
+            _runningMode = SelectedSearchMode;
             IsSearching = true;
 
             // Fresh search is on-screen by definition.
@@ -632,16 +629,18 @@ namespace BalatroSeedOracle.ViewModels
                 settings = settings.WithStake(stake);
             }
 
-            var threads =
-                IsSmartAutoMode && SelectedSearchMode == SearchMode.AllSeeds
-                    ? MaxThreadCount
-                    : ThreadCount;
+            var threads = SelectedSearchMode switch
+            {
+                SearchMode.SingleSeed => 1,
+                SearchMode.AllSeeds when IsSmartAutoMode => MaxThreadCount,
+                _ => ThreadCount,
+            };
             settings = settings.WithThreadCount(threads);
             AddConsoleMessage($"Thread count: {threads}");
 
-            if (SelectedSearchMode == SearchMode.SingleSeed)
+            if (seedList is not null)
             {
-                settings = settings.WithSeedList(new[] { SeedInput.Trim() });
+                settings = settings.WithSeedList(seedList);
             }
             else
             {
@@ -758,6 +757,36 @@ namespace BalatroSeedOracle.ViewModels
             return Task.CompletedTask;
         }
 
+        /// <summary>The seeds of the chosen word list, or null with the reason in the console.</summary>
+        private string[]? SeedsOfChosenWordList()
+        {
+            RefreshWordLists();
+            if (AvailableWordLists.ElementAtOrDefault(SelectedWordListIndex) is not { } name)
+            {
+                AddConsoleMessage("There are no word lists yet. Make one in Settings > Word Lists.");
+                return null;
+            }
+
+            try
+            {
+                var seeds = Services.WordLists.ReadSeeds(Path.Combine(Services.WordLists.Dir, name), out var skipped);
+                if (skipped > 0)
+                    AddConsoleMessage($"{skipped:N0} lines of {name} aren't seeds (up to 8 letters and numbers); skipped.");
+                if (seeds.Length == 0)
+                {
+                    AddConsoleMessage($"{name} has no seeds in it.");
+                    return null;
+                }
+                AddConsoleMessage($"Word list: {name}, {seeds.Length:N0} seeds");
+                return seeds;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                AddConsoleMessage($"Couldn't read {name}: {ex.Message}");
+                return null;
+            }
+        }
+
         private async Task TrackSearchCompletionAsync(
             Motely.IMotelySearch search,
             CancellationToken token
@@ -793,7 +822,9 @@ namespace BalatroSeedOracle.ViewModels
             {
                 // A finished search has nothing to resume — drop the saved state so
                 // the desktop icon doesn't reappear on next launch.
-                _userProfileService.ClearSearchState();
+                // Only a sweep of all seeds has such a state; a seed or word list leaves it be.
+                if (_runningMode == SearchMode.AllSeeds)
+                    _userProfileService.ClearSearchState();
                 AddConsoleMessage($"Search completed. Found {FoundCount:N0} results.");
                 PanelText = $"Search complete: {FoundCount:N0} seeds";
             }
@@ -985,20 +1016,24 @@ namespace BalatroSeedOracle.ViewModels
         partial void OnSelectedSearchModeChanged(SearchMode value)
         {
             UpdateControlVisibility();
-
-            // Force thread count for Single Seed mode
-            if (value == SearchMode.SingleSeed)
-            {
-                ThreadCount = 1;
-            }
+            if (value == SearchMode.WordList)
+                RefreshWordLists();
         }
 
-        partial void OnSelectedWordListIndexChanged(int value)
+        /// <summary>Read the word lists there are now, keeping the chosen one chosen.</summary>
+        public void RefreshWordLists()
         {
-            if (value >= 0 && value < AvailableWordLists.Count)
+            var chosen = AvailableWordLists.ElementAtOrDefault(SelectedWordListIndex);
+            var names = Services.WordLists.Names();
+            if (!names.SequenceEqual(AvailableWordLists))
             {
-                SelectedWordList = AvailableWordLists[value];
+                AvailableWordLists.Clear();
+                foreach (var name in names)
+                    AvailableWordLists.Add(name);
             }
+            SelectedWordListIndex = AvailableWordLists.Count == 0
+                ? -1
+                : Math.Max(0, chosen is null ? 0 : AvailableWordLists.IndexOf(chosen));
         }
 
         private void UpdateControlVisibility()
@@ -1026,8 +1061,6 @@ namespace BalatroSeedOracle.ViewModels
                     IsWordListVisible = true;
                     break;
             }
-
-            OnPropertyChanged(nameof(WordListMaxIndex));
         }
 
         public async Task LoadFilterAsync(string configPath)
@@ -1360,7 +1393,7 @@ namespace BalatroSeedOracle.ViewModels
             // Save state every 10 batches (only for AllSeeds mode). Batch counts live on the
             // running search, not on the progress record.
             if (
-                SelectedSearchMode == SearchMode.AllSeeds
+                _runningMode == SearchMode.AllSeeds
                 && _search is { CompletedBatchCount: > 0 and var completed, ResumeBatchIndex: >= 0 } running
                 && completed % 10 == 0
                 && !string.IsNullOrEmpty(CurrentFilterPath)

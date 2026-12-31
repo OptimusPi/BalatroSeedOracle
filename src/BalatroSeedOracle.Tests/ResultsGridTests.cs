@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Headless;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using BalatroSeedOracle.Controls;
@@ -154,6 +156,42 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
         Assert.True(grid.AnalyzeSelectedCommand.CanExecute(null));
         grid.AnalyzeSelectedCommand.Execute(null);
         Assert.Equal("PIROCKS", analyzed);
+    }
+
+    [Fact]
+    public void ClickingARowSelectsIt_AndDoubleClickingAnalyzesIt_InWhicheverGridShows()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var results = new SortableResultsGrid();
+            string? analyzed = null;
+            results.AnalyzeRequested += (_, result) => analyzed = result.Seed;
+            var window = new Window { Content = results, Width = 800, Height = 400 };
+            window.Show();
+            try
+            {
+                results.ForceRefreshResults([Found("ALEEB", 7, 3, 4), Found("PIROCKS", 2, 2, 0)]);
+                Show(results.ViewModel);
+                window.UpdateLayout();
+
+                var cell = results.GetVisualDescendants().OfType<TextBlock>().First(b => b.Text == "PIROCKS");
+                var at = cell.TranslatePoint(new Avalonia.Point(5, 5), window)!.Value;
+                window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+                window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+                Assert.Equal(["PIROCKS"], results.ViewModel.SelectedItems.Select(r => r.Seed));
+                Assert.True(results.ViewModel.CopySelectedCommand.CanExecute(null));
+
+                window.MouseDown(at, Avalonia.Input.MouseButton.Left);
+                window.MouseUp(at, Avalonia.Input.MouseButton.Left);
+                Assert.Equal("PIROCKS", analyzed);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return 0;
+        });
     }
 
     [Fact]

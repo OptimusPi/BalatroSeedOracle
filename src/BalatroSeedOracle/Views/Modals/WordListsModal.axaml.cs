@@ -19,6 +19,12 @@ namespace BalatroSeedOracle.Views.Modals
             DataContext = new WordListsModalViewModel();
         }
 
+        protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+        {
+            Vm?.SaveChanges();
+            base.OnDetachedFromVisualTree(e);
+        }
+
         // view-only: OK — clipboard requires TopLevel; text is handed straight to the VM
         private async void OnPasteClick(object? sender, RoutedEventArgs e)
         {

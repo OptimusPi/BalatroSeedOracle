@@ -1,7 +1,9 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
@@ -11,7 +13,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.VisualTree;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using BalatroSeedOracle.ViewModels.Controls;
@@ -62,7 +63,30 @@ public partial class SortableResultsGrid : UserControl
         DataContext = ViewModel;
 
         InitializeComponent();
-        GridHost.Content = BuildGrid();
+        var grid = BuildGrid();
+        // TreeDataGrid marks the double tap handled before it gets here.
+        grid.AddHandler(
+            DoubleTappedEvent,
+            (_, e) =>
+            {
+                // A row, not a header or the empty space below the rows.
+                if ((e.Source as StyledElement)?.DataContext is SearchResult result)
+                    ViewModel.Analyze(result);
+            },
+            handledEventsToo: true
+        );
+        grid.AddHandler(
+            KeyDownEvent,
+            (_, e) =>
+            {
+                if (e.Key != Key.C || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || !ViewModel.HasSelection)
+                    return;
+                ViewModel.CopySelectedCommand.Execute(null);
+                e.Handled = true;
+            },
+            RoutingStrategies.Tunnel
+        );
+        GridHost.Content = grid;
 
         // Wire up clipboard
         ViewModel.CopyToClipboardRequested += async (s, text) =>
@@ -118,9 +142,21 @@ public partial class SortableResultsGrid : UserControl
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SortableResultsGridViewModel.GridSource))
+            {
                 grid.Source = ViewModel.GridSource;
+                ViewModel.SelectedItems.Clear();
+            }
         };
+        grid.SelectionChanged += (_, _) => ShowSelection(ViewModel.GridSource?.RowSelection?.SelectedItems);
         return grid;
+    }
+
+    private void ShowSelection(IEnumerable? selected)
+    {
+        var rows = selected?.OfType<SearchResult>().ToList() ?? [];
+        ViewModel.SelectedItems.Clear();
+        foreach (var row in rows)
+            ViewModel.SelectedItems.Add(row);
     }
 
     private DataGrid BuildFreeGrid()
@@ -135,33 +171,7 @@ public partial class SortableResultsGrid : UserControl
             ItemsSource = ViewModel.DisplayedResults,
             FontSize = 18,
         };
-        grid.SelectionChanged += (_, _) =>
-        {
-            ViewModel.SelectedItems.Clear();
-            foreach (var item in grid.SelectedItems)
-            {
-                if (item is SearchResult result)
-                    ViewModel.SelectedItems.Add(result);
-            }
-        };
-        grid.DoubleTapped += (_, e) =>
-        {
-            // A row, not a header or the empty space below the rows.
-            if ((e.Source as Visual)?.FindAncestorOfType<DataGridRow>(includeSelf: true)?.DataContext is SearchResult result)
-                ViewModel.Analyze(result);
-        };
-        // The cells are templates, so the grid's own copy has no text to take.
-        grid.AddHandler(
-            KeyDownEvent,
-            (_, e) =>
-            {
-                if (e.Key != Key.C || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || !ViewModel.HasSelection)
-                    return;
-                ViewModel.CopySelectedCommand.Execute(null);
-                e.Handled = true;
-            },
-            RoutingStrategies.Tunnel
-        );
+        grid.SelectionChanged += (_, _) => ShowSelection(grid.SelectedItems);
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SortableResultsGridViewModel.TallyLabels))

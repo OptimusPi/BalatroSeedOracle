@@ -436,9 +436,17 @@ namespace BalatroSeedOracle.ViewModels.Controls
                     source.WithTextColumn<SearchResult, int>(
                         label.ToUpperInvariant(),
                         x => x.Scores![index],
-                        o => o.Width = new GridLength(70));
+                        o =>
+                        {
+                            // Wide enough for its header, which is the clause's name.
+                            o.Width = GridLength.Auto;
+                            o.MinWidth = new GridLength(70);
+                        });
                 }
             }
+
+            if (source.RowSelection is { } rows)
+                rows.SingleSelect = false;
 
             GridSource = source;
             OnPropertyChanged(nameof(TallyLabels));

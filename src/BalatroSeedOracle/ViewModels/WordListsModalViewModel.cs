@@ -3,17 +3,18 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using BalatroSeedOracle.Helpers;
+using BalatroSeedOracle.Services;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BalatroSeedOracle.ViewModels
 {
     /// <summary>
-    /// ViewModel for the Word Lists modal - manages seed keyword list files.
+    /// ViewModel for the Word Lists modal - edits the lists of seeds under WordLists/.
     /// </summary>
     public partial class WordListsModalViewModel : ObservableObject
     {
-        private readonly string _wordListsPath = Path.GetFullPath("WordLists");
+        private readonly string _wordListsPath;
 
         private string? _currentFile;
         private bool _hasUnsavedChanges;
@@ -31,22 +32,25 @@ namespace BalatroSeedOracle.ViewModels
         private bool _isEditorReadOnly;
 
         [ObservableProperty]
-        private string _statusMessage = "Edit word lists used by filters";
+        private string _statusMessage = "Pick a list to edit, or make a new one";
 
-        public WordListsModalViewModel()
+        public WordListsModalViewModel(string directory = WordLists.Dir)
         {
-            EnsureDirectoryExists();
+            _wordListsPath = Path.GetFullPath(directory);
+            Directory.CreateDirectory(_wordListsPath);
             LoadFileList();
         }
 
         partial void OnSelectedFileChanged(string? value)
         {
-            if (string.IsNullOrEmpty(value))
+            if (string.IsNullOrEmpty(value) || value == _currentFile)
                 return;
 
-            if (_hasUnsavedChanges && !string.IsNullOrEmpty(_currentFile))
+            // Edits go with the list they were made to; if they can't be saved, stay on it.
+            if (!SaveChanges())
             {
-                // No save prompt implemented yet - matches previous behavior (changes discarded)
+                SelectedFile = _currentFile;
+                return;
             }
 
             LoadFile(value);
@@ -61,61 +65,11 @@ namespace BalatroSeedOracle.ViewModels
             StatusMessage = "Modified - click Save to persist changes";
         }
 
-        private void EnsureDirectoryExists()
-        {
-            if (!Directory.Exists(_wordListsPath))
-            {
-                Directory.CreateDirectory(_wordListsPath);
-                CreateDefaultFiles();
-            }
-        }
-
-        private void CreateDefaultFiles()
-        {
-            var keywordsPath = Path.Combine(_wordListsPath, "keywords.txt");
-            if (!File.Exists(keywordsPath))
-            {
-                File.WriteAllText(
-                    keywordsPath,
-                    @"# Keywords for filter matching
-# One word or phrase per line
-# Lines starting with # are comments
-
-joker
-tarot
-spectral
-voucher
-boss
-tag"
-                );
-            }
-
-            var bannedPath = Path.Combine(_wordListsPath, "banned_words.txt");
-            if (!File.Exists(bannedPath))
-            {
-                File.WriteAllText(
-                    bannedPath,
-                    @"# Words to exclude from filters
-# One word per line
-"
-                );
-            }
-        }
-
         private void LoadFileList()
         {
             Files.Clear();
 
-            var files = Directory
-                .EnumerateFiles(_wordListsPath)
-                .Where(f =>
-                    f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)
-                    || f.EndsWith(".db", StringComparison.OrdinalIgnoreCase)
-                )
-                .Select(f => Path.GetFileName(f))
-                .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
-
-            foreach (var file in files)
+            foreach (var file in WordLists.Names(_wordListsPath))
             {
                 Files.Add(file);
             }
@@ -181,7 +135,7 @@ tag"
             {
                 File.WriteAllText(
                     newFilePath,
-                    "# New word list\n# One word or phrase per line\n\n"
+                    "# One seed per line, up to 8 letters and numbers\n\n"
                 );
                 LoadFileList();
 
@@ -201,19 +155,38 @@ tag"
         [RelayCommand]
         private void Save()
         {
-            if (string.IsNullOrEmpty(_currentFile))
+            // A large list shows only its first lines: writing those back would lose the rest.
+            if (IsEditorReadOnly)
+            {
+                StatusMessage = "This list is too large to edit here";
                 return;
+            }
+            if (string.IsNullOrEmpty(_currentFile))
+            {
+                StatusMessage = "Make a new list first";
+                return;
+            }
+            _hasUnsavedChanges = true;
+            SaveChanges();
+        }
+
+        /// <summary>Write the edits not saved yet; false when they couldn't be written.</summary>
+        public bool SaveChanges()
+        {
+            if (!_hasUnsavedChanges || IsEditorReadOnly || string.IsNullOrEmpty(_currentFile))
+                return true;
 
             try
             {
-                var filePath = Path.Combine(_wordListsPath, _currentFile);
-                File.WriteAllText(filePath, EditorText);
+                JsonFileStore.WriteAllTextAtomic(Path.Combine(_wordListsPath, _currentFile), EditorText);
                 _hasUnsavedChanges = false;
                 StatusMessage = $"Saved: {_currentFile}";
+                return true;
             }
             catch (Exception ex)
             {
                 StatusMessage = $"Error saving file: {ex.Message}";
+                return false;
             }
         }
 
@@ -222,6 +195,11 @@ tag"
         /// </summary>
         public void PasteText(string text)
         {
+            if (IsEditorReadOnly)
+            {
+                StatusMessage = "This list is too large to edit here";
+                return;
+            }
             EditorText = text;
             _hasUnsavedChanges = true;
             StatusMessage = "Pasted from clipboard - click Save to persist";
