@@ -45,7 +45,7 @@ public sealed class SoundEffectService : IDisposable
     public static readonly WaveFormat MixFormat = WaveFormat.CreateIeeeFloatWaveFormat(44100, 2);
 
     private static readonly Lazy<SoundEffectService> LazyInstance = new(() =>
-        new SoundEffectService(OpenAvaloniaAsset, ReadProfileVolume, enableOutput: true)
+        new SoundEffectService(OpenAvaloniaAsset, ReadProfileVolume, OpenDefaultDevice)
     );
 
     public static SoundEffectService Instance => LazyInstance.Value;
@@ -59,24 +59,34 @@ public sealed class SoundEffectService : IDisposable
 
     private readonly Func<string, Stream> _openAsset;
     private readonly Func<float> _volume;
-    private readonly bool _enableOutput;
+    private readonly Func<IWavePlayer>? _openOutput;
+    private readonly TimeSpan _retryEvery;
+    private readonly Timer _retry;
     private readonly object _sync = new();
     private readonly ConcurrentDictionary<SoundEffect, float[]?> _cache = new();
 
     private MixingSampleProvider? _mixer;
     private IWavePlayer? _output;
-    private bool _outputFailed;
+    private bool _toldNoOutput;
     private int _playCount;
     private bool _disposed;
 
     /// <param name="openAsset">Opens an SFX file by name (e.g. "button.ogg").</param>
     /// <param name="volume">Current effective volume 0..1 (0 = muted), read at every play.</param>
-    /// <param name="enableOutput">False decodes and mixes without opening an audio device (tests).</param>
-    public SoundEffectService(Func<string, Stream> openAsset, Func<float> volume, bool enableOutput)
+    /// <param name="openOutput">Makes the audio device; null mixes without one (tests).</param>
+    /// <param name="retryEvery">How often to look for a device while there is none (5 seconds).</param>
+    public SoundEffectService(
+        Func<string, Stream> openAsset,
+        Func<float> volume,
+        Func<IWavePlayer>? openOutput = null,
+        TimeSpan? retryEvery = null
+    )
     {
         _openAsset = openAsset ?? throw new ArgumentNullException(nameof(openAsset));
         _volume = volume ?? throw new ArgumentNullException(nameof(volume));
-        _enableOutput = enableOutput;
+        _openOutput = openOutput;
+        _retryEvery = retryEvery ?? TimeSpan.FromSeconds(5);
+        _retry = new Timer(_ => Reconnect());
     }
 
     /// <summary>Effects actually handed to the mixer since start (diagnostics/tests).</summary>
@@ -128,7 +138,9 @@ public sealed class SoundEffectService : IDisposable
                 if (_disposed)
                     return false;
                 EnsureMixerUnsafe();
-                if (_mixer is null)
+                // With no device nothing empties the mixer: effects would pile up and all sound at
+                // once when one is plugged in.
+                if (_mixer is null || (_openOutput is not null && _output is not { PlaybackState: PlaybackState.Playing }))
                     return false;
 
                 _mixer.AddMixerInput(
@@ -231,53 +243,90 @@ public sealed class SoundEffectService : IDisposable
         if (_mixer is not null)
             return;
         _mixer = new MixingSampleProvider(MixFormat) { ReadFully = true };
+        OpenOutputUnsafe();
+    }
 
-        if (!_enableOutput || _outputFailed)
+    /// <summary>
+    /// Open the device and play the mixer on it. When there is none, or it goes away (headphones
+    /// unplugged), try again until one is there; the music goes on from where it stopped.
+    /// </summary>
+    private void OpenOutputUnsafe()
+    {
+        if (_openOutput is null || _mixer is null)
             return;
-        if (!OperatingSystem.IsWindows())
-        {
-            _outputFailed = true;
-            DebugLogger.LogWarning(nameof(SoundEffectService), "No audio output on this platform; effects are silent");
-            return;
-        }
 
-        WaveOut? output = null;
+        IWavePlayer? output = null;
         try
         {
-            // Init throws (MmException) when there is no output device; handled below.
-            // NAudio 3: BufferMilliseconds sizes each buffer (120ms total / 3 buffers = 40ms each).
-            output = new WaveOut { BufferMilliseconds = 40, NumberOfBuffers = 3 };
+            output = _openOutput();
+            // Takes no lock: Dispose holds it while it waits for the thread this runs on.
             output.PlaybackStopped += (_, e) =>
             {
-                if (e.Exception is not null)
-                    DebugLogger.LogError(nameof(SoundEffectService), $"Audio output stopped: {e.Exception.Message}");
-                else
-                    DebugLogger.Log(nameof(SoundEffectService), "Audio output stopped");
+                DebugLogger.Log(nameof(SoundEffectService), $"Audio output stopped{(e.Exception is null ? "" : ": " + e.Exception.Message)}");
+                RetrySoon();
             };
             output.Init(_mixer);
             output.Play();
             _output = output;
+            _toldNoOutput = false;
             DebugLogger.Log(
                 nameof(SoundEffectService),
-                $"Audio output started (WaveOut, {MixFormat.SampleRate} Hz stereo, state {output.PlaybackState})"
+                $"Audio output started ({MixFormat.SampleRate} Hz stereo, state {output.PlaybackState})"
             );
         }
         catch (Exception ex)
         {
-            _outputFailed = true;
-            try
-            {
-                output?.Dispose();
-            }
-            catch
-            {
-                // Already failing; nothing more to release.
-            }
-            DebugLogger.LogWarning(
-                nameof(SoundEffectService),
-                $"Cannot open audio output ({ex.Message}); effects are silent"
-            );
+            Close(output);
+            if (!_toldNoOutput)
+                DebugLogger.LogWarning(nameof(SoundEffectService), $"No audio output ({ex.Message}); silent until there is one");
+            _toldNoOutput = true;
+            RetrySoon();
         }
+    }
+
+    private void RetrySoon()
+    {
+        try
+        {
+            _retry.Change(_retryEvery, Timeout.InfiniteTimeSpan);
+        }
+        catch (ObjectDisposedException)
+        {
+            // The app is closing.
+        }
+    }
+
+    private void Reconnect()
+    {
+        lock (_sync)
+        {
+            if (_disposed || _output is { PlaybackState: PlaybackState.Playing })
+                return;
+            Close(_output);
+            _output = null;
+            OpenOutputUnsafe();
+        }
+    }
+
+    private static void Close(IWavePlayer? output)
+    {
+        try
+        {
+            output?.Dispose();
+        }
+        catch (Exception ex)
+        {
+            DebugLogger.Log(nameof(SoundEffectService), $"Closing the audio output: {ex.Message}");
+        }
+    }
+
+    private static IWavePlayer OpenDefaultDevice()
+    {
+        if (!OperatingSystem.IsWindows())
+            throw new PlatformNotSupportedException("sound is Windows-only");
+        // Device -1 is whatever Windows plays on, also after it is changed there.
+        // 120 ms in all, in 3 buffers of 40 ms.
+        return new WaveOut { DeviceNumber = -1, BufferMilliseconds = 40, NumberOfBuffers = 3 };
     }
 
     private static Stream OpenAvaloniaAsset(string fileName) =>
@@ -299,15 +348,8 @@ public sealed class SoundEffectService : IDisposable
         lock (_sync)
         {
             _disposed = true;
-            try
-            {
-                _output?.Stop();
-                _output?.Dispose();
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(nameof(SoundEffectService), $"Dispose failed: {ex.Message}");
-            }
+            _retry.Dispose();
+            Close(_output);
             _output = null;
             _mixer?.RemoveAllMixerInputs();
         }

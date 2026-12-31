@@ -228,7 +228,7 @@ public class MusicServiceTests
     public async Task Music_plays_through_the_sound_effect_mixer_and_follows_the_volume()
     {
         var volume = 1f;
-        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => volume, enableOutput: false);
+        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => volume);
         using var music = new MusicService(
             OpenStem,
             () => volume,
@@ -268,7 +268,7 @@ public class MusicServiceTests
     [Fact]
     public async Task Missing_stems_leave_the_app_running_silently()
     {
-        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => 1f, enableOutput: false);
+        var sfx = new SoundEffectService(_ => throw new FileNotFoundException(), () => 1f);
         using var music = new MusicService(
             _ => throw new FileNotFoundException("gone"),
             () => 1f,
