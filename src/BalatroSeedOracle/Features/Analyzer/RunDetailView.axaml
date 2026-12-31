@@ -91,7 +91,7 @@
                                             <TextBlock Grid.Column="0"
                                                        Text="{Binding DisplayIndex}"
                                                        FontSize="12"
-                                                       Foreground="{StaticResource MediumGrey}"
+                                                       Foreground="{StaticResource VeryLightGrey}"
                                                        Margin="0,0,8,0"/>
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding DisplayName}"
@@ -104,7 +104,7 @@
                         </ItemsControl>
                         <TextBlock Text="No shop items"
                                    FontSize="12"
-                                   Foreground="{StaticResource MediumGrey}"
+                                   Foreground="{StaticResource VeryLightGrey}"
                                    IsVisible="{Binding !ShopItems.Count}"/>
                     </StackPanel>
                 </Border>
@@ -152,7 +152,7 @@
                         </ItemsControl>
                         <TextBlock Text="No booster packs"
                                    FontSize="12"
-                                   Foreground="{StaticResource MediumGrey}"
+                                   Foreground="{StaticResource VeryLightGrey}"
                                    IsVisible="{Binding !BoosterPacks.Count}"/>
                     </StackPanel>
                 </Border>
@@ -160,7 +160,7 @@
                 <!-- Empty State -->
                 <TextBlock Text="Select an ante to view details"
                            FontSize="14"
-                           Foreground="{StaticResource MediumGrey}"
+                           Foreground="{StaticResource VeryLightGrey}"
                            HorizontalAlignment="Center"
                            IsVisible="{Binding !CurrentAnalysis}"/>
             </StackPanel>

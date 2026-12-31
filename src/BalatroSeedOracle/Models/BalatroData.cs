@@ -332,7 +332,7 @@ namespace BalatroSeedOracle.Models
                 { "redcard", "Red Card" },
                 { "madness", "Madness" },
                 { "squarejoker", "Square Joker" },
-                { "seance", "Seance" },
+                { "seance", "Séance" },
                 { "riffraff", "Riff-Raff" },
                 { "vampire", "Vampire" },
                 { "shortcut", "Shortcut" },
@@ -448,8 +448,8 @@ namespace BalatroSeedOracle.Models
                 return displayName;
             }
 
-            // Fallback: try to format the sprite name
-            return FormatUtils.FormatDisplayName(spriteName);
+            // Fallback: format the engine's name ("FourOfClubs" -> "Four of Clubs")
+            return FormatUtils.FormatDisplayName(spriteName).Replace(" Of ", " of ");
         }
 
         /// <summary>

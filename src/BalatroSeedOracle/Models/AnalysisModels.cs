@@ -96,6 +96,9 @@ public class ShopItemModel
 
     public string ItemName => ItemType.ToString();
 
+    /// <summary>The name as the game writes it, edition first: "Negative Oops! All 6s".</summary>
+    public string DisplayName => $"{EditionName} {BalatroData.GetDisplayNameFromSprite(ItemName)}".TrimStart();
+
     /// <summary>Sprite lookup key (engine enum name, e.g. "Joker4").</summary>
     public string SpriteKey => ItemType.ToString();
 

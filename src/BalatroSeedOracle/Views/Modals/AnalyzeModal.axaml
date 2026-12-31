@@ -210,8 +210,7 @@
                                         VerticalAlignment="Center"
                                         Height="40"
                                         Margin="0,0,15,0"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
 
                                 <TextBlock Grid.Column="2"
                                           Text="Max ante"
@@ -228,8 +227,7 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
 
                                 <!-- Analyze Button -->
                                 <Button Grid.Column="4"
@@ -266,8 +264,7 @@
                                         MaxHeight="120"
                                         FontSize="16"
                                         PlaceholderText="Paste seeds (comma / space / newline) or a ?seeds= share URL…"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
                                 <Button Grid.Column="1"
                                        Content="LOAD PILE"
                                        Command="{Binding ApplySeedPasteCommand}"
@@ -341,8 +338,7 @@
                                         PlaceholderText="Diet Cola, Perkeo, Negative Tag..."
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
 
                                 <TextBlock Grid.Column="2"
                                           Text="Antes"
@@ -359,8 +355,7 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
 
                                 <TextBlock Grid.Column="4"
                                           Text="-"
@@ -377,8 +372,7 @@
                                         HorizontalContentAlignment="Center"
                                         VerticalAlignment="Center"
                                         Height="40"
-                                        CornerRadius="6"
-                                        BorderThickness="0"/>
+                                        CornerRadius="6"/>
 
                                 <Button Grid.Column="6"
                                        Content="FIND"
@@ -415,7 +409,7 @@
                                                 <TextBlock Grid.Column="0"
                                                            Text="{Binding AnteText}"
                                                            FontSize="18"
-                                                           Foreground="{StaticResource TextInactive}"
+                                                           Foreground="{StaticResource VeryLightGrey}"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding Where}"

@@ -85,7 +85,7 @@
                         Padding="12,8">
                     <TextBlock Text="One seed per line, up to 8 letters and numbers"
                                FontSize="18"
-                               Foreground="{StaticResource ModalGrey}"/>
+                               Foreground="{StaticResource VeryLightGrey}"/>
                 </Border>
                 
                 <!-- Editor content -->
@@ -111,7 +111,7 @@
         <!-- Status text -->
         <TextBlock Name="StatusText"
                    Text="{Binding StatusMessage}"
-                   Foreground="{StaticResource ModalGrey}"
+                   Foreground="{StaticResource VeryLightGrey}"
                    FontSize="18"
                    HorizontalAlignment="Center"/>
     </StackPanel>

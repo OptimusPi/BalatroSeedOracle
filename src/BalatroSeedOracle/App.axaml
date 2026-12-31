@@ -434,6 +434,7 @@
         </Style>
 
         <Style Selector="TextBox">
+            <Setter Property="PlaceholderForeground" Value="{StaticResource White}" />
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}" />
             <Setter Property="Background" Value="{StaticResource DarkBackground}" />
             <Setter Property="Foreground" Value="{StaticResource White}" />

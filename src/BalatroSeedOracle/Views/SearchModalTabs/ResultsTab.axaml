@@ -154,7 +154,7 @@
 
                 <TextBlock Text="Results will appear here as they are found"
                            FontSize="18"
-                           Foreground="{StaticResource MediumGrey}"
+                           Foreground="{StaticResource VeryLightGrey}"
                            HorizontalAlignment="Center"/>
             </StackPanel>
         </Border>

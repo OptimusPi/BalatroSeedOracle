@@ -60,7 +60,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="SMALL:"
                                                    FontSize="18"
-                                                   Foreground="{StaticResource MediumGrey}"/>
+                                                   Foreground="{StaticResource VeryLightGrey}"/>
                                         <TextBlock Text="{Binding SmallBlindTag.TagName}"
                                                    FontSize="18"
                                                    Foreground="{StaticResource White}"/>
@@ -68,7 +68,7 @@
                                     <StackPanel Orientation="Horizontal" Spacing="4">
                                         <TextBlock Text="BIG:"
                                                    FontSize="18"
-                                                   Foreground="{StaticResource MediumGrey}"/>
+                                                   Foreground="{StaticResource VeryLightGrey}"/>
                                         <TextBlock Text="{Binding BigBlindTag.TagName}"
                                                    FontSize="18"
                                                    Foreground="{StaticResource White}"/>
@@ -79,7 +79,7 @@
                                 <TextBlock Grid.Row="4"
                                            Text="{Binding ShopItemsCountText}"
                                            FontSize="18"
-                                           Foreground="{StaticResource MediumGrey}"
+                                           Foreground="{StaticResource VeryLightGrey}"
                                            Margin="0,4,0,0"/>
                             </Grid>
                         </Border>
@@ -90,7 +90,7 @@
             <!-- Empty State -->
             <TextBlock Text="No analysis available"
                        FontSize="18"
-                       Foreground="{StaticResource MediumGrey}"
+                       Foreground="{StaticResource VeryLightGrey}"
                        HorizontalAlignment="Center"
                        IsVisible="{Binding !DisplayAnalysis}"/>
         </StackPanel>

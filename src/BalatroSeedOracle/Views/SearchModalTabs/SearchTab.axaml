@@ -149,7 +149,7 @@
                             <TextBlock Text="Active Filter"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,2"/>
                             <TextBlock Text="{Binding LoadedConfig.Name}"
@@ -243,7 +243,7 @@
                             <TextBlock Text="Seed Name"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,4"/>
                             <TextBox Name="SeedInputBox"
@@ -267,13 +267,13 @@
                             <TextBlock Text="Word List"
                                        FontFamily="{StaticResource BalatroFont}"
                                        FontSize="18"
-                                       Foreground="{StaticResource MediumGrey}"
+                                       Foreground="{StaticResource VeryLightGrey}"
                                        HorizontalAlignment="Center"
                                        Margin="0,0,0,4"/>
                             <ComboBox Name="WordListDropdown"
                                       ItemsSource="{Binding AvailableWordLists}"
                                       SelectedIndex="{Binding SelectedWordListIndex}"
-                                      PlaceholderText="No word lists yet"
+                                      PlaceholderText="None yet"
                                       HorizontalAlignment="Stretch"
                                       FontFamily="{StaticResource BalatroFont}"
                                       FontSize="18"
