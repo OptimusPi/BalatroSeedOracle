@@ -130,4 +130,37 @@ public class AudioVisualizerSettingsTests(HeadlessAvaloniaFixture avalonia)
         Assert.Equal(new SkiaSharp.SKColor(255, 165, 0), parameters.MainColor); // Orange
         Assert.Equal(new SkiaSharp.SKColor(30, 43, 45), parameters.AccentColor); // dark background
     }
+
+    [Fact]
+    public void PresetsWithNearlyTheSameName_EachKeepTheirOwnFile()
+    {
+        var before = PresetHelper.PresetDir;
+        PresetHelper.PresetDir = Path.Combine(TestDataRoot.NewDir(), "presets");
+        static string[] Names() => [.. PresetHelper.LoadAllPresets().Select(p => p.Name).Order(StringComparer.Ordinal)];
+        try
+        {
+            foreach (var name in new[] { "AB", "A/B", "A:B" })
+                Assert.True(PresetHelper.SavePreset(new VisualizerPreset { Name = name }));
+            Assert.Equal(["A/B", "A:B", "AB"], Names());
+
+            Assert.True(PresetHelper.DeletePreset(PresetHelper.LoadAllPresets().Single(p => p.Name == "A/B")));
+            Assert.Equal(["A:B", "AB"], Names());
+
+            // Someone else's preset, under a file name of their own.
+            File.Move(Directory.GetFiles(PresetHelper.PresetDir, "AB.json").Single(), Path.Combine(PresetHelper.PresetDir, "shared.json"));
+            Assert.True(PresetHelper.DeletePreset(PresetHelper.LoadAllPresets().Single(p => p.Name == "AB")));
+            Assert.Equal(["A:B"], Names());
+
+            // One just saved can be deleted without reading it back.
+            var fresh = new VisualizerPreset { Name = "AB" };
+            Assert.True(PresetHelper.SavePreset(fresh));
+            Assert.True(PresetHelper.DeletePreset(fresh));
+            Assert.Equal(["A:B"], Names());
+            Assert.DoesNotContain("FilePath", File.ReadAllText(Directory.GetFiles(PresetHelper.PresetDir).Single()), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            PresetHelper.PresetDir = before;
+        }
+    }
 }

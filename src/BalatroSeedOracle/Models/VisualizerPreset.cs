@@ -18,6 +18,10 @@ namespace BalatroSeedOracle.Models
         /// </summary>
         public string Name { get; set; } = string.Empty;
 
+        /// <summary>The file it was loaded from or saved to; null while it has none.</summary>
+        [System.Text.Json.Serialization.JsonIgnore]
+        public string? FilePath { get; set; }
+
         /// <summary>
         /// Selected theme index (0=Default, 1=Wave Rider, etc., last=CUSTOMIZE)
         /// </summary>
