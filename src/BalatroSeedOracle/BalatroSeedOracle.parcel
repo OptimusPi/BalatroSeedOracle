@@ -36,6 +36,10 @@
         },
         "AppIcon": "BalatroSeedOracle.ico",
         "SigningCredentialsType": "AdHoc",
+        "BundleResourcePatterns": [
+            "**/*.yaml",
+            "**/*.yml"
+        ],
         "DmgBackground": "BalatroSeedOracle.tif"
     },
     "PublishSettings": {
