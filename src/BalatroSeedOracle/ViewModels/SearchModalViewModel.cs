@@ -504,13 +504,12 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         private SearchResumeState? FindSavedProgress(string signature) =>
-            _userProfileService.GetSearchState() is { LastCompletedBatch: > 0 } state
-            && !string.IsNullOrEmpty(CurrentFilterPath)
-            && string.Equals(state.ConfigPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
-            // Batches an earlier version of the filter passed over may match this one.
-            && state.Signature == signature
-                ? state
-                : null;
+            string.IsNullOrEmpty(CurrentFilterPath)
+                ? null
+                // Batches an earlier version of the filter passed over may match this one.
+                : _userProfileService
+                    .GetSearchStates(CurrentFilterPath)
+                    .FirstOrDefault(s => s.LastCompletedBatch > 0 && s.Signature == signature);
 
         private string SignatureOf(JamlConfig config)
         {
@@ -531,10 +530,7 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         private void RestoreSavedSearch()
         {
-            if (
-                _userProfileService.GetSearchState() is { } state
-                && string.Equals(state.ConfigPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
-            )
+            foreach (var state in _userProfileService.GetSearchStates(CurrentFilterPath))
             {
                 var (deckIndex, stakeIndex, minScore) = (SelectedDeckIndex, SelectedStakeIndex, MinScore);
                 SelectedDeckIndex = Math.Max(0, Array.IndexOf(DeckDisplayValues, state.Deck));
@@ -921,7 +917,7 @@ namespace BalatroSeedOracle.ViewModels
                 // the desktop icon doesn't reappear on next launch.
                 // Only a sweep of all seeds has such a state; a seed or word list leaves it be.
                 if (_runningMode == SearchMode.AllSeeds)
-                    _userProfileService.ClearSearchState();
+                    _userProfileService.ClearSearchState(CurrentFilterPath, _searchSignature);
                 AddConsoleMessage($"Search completed. Found {FoundCount:N0} results.");
             }
 

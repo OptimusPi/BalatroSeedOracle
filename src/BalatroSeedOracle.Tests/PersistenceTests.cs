@@ -99,6 +99,22 @@ public class UserProfileServiceTests
     }
 
     [Fact]
+    public void A_finished_search_leaves_the_progress_of_the_others()
+    {
+        var path = WriteProfile(ExistingProfile);
+        var service = new UserProfileService(path);
+        service.SaveSearchState(new SearchResumeState { ConfigPath = "a.yaml", Signature = "1", LastCompletedBatch = 7 });
+        service.SaveSearchState(new SearchResumeState { ConfigPath = "b.yaml", Signature = "2", LastCompletedBatch = 8 });
+        service.SaveSearchState(new SearchResumeState { ConfigPath = "b.yaml", Signature = "2", LastCompletedBatch = 9 });
+        service.ClearSearchState("b.yaml", "2");
+
+        var reloaded = new UserProfileService(path);
+        Assert.Null(reloaded.GetSearchState());
+        Assert.Empty(reloaded.GetSearchStates("b.yaml"));
+        Assert.Equal(7ul, Assert.Single(reloaded.GetSearchStates("A.yaml")).LastCompletedBatch);
+    }
+
+    [Fact]
     public void Cleared_search_state_is_removed_from_the_file()
     {
         var path = WriteProfile(ExistingProfile);

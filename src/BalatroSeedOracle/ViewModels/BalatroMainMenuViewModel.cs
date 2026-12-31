@@ -536,8 +536,8 @@ namespace BalatroSeedOracle.ViewModels
                     OnSearchWidgetIconClicked
                 );
                 if (
-                    _userProfileService.GetSearchState() is { TotalBatches: > 0 } state
-                    && IsFor(icon, state.ConfigPath)
+                    configPath is not null
+                    && _userProfileService.GetSearchStates(configPath).FirstOrDefault() is { TotalBatches: > 0 } state
                 )
                     icon.ProgressPercent = 100.0 * state.LastCompletedBatch / state.TotalBatches;
                 ActiveSearchWidgets.Add(icon);

@@ -39,6 +39,11 @@ namespace BalatroSeedOracle.Models
         public SearchResumeState? LastSearchState { get; set; }
 
         /// <summary>
+        /// Searches stopped part way before the last one, newest first: they can be continued too
+        /// </summary>
+        public List<SearchResumeState> EarlierSearchStates { get; set; } = new();
+
+        /// <summary>
         /// Audio visualizer settings
         /// </summary>
         public VisualizerSettings VisualizerSettings { get; set; } = new();

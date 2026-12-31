@@ -66,13 +66,47 @@ public class UserProfileService
         Save();
     }
 
+    /// <summary>How many stopped searches are remembered.</summary>
+    private const int MaxSearchStates = 100;
+
+    /// <summary>The search that ran last, if it was stopped part way.</summary>
     public SearchResumeState? GetSearchState() => _profile.LastSearchState;
+
+    /// <summary>Every search with this filter that was stopped part way, newest first.</summary>
+    public IReadOnlyList<SearchResumeState> GetSearchStates(string? configPath) =>
+        [
+            .. (_profile.LastSearchState is { } last ? [last] : Array.Empty<SearchResumeState>())
+                .Concat(_profile.EarlierSearchStates)
+                .Where(s => string.Equals(s.ConfigPath, configPath, StringComparison.OrdinalIgnoreCase)),
+        ];
+
+    private static bool IsOf(SearchResumeState state, string? configPath, string? signature) =>
+        string.Equals(state.ConfigPath, configPath, StringComparison.OrdinalIgnoreCase)
+        && state.Signature == signature;
 
     public void SaveSearchState(SearchResumeState state)
     {
+        // Another search's progress isn't this one's to replace.
+        var earlier = _profile.EarlierSearchStates;
+        if (_profile.LastSearchState is { } last)
+            earlier.Insert(0, last);
+        earlier.RemoveAll(s => IsOf(s, state.ConfigPath, state.Signature));
+        if (earlier.Count >= MaxSearchStates)
+            earlier.RemoveRange(MaxSearchStates - 1, earlier.Count - MaxSearchStates + 1);
         _profile.LastSearchState = state;
         Save();
     }
+
+    /// <summary>Forget one search's progress: it finished.</summary>
+    public void ClearSearchState(string? configPath, string? signature)
+    {
+        if (_profile.LastSearchState is { } last && IsOf(last, configPath, signature))
+            _profile.LastSearchState = null;
+        _profile.EarlierSearchStates.RemoveAll(s => IsOf(s, configPath, signature));
+        Save();
+    }
+
+    /// <summary>Forget the progress of the search that ran last.</summary>
 
     public void ClearSearchState()
     {
@@ -128,6 +162,8 @@ public class UserProfileService
     {
         profile.AuthorName ??= "Jimbo";
         profile.SavedSearchWidgets ??= new List<SavedSearchWidget>();
+        profile.EarlierSearchStates ??= new List<SearchResumeState>();
+        profile.EarlierSearchStates.RemoveAll(s => s is null);
         profile.VisualizerSettings ??= new VisualizerSettings();
         profile.AdvancedMusicSettings ??= new AdvancedMusicSettings();
         profile.HostApiSettings ??= new HostApiSettings();

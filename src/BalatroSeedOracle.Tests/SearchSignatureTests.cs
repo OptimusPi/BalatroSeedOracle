@@ -171,6 +171,7 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
             avalonia.Run(() =>
             {
                 LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                profile.ClearSearchState(); // the run before saved its own
                 var vm = new SearchModalViewModel(profile);
                 var loading = vm.LoadFilterAsync(path);
                 Pump(() => loading.IsCompleted);
@@ -239,6 +240,61 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
             var loading = vm.LoadFilterAsync(path);
             Pump(() => loading.IsCompleted);
             return vm;
+        }
+    }
+
+    [Fact]
+    public void AStoppedSearch_IsStillThereAfterAnotherOneRan()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var dir = TestDataRoot.NewDir();
+        string Put(string file, string joker)
+        {
+            var path = Path.Combine(dir, file);
+            File.WriteAllText(path, $"name: {name}-{joker}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - joker: {joker}\n    edition: Negative\n    antes: [1]\n");
+            return path;
+        }
+        var first = Put("first.yaml", "Blueprint");
+        var second = Put("second.yaml", "Brainstorm");
+        var profilePath = Path.Combine(dir, "userprofile.json");
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                var profile = new UserProfileService(profilePath);
+                using var vm = new SearchModalViewModel(profile);
+                foreach (var path in new[] { first, second })
+                {
+                    Load(vm, path);
+                    vm.StartSearchCommand.Execute(null);
+                    for (var tries = 0; tries < 20 && profile.GetSearchState()?.ConfigPath != path; tries++)
+                        Pump(() => profile.GetSearchState()?.ConfigPath == path);
+                    vm.StopSearchCommand.Execute(null);
+                }
+                return 0;
+            });
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(new UserProfileService(profilePath)); // the app opened again
+                Load(vm, first);
+                Assert.Equal("Resume Search", vm.CookButtonText);
+                Load(vm, second);
+                Assert.Equal("Resume Search", vm.CookButtonText);
+                return 0;
+            });
+        }
+        finally
+        {
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+
+        static void Load(SearchModalViewModel vm, string path)
+        {
+            var loading = vm.LoadFilterAsync(path);
+            Pump(() => loading.IsCompleted);
         }
     }
 
