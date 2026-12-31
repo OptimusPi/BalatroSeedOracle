@@ -1,5 +1,6 @@
 using BalatroSeedOracle.Services;
 using BalatroSeedOracle.ViewModels;
+using BalatroSeedOracle.Views.Modals;
 using Xunit;
 
 namespace BalatroSeedOracle.Tests;
@@ -65,6 +66,39 @@ public sealed class WordListTests(HeadlessAvaloniaFixture avalonia) : IDisposabl
         vm.PasteText("TWO\nTHREE");
         vm.SaveCommand.Execute(null);
         Assert.Equal(["ONE", "TWO", "THREE"], File.ReadAllLines(path));
+    }
+
+    [Fact]
+    public void AListInCapitals_IsAListToo()
+    {
+        Put("B.TXT", "TWO");
+        Put("a.txt", "ONE");
+        Put("notes.md", "no");
+
+        Assert.Equal(["a.txt", "B.TXT"], WordLists.Names(_dir));
+    }
+
+    [Fact]
+    public void BackWithEditsThatCannotBeSaved_StaysOnce_AndSaysWhy()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var a = Put("a.txt", "ONE");
+            var modal = new WordListsModal { DataContext = new WordListsModalViewModel(_dir) };
+            var vm = (WordListsModalViewModel)modal.DataContext!;
+            Assert.False(modal.TryGoBack()); // nothing typed: Back just goes
+
+            vm.EditorText = "ONE\nMORE";
+            File.Delete(a);
+            Directory.CreateDirectory(a); // nothing can be written over a folder
+
+            Assert.True(modal.TryGoBack());
+            Assert.Contains("Back again", vm.StatusMessage);
+            Assert.False(modal.TryGoBack()); // and then it lets go
+
+            return 0;
+        });
     }
 
     [Fact]

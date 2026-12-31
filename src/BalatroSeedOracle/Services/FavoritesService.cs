@@ -34,6 +34,9 @@ public class FavoritesService
     private readonly List<string> _ordered = new();
     private readonly HashSet<string> _favorites = new(StringComparer.OrdinalIgnoreCase);
 
+    // Changes a failed save left out of the file, to make again over what is read from it.
+    private readonly List<(bool Added, string Key)> _unsaved = new();
+
     private JsonObject? _document;
     private bool _loaded;
     private bool _fileWasUnreadable;
@@ -76,9 +79,9 @@ public class FavoritesService
         lock (_sync)
         {
             ReadAgain();
-            if (!_favorites.Add(itemKey))
+            if (!Apply(added: true, itemKey))
                 return;
-            _ordered.Add(itemKey);
+            _unsaved.Add((true, itemKey));
             Save();
         }
     }
@@ -90,9 +93,9 @@ public class FavoritesService
         lock (_sync)
         {
             ReadAgain();
-            if (!_favorites.Remove(itemKey))
+            if (!Apply(added: false, itemKey))
                 return;
-            _ordered.RemoveAll(k => string.Equals(k, itemKey, StringComparison.OrdinalIgnoreCase));
+            _unsaved.Add((false, itemKey));
             Save();
         }
     }
@@ -103,6 +106,26 @@ public class FavoritesService
         if (System.IO.File.Exists(_filePath) && !_fileWasUnreadable)
             _loaded = false;
         EnsureLoaded();
+        foreach (var (added, key) in _unsaved)
+            Apply(added, key);
+    }
+
+    /// <summary>Add or remove one; false when that changes nothing.</summary>
+    private bool Apply(bool added, string key)
+    {
+        if (added)
+        {
+            if (!_favorites.Add(key))
+                return false;
+            _ordered.Add(key);
+        }
+        else
+        {
+            if (!_favorites.Remove(key))
+                return false;
+            _ordered.RemoveAll(k => string.Equals(k, key, StringComparison.OrdinalIgnoreCase));
+        }
+        return true;
     }
 
     private void EnsureLoaded()
@@ -174,6 +197,7 @@ public class FavoritesService
             var merged = JsonFileStore.Merge(_document, updates);
             JsonFileStore.WriteAllTextAtomic(_filePath, JsonFileStore.ToIndentedJson(merged));
             _document = merged;
+            _unsaved.Clear();
         }
         catch (Exception ex)
         {

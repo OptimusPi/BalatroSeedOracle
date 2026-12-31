@@ -17,7 +17,8 @@ public static class WordLists
             ?
             [
                 .. Directory
-                    .EnumerateFiles(dir, "*.txt")
+                    .EnumerateFiles(dir)
+                    .Where(f => f.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
                     .Select(f => Path.GetFileName(f))
                     .OrderBy(f => f, StringComparer.OrdinalIgnoreCase),
             ]

@@ -214,6 +214,24 @@ public class FavoritesServiceTests
         Assert.Equal(["Tags:NegativeTag#11", "Joker_Baron", "Joker_Blueprint"], new FavoritesService(path).FavoriteItems);
     }
 
+    [Fact]
+    public void A_favorite_that_could_not_be_saved_is_saved_with_the_next_change()
+    {
+        if (!OperatingSystem.IsWindows())
+            return; // only Windows refuses to replace a file that is open
+
+        var path = WriteFavorites(ExistingFavorites);
+        var service = new FavoritesService(path);
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            service.Add("Joker_Baron");
+            service.Remove("Jokers:Perkeo#10");
+        }
+        service.Add("Joker_Blueprint");
+
+        Assert.Equal(["Tags:NegativeTag#11", "Joker_Baron", "Joker_Blueprint"], new FavoritesService(path).FavoriteItems);
+    }
+
     // Same shape as a real favorites.json (PascalCase, legacy keys, CommonSets, computed HasZoneInfo).
     private const string ExistingFavorites = """
         {
