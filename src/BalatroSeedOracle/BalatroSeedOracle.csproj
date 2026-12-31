@@ -2,7 +2,7 @@
   <PropertyGroup>
     <!-- The app. One project, one process, desktop only. -->
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <AssemblyName>BalatroSeedOracle</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>BalatroSeedOracle.ico</ApplicationIcon>
@@ -34,7 +34,6 @@
     <PackageReference Include="MessageBox.Avalonia" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="Avalonia.Skia" />
     <PackageReference Include="System.IO.Packaging" />
