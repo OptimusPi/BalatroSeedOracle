@@ -45,6 +45,12 @@
   <ItemGroup>
     <ProjectReference Include="..\JimbosAnteMarkupLanguage\Motely\Motely.csproj" />
   </ItemGroup>
+  <!-- The filters an installed copy starts with; AppHome copies them to the user's own folder. -->
+  <ItemGroup>
+    <None Include="..\..\YamlFilters\*.yaml;..\..\YamlFilters\*.yml;..\..\YamlFilters\*.jaml"
+          Link="StarterFilters\%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
   <ItemGroup>
     <TrimmerRootDescriptor Include="TrimmerRoots.xml" />
   </ItemGroup>
