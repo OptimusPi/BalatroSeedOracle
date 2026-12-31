@@ -283,66 +283,39 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private void UpdatePreview(JamlConfig config)
         {
             PreviewItems.Clear();
-            var spriteService = SpriteService.Instance;
 
-            if (config.Must is not null)
-            {
-                foreach (var clause in config.Must)
-                {
-                    var item = CreateFilterItemFromClause(
-                        clause,
-                        FilterItemStatus.MustHave,
-                        "Must",
-                        spriteService
-                    );
-                    PreviewItems.Add(item);
-                }
-            }
-            if (config.Should is not null)
-            {
-                foreach (var clause in config.Should)
-                {
-                    var item = CreateFilterItemFromClause(
-                        clause,
-                        FilterItemStatus.ShouldHave,
-                        "Should",
-                        spriteService
-                    );
-                    PreviewItems.Add(item);
-                }
-            }
+            AddPreview(config.Must, FilterItemStatus.MustHave, "Must");
+            AddPreview(config.Should, FilterItemStatus.ShouldHave, "Should");
         }
 
-        private FilterItem CreateFilterItemFromClause(
-            MotelyClause clause,
-            FilterItemStatus status,
-            string category,
-            SpriteService spriteService
-        )
+        private void AddPreview(IEnumerable<MotelyClause> clauses, FilterItemStatus status, string category)
         {
-            var value = clause.GetValueName() ?? "";
-            var typeName = clause.GetTypeName() ?? "";
-            var displayName = string.IsNullOrEmpty(value) ? typeName : value;
-            var item = new FilterItem
+            foreach (var clause in clauses)
             {
-                Name = displayName ?? "",
-                DisplayName = displayName ?? "",
-                Status = status,
-                Category = category,
-                Type = string.IsNullOrEmpty(typeName) ? "Joker" : typeName,
-                Value = value,
-                Edition = clause.GetEditionString() ?? "",
-                Seal = clause.GetSealString() ?? "",
-                Enhancement = clause.GetEnhancementString() ?? "",
-                Stickers = clause.GetStickerStrings()?.ToList(),
-                Score = clause.Score > 0 ? clause.Score : 1,
-                MinCount = clause.Min,
-            };
+                // An and/or has no card of its own; show what is in it.
+                if (clause.GetClauses() is { } children)
+                {
+                    AddPreview(children, status, category);
+                    continue;
+                }
 
-            // Fetch image based on type and name
-            item.ItemImage = spriteService.GetItemImage(item.Type, item.Name);
-
-            return item;
+                PreviewItems.Add(new FilterItem
+                {
+                    Name = clause.GetValueName() ?? "",
+                    DisplayName = CardFace.Name(clause),
+                    ItemImage = CardFace.Art(clause),
+                    Status = status,
+                    Category = category,
+                    Type = clause.GetTypeName() ?? "",
+                    Edition = clause.GetEditionString(),
+                    Seal = clause.GetSealString(),
+                    Enhancement = clause.GetEnhancementString(),
+                    Stickers = clause.GetStickerStrings()?.ToList(),
+                    Score = clause.Score,
+                    MinCount = clause.Min,
+                    Clause = clause,
+                });
+            }
         }
 
         /// <summary>

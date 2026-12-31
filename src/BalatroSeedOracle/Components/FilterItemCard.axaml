@@ -109,16 +109,18 @@
             </Grid>
         </Border>
 
-        <!-- Card name label: one line, scales down to fit instead of breaking mid-word -->
+        <!-- Card name: breaks only at spaces, onto a second line if long, and scales down to fit -->
         <Viewbox StretchDirection="DownOnly"
                  MaxWidth="71"
-                 MaxHeight="24"
+                 MaxHeight="36"
                  HorizontalAlignment="Center"
                  Margin="0,2,0,6">
             <TextBlock Text="{Binding DisplayName}"
                        FontFamily="{StaticResource BalatroFont}"
                        FontSize="18"
                        Foreground="{StaticResource White}"
+                       MaxWidth="96"
+                       TextWrapping="WrapWithOverflow"
                        TextAlignment="Center"/>
         </Viewbox>
     </StackPanel>

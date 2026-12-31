@@ -1,31 +1,40 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
              x:Class="BalatroSeedOracle.Components.ItemConfigPanel"
              x:DataType="vm:ItemConfigPanelViewModel">
 
-    <Border Background="{StaticResource ModalBackground}"
-            BorderBrush="{StaticResource ModalBorder}"
-            BorderThickness="0"
-            CornerRadius="8"
-            Padding="0">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.setting">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="Foreground" Value="{StaticResource Gold}"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{StaticResource VeryLightGrey}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="FontSize" Value="18"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{StaticResource ModalBackground}" CornerRadius="8">
         <Grid RowDefinitions="Auto,*,Auto">
-            <!-- Header -->
             <Border Grid.Row="0"
                     Background="{StaticResource DarkBackground}"
                     BorderThickness="0,0,0,2"
                     BorderBrush="{StaticResource ModalBorder}"
+                    CornerRadius="8,8,0,0"
                     Padding="12,8">
                 <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Grid.Column="0"
-                               Text="{Binding ItemName}"
-                               FontFamily="{StaticResource BalatroFont}"
-                               FontSize="16"
-                               Foreground="{StaticResource Gold}"
+                    <TextBlock Text="{Binding ItemName}"
+                               Classes="setting"
+                               TextWrapping="Wrap"
                                VerticalAlignment="Center"/>
                     <Button Grid.Column="1"
-                            Command="{Binding CloseCommand}"
+                            Command="{Binding CancelCommand}"
                             Background="Transparent"
                             BorderThickness="0"
                             Foreground="{StaticResource VeryLightGrey}"
@@ -34,7 +43,7 @@
                             Padding="0"
                             Cursor="Hand"
                             AutomationProperties.Name="Close">
-                        <PathIcon Data="{StaticResource CloseIconData}" Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        <PathIcon Data="{StaticResource CloseIconData}" Width="20" Height="20"/>
                         <Button.Styles>
                             <Style Selector="Button:pointerover">
                                 <Setter Property="Foreground" Value="{StaticResource White}"/>
@@ -44,195 +53,129 @@
                 </Grid>
             </Border>
 
-            <!-- Scrollable Configuration Area - SIMPLE AND COMPLETE -->
-            <ScrollViewer Grid.Row="1"
-                          VerticalScrollBarVisibility="Auto"
-                          Padding="12,8">
-                <StackPanel Spacing="8">
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="12,8">
+                <StackPanel Spacing="10" Margin="0,0,14,0">
 
-                    <!-- 2-COLUMN LAYOUT FOR COMPACTNESS -->
-                    <Grid ColumnDefinitions="*,8,*" RowDefinitions="Auto,6,Auto,6,Auto,6,Auto,6,Auto,6,Auto,6,Auto,6,Auto">
-
-                        <!-- LEFT COLUMN -->
-
-                        <!-- Label (Should items only) -->
-                        <StackPanel Grid.Column="0" Grid.Row="0" Spacing="2" IsVisible="{Binding IsLabelVisible}">
-                            <TextBlock Text="Label" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="e.g., 'Bram Neg'" FontSize="18" Height="24"/>
+                    <UniformGrid Rows="1" ColumnSpacing="12">
+                        <StackPanel Spacing="2" IsVisible="{Binding IsScored}">
+                            <TextBlock Text="Score" Classes="setting"/>
+                            <NumericUpDown x:Name="ScoreBox" Value="{Binding Score}" Minimum="-1000000" Maximum="1000000" FormatString="0" FontSize="18"/>
                         </StackPanel>
-
-                        <!-- Score (Should items only) -->
-                        <StackPanel Grid.Column="0" Grid.Row="2" Spacing="2" IsVisible="{Binding IsScoreVisible}">
-                            <TextBlock Text="Score" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <NumericUpDown Value="{Binding Score}" Minimum="1" Maximum="1000" FontSize="18" Height="24"/>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="At least this many" Classes="setting"/>
+                            <NumericUpDown Value="{Binding MinCount}" Minimum="1" Maximum="999" FormatString="0" FontSize="18"/>
                         </StackPanel>
+                    </UniformGrid>
 
-                        <!-- Min Count (Must items only) -->
-                        <StackPanel Grid.Column="0" Grid.Row="4" Spacing="2" IsVisible="{Binding IsMinCountVisible}">
-                            <TextBlock Text="Min Count" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <NumericUpDown Value="{Binding MinCount}" Minimum="1" Maximum="10" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <!-- Edition (Jokers + StandardCards) - YAML schema: ["Foil", "Holographic", "Polychrome", "Negative"] -->
-                        <StackPanel Grid.Column="0" Grid.Row="6" Spacing="2" IsVisible="{Binding IsEditionVisible}">
-                            <TextBlock Text="Edition" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <ComboBox SelectedItem="{Binding Edition}" FontSize="18" Height="24">
-                                <sys:String>None</sys:String>
-                                <sys:String>Foil</sys:String>
-                                <sys:String>Holographic</sys:String>
-                                <sys:String>Polychrome</sys:String>
-                                <sys:String>Negative</sys:String>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <!-- Stickers (Jokers only) -->
-                        <StackPanel Grid.Column="0" Grid.Row="8" Spacing="2" IsVisible="{Binding IsStickersVisible}">
-                            <TextBlock Text="Stickers" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <StackPanel>
-                                <CheckBox Content="Eternal" IsChecked="{Binding IsEternal}" FontSize="18" Margin="0,0,0,1"/>
-                                <CheckBox Content="Perishable" IsChecked="{Binding IsPerishable}" FontSize="18" Margin="0,0,0,1"/>
-                                <CheckBox Content="Rental" IsChecked="{Binding IsRental}" FontSize="18"/>
-                            </StackPanel>
-                        </StackPanel>
-
-                        <!-- RIGHT COLUMN -->
-
-                        <!-- Seal (StandardCards only) -->
-                        <StackPanel Grid.Column="2" Grid.Row="0" Spacing="2" IsVisible="{Binding IsSealVisible}">
-                            <TextBlock Text="Seal" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <ComboBox SelectedItem="{Binding Seal}" FontSize="18" Height="24">
-                                <sys:String>None</sys:String>
-                                <sys:String>Gold</sys:String>
-                                <sys:String>Red</sys:String>
-                                <sys:String>Blue</sys:String>
-                                <sys:String>Purple</sys:String>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <!-- Enhancement (StandardCards only) - YAML schema: ["Bonus", "Mult", "Wild", "Glass", "Steel", "Stone", "Lucky", "Gold"] -->
-                        <StackPanel Grid.Column="2" Grid.Row="2" Spacing="2" IsVisible="{Binding IsEnhancementVisible}">
-                            <TextBlock Text="Enhancement" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <ComboBox SelectedItem="{Binding Enhancement}" FontSize="18" Height="24">
-                                <sys:String>None</sys:String>
-                                <sys:String>Bonus</sys:String>
-                                <sys:String>Mult</sys:String>
-                                <sys:String>Wild</sys:String>
-                                <sys:String>Glass</sys:String>
-                                <sys:String>Steel</sys:String>
-                                <sys:String>Stone</sys:String>
-                                <sys:String>Lucky</sys:String>
-                                <sys:String>Gold</sys:String>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <!-- Rank (StandardCards only) -->
-                        <StackPanel Grid.Column="2" Grid.Row="4" Spacing="2" IsVisible="{Binding IsRankSuitVisible}">
-                            <TextBlock Text="Rank" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <ComboBox SelectedItem="{Binding Rank}" FontSize="18" Height="24">
-                                <sys:String>2</sys:String><sys:String>3</sys:String><sys:String>4</sys:String><sys:String>5</sys:String>
-                                <sys:String>6</sys:String><sys:String>7</sys:String><sys:String>8</sys:String><sys:String>9</sys:String>
-                                <sys:String>10</sys:String><sys:String>J</sys:String><sys:String>Q</sys:String><sys:String>K</sys:String><sys:String>A</sys:String>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <!-- Suit (StandardCards only) -->
-                        <StackPanel Grid.Column="2" Grid.Row="6" Spacing="2" IsVisible="{Binding IsRankSuitVisible}">
-                            <TextBlock Text="Suit" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <ComboBox SelectedItem="{Binding Suit}" FontSize="18" Height="24">
-                                <sys:String>Spades</sys:String>
-                                <sys:String>Hearts</sys:String>
-                                <sys:String>Diamonds</sys:String>
-                                <sys:String>Clubs</sys:String>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <!-- Special Properties for other YAML item types -->
-                        <StackPanel Grid.Column="0" Grid.Row="8" Spacing="2" IsVisible="{Binding IsTarotCardVisible}">
-                            <TextBlock Text="Tarot Special" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Tarot card special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Grid.Row="8" Spacing="2" IsVisible="{Binding IsPlanetCardVisible}">
-                            <TextBlock Text="Planet Special" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Planet card special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="0" Grid.Row="10" Spacing="2" IsVisible="{Binding IsSpectralCardVisible}">
-                            <TextBlock Text="Spectral Special" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Spectral card special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Grid.Row="10" Spacing="2" IsVisible="{Binding IsBossBlindVisible}">
-                            <TextBlock Text="Boss Blind Info" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Boss blind special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="0" Grid.Row="12" Spacing="2" IsVisible="{Binding IsVoucherVisible}">
-                            <TextBlock Text="Voucher Info" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Voucher special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Grid.Row="12" Spacing="2" IsVisible="{Binding IsTagVisible}">
-                            <TextBlock Text="Tag Info" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                            <TextBox Text="{Binding Label}" PlaceholderText="Tag special property" FontSize="18" Height="24"/>
-                        </StackPanel>
-
-                    </Grid>
-
-                    <!-- FULL-WIDTH SECTIONS BELOW -->
-
-                    <!-- Antes -->
                     <StackPanel Spacing="2">
-                        <TextBlock Text="Antes" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
+                        <TextBlock Text="Label" Classes="setting"/>
+                        <TextBox Text="{Binding Label}" PlaceholderText="Name for its results column"/>
+                    </StackPanel>
+
+                    <UniformGrid Rows="1" ColumnSpacing="12" IsVisible="{Binding HasRankAndSuit}">
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Rank" Classes="setting"/>
+                            <ComboBox ItemsSource="{Binding Ranks}" SelectedItem="{Binding Rank}"/>
+                        </StackPanel>
+                        <StackPanel Spacing="2">
+                            <TextBlock Text="Suit" Classes="setting"/>
+                            <ComboBox ItemsSource="{Binding Suits}" SelectedItem="{Binding Suit}"/>
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <UniformGrid Rows="1" ColumnSpacing="12">
+                        <StackPanel Spacing="2" IsVisible="{Binding HasEnhancement}">
+                            <TextBlock Text="Enhancement" Classes="setting"/>
+                            <ComboBox ItemsSource="{Binding Enhancements}" SelectedItem="{Binding Enhancement}"/>
+                        </StackPanel>
+                        <StackPanel Spacing="2" IsVisible="{Binding HasSeal}">
+                            <TextBlock Text="Seal" Classes="setting"/>
+                            <ComboBox ItemsSource="{Binding Seals}" SelectedItem="{Binding Seal}"/>
+                        </StackPanel>
+                    </UniformGrid>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasEdition}">
+                        <TextBlock Text="Edition" Classes="setting"/>
+                        <ComboBox ItemsSource="{Binding Editions}" SelectedItem="{Binding Edition}"/>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasStickers}">
+                        <TextBlock Text="Stickers" Classes="setting"/>
                         <WrapPanel>
-                            <CheckBox Content="All" IsChecked="{Binding AllAntesSelected}" FontSize="18" Margin="0,0,6,2"/>
-                            <CheckBox Content="1" IsChecked="{Binding Ante1Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="2" IsChecked="{Binding Ante2Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="3" IsChecked="{Binding Ante3Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="4" IsChecked="{Binding Ante4Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="5" IsChecked="{Binding Ante5Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="6" IsChecked="{Binding Ante6Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="7" IsChecked="{Binding Ante7Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
-                            <CheckBox Content="8" IsChecked="{Binding Ante8Selected}" FontSize="18" Margin="0,0,6,2" IsEnabled="{Binding !AllAntesSelected}"/>
+                            <CheckBox Content="Eternal" IsChecked="{Binding IsEternal}" Margin="0,0,12,0"/>
+                            <CheckBox Content="Perishable" IsChecked="{Binding IsPerishable}" Margin="0,0,12,0"/>
+                            <CheckBox Content="Rental" IsChecked="{Binding IsRental}"/>
                         </WrapPanel>
                     </StackPanel>
 
-                <!-- SOURCES -->
-                    <StackPanel Spacing="2" Margin="0,4,0,0">
-                        <TextBlock Text="Sources" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                        <StackPanel>
-                            <CheckBox Content="Shop" IsChecked="{Binding SourceShop}" FontSize="18" Margin="0,0,0,1"/>
-                            <CheckBox Content="Booster Packs" IsChecked="{Binding SourcePack}" FontSize="18" Margin="0,0,0,1"/>
-                            <CheckBox Content="Tags" IsChecked="{Binding SourceTag}" FontSize="18" Margin="0,0,0,1"/>
-                            <CheckBox Content="Vouchers" IsChecked="{Binding SourceVoucher}" FontSize="18"/>
+                    <StackPanel Spacing="2" IsVisible="{Binding HasAntes}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Antes" Classes="setting" VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="All 1-8" Classes="small-pill-button" Command="{Binding AllAntesCommand}"/>
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Antes}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NumberChoice">
+                                    <CheckBox Content="{Binding Number}" IsChecked="{Binding IsSelected}" MinWidth="0" Width="60"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="2" IsVisible="{Binding HasRolls}">
+                        <TextBlock Text="Rolls" Classes="setting"/>
+                        <TextBox Text="{Binding Rolls}"/>
+                        <TextBlock Text="Counted from 0. Write numbers and ranges, like 0-3, 5." Classes="hint"/>
+                    </StackPanel>
+
+                    <StackPanel Spacing="4" IsVisible="{Binding HasSources}">
+                        <TextBlock Text="Where to look" Classes="setting"/>
+                        <CheckBox IsChecked="{Binding UsesUsualSources}">
+                            <TextBlock Text="{Binding UsualSourcesText}" FontSize="18" TextWrapping="Wrap"/>
+                        </CheckBox>
+                        <StackPanel Spacing="4" IsVisible="{Binding !UsesUsualSources}">
+                            <UniformGrid Rows="1" ColumnSpacing="12">
+                                <StackPanel Spacing="2" IsVisible="{Binding HasShopSlots}">
+                                    <TextBlock Text="Shop slots" FontSize="18"/>
+                                    <TextBox Text="{Binding ShopSlots}" PlaceholderText="none"/>
+                                </StackPanel>
+                                <StackPanel Spacing="2" IsVisible="{Binding HasPacks}">
+                                    <TextBlock Text="Booster packs" FontSize="18"/>
+                                    <TextBox Text="{Binding Packs}" PlaceholderText="none"/>
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="Counted from 0. Write numbers and ranges, like 0-3, 5." Classes="hint"/>
+                            <TextBlock Text="{Binding OtherSources, StringFormat='Also, from the code: {0}'}"
+                                       Classes="hint"
+                                       IsVisible="{Binding OtherSources, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                         </StackPanel>
                     </StackPanel>
 
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- Footer Buttons -->
             <Border Grid.Row="2"
                     Background="{StaticResource DarkBackground}"
                     BorderThickness="0,2,0,0"
                     BorderBrush="{StaticResource ModalBorder}"
+                    CornerRadius="0,0,8,8"
                     Padding="12,8">
-                <Grid ColumnDefinitions="Auto,6,Auto">
-                    <Button Grid.Column="0"
-                            Content="Cancel"
-                            Command="{Binding CancelCommand}"
-                            Classes="btn-cancel"
-                            Height="32"
-                            FontSize="14"
-                            Width="100"/>
-                    <Button Grid.Column="2"
-                            Content="Apply"
-                            Command="{Binding ApplyCommand}"
-                            Classes="btn-blue"
-                            Height="32"
-                            FontSize="14"
-                            Width="100"/>
-                </Grid>
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding Error}"
+                               FontSize="18"
+                               Foreground="{StaticResource Red}"
+                               TextWrapping="Wrap"
+                               IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Cancel" Command="{Binding CancelCommand}" Classes="btn-cancel" Height="36" Width="110"/>
+                        <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="btn-blue" Height="36" Width="110"/>
+                    </StackPanel>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

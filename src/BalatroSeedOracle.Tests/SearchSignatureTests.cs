@@ -77,7 +77,7 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
     {
         var name = "bso-test-" + Guid.NewGuid().ToString("N");
         var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
-        var text = $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    antes: [1]\n";
+        var text = $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - joker: Blueprint\n    edition: Negative\n    antes: [1]\n"; // rare: found seeds would push the lines below out of the console
         File.WriteAllText(path, text);
         var signature = Sign(JamlConfig.FromJaml(text));
         var profile = new UserProfileService();

@@ -127,6 +127,19 @@ public static class JamlClauseExtensions
         return config.Must[0];
     }
 
+    private static readonly System.Reflection.MethodInfo MemberwiseCloneMethod =
+        typeof(object).GetMethod(
+            "MemberwiseClone",
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
+        )!;
+
+    /// <summary>
+    /// A copy to edit, so a loaded clause (or its sources) never changes under whoever else holds
+    /// it. Shallow is enough: edits replace values and arrays, never change them in place.
+    /// </summary>
+    public static T ShallowCopy<T>(this T original)
+        where T : class => (T)MemberwiseCloneMethod.Invoke(original, null)!;
+
     /// <summary>Scope the clause to the given antes (or roll indices for roll-scoped clauses).</summary>
     public static void SetAntes(this MotelyClause clause, int[] antes)
     {

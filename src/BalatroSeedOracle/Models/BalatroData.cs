@@ -227,8 +227,8 @@ namespace BalatroSeedOracle.Models
 
         public static readonly Dictionary<string, string> DeckDescriptions = new()
         {
-            { "Red", "+1 discards every round" },
-            { "Blue", "+1 hands every round" },
+            { "Red", "+1 discard every round" },
+            { "Blue", "+1 hand every round" },
             { "Yellow", "Start with extra $10" },
             { "Green", "$2 per remaining hand/discard\nEnd of round (no interest)" },
             { "Black", "+1 Joker slot\n-1 hand every round" },

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Avalonia.Data.Converters;
+using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using Motely;
 
@@ -65,15 +66,7 @@ namespace BalatroSeedOracle.Converters
             if (antes == null || antes.Count == 0)
                 return "Any";
 
-            try
-            {
-                var sorted = antes.Distinct().OrderBy(x => x).ToList();
-                return FormatAntesWithRanges(sorted);
-            }
-            catch
-            {
-                return string.Join(", ", antes);
-            }
+            return NumberList.Format(antes);
         }
 
         public object? ConvertBack(
@@ -84,47 +77,6 @@ namespace BalatroSeedOracle.Converters
         )
         {
             throw new NotSupportedException("One-way binding only");
-        }
-
-        private static string FormatAntesWithRanges(List<int> sorted)
-        {
-            if (sorted.Count == 0)
-                return "Any";
-            if (sorted.Count == 1)
-                return sorted[0].ToString();
-
-            var result = new List<string>();
-            int rangeStart = sorted[0];
-            int rangeEnd = sorted[0];
-
-            for (int i = 1; i < sorted.Count; i++)
-            {
-                if (sorted[i] == rangeEnd + 1)
-                {
-                    // Continue the range
-                    rangeEnd = sorted[i];
-                }
-                else
-                {
-                    // End the current range and start a new one
-                    result.Add(FormatRange(rangeStart, rangeEnd));
-                    rangeStart = sorted[i];
-                    rangeEnd = sorted[i];
-                }
-            }
-
-            // Add the last range
-            result.Add(FormatRange(rangeStart, rangeEnd));
-
-            return string.Join(", ", result);
-        }
-
-        private static string FormatRange(int start, int end)
-        {
-            if (start == end)
-                return start.ToString();
-            else
-                return $"{start}-{end}";
         }
     }
 

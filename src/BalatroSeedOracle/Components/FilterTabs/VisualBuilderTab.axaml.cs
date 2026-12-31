@@ -1336,32 +1336,24 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 return;
             }
 
-            // Create new ItemConfigPanelViewModel with cleaner expander-based UI
+            // An empty and/or, or the Banned Items tray, has nothing to set.
+            if (ViewModels.FiltersModalViewModel.ClauseFor(item) is not { } clause)
+                return;
+
             var popupViewModel = new ViewModels.ItemConfigPanelViewModel(
                 item,
-                onApply: () =>
-                {
-                    // Trigger auto-save when config changes
-                    vm.TriggerAutoSave();
-                    DebugLogger.Log("ItemConfig", $"Configuration applied for {item.DisplayName}");
-                },
+                clause,
+                isScored: !Holds(vm.SelectedMust, item),
+                onApply: vm.TriggerAutoSave,
                 onClose: () =>
                 {
                     PopupOverlay.IsVisible = false;
                     PopupContent.Content = null;
                 }
             );
-
-            // Create the View
             var configPanel = new Components.ItemConfigPanel { DataContext = popupViewModel };
-
-            // Set preview content
             if (ItemPreviewContent != null)
-            {
-                // Create a NEW FilterItemCard but bind it to the ORIGINAL item
-                // This allows real-time updates as the user interacts with the config panel
-                ItemPreviewContent.Content = new Components.FilterItemCard { DataContext = item };
-            }
+                ItemPreviewContent.Content = new Components.FilterItemCard { DataContext = popupViewModel.Preview };
 
             // Show the overlay with the popup
             PopupContent.Content = configPanel;
@@ -1369,6 +1361,10 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
             DebugLogger.Log("ItemConfig", $"Opened configuration panel for {item.DisplayName}");
         }
+
+        /// <summary>Whether a zone holds the card, itself or inside an and/or.</summary>
+        private static bool Holds(IEnumerable<Models.FilterItem> zone, Models.FilterItem item) =>
+            zone.Any(card => card == item || (card is Models.FilterOperatorItem group && Holds(group.Children, item)));
 
         /// <summary>
         /// Handle clicks on the overlay background (dismiss popup)
@@ -1809,14 +1805,7 @@ namespace BalatroSeedOracle.Components.FilterTabs
                 Score = source.Score,
                 MinCount = source.MinCount,
                 Antes = source.Antes != null ? (int[])source.Antes.Clone() : null,
-                ShopSlots = source.ShopSlots != null ? (int[])source.ShopSlots.Clone() : null,
-                PackPositions =
-                    source.PackPositions != null ? (int[])source.PackPositions.Clone() : null,
-                Sources = source.Sources != null ? (string[])source.Sources.Clone() : null,
                 Edition = source.Edition,
-                IncludeBoosterPacks = source.IncludeBoosterPacks,
-                IncludeShopStream = source.IncludeShopStream,
-                IncludeSkipTags = source.IncludeSkipTags,
                 Rank = source.Rank,
                 Suit = source.Suit,
                 Enhancement = source.Enhancement,

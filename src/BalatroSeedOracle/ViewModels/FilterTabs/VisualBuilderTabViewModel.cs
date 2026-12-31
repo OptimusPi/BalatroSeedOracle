@@ -1549,7 +1549,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     foreach (var tarotName in BalatroData.TarotCards.Keys)
                     {
                         // Skip old wildcard entries - we have Wildcard_ prefixed ones now
-                        if (tarotName == "any" || tarotName == "*")
+                        if (tarotName is "any" or "*" or "anytarot")
                             continue;
 
                         var item = new FilterItem

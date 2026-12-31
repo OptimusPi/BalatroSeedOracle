@@ -417,12 +417,8 @@ namespace BalatroSeedOracle.ViewModels
             // Tab order: 0=Build Filter, 1=Deck/Stake, 2=YAML Editor, 3=Validate Filter
             switch (value)
             {
-                case 0: // Entering Visual Builder - refresh from state
-                    if (VisualBuilderTab is FilterTabs.VisualBuilderTabViewModel visualVm)
-                    {
-                        visualVm.LoadFromParentCollections();
-                    }
-                    break;
+                // The builder (0) keeps its own cards, and loading code refills it. Refilling it
+                // here would bring back older copies, without what was set on the cards since.
                 case 2: // Entering YAML Editor - regenerate from state
                     if (YAMLEditorTab is FilterTabs.JamlEditorTabViewModel yamlVm)
                     {
@@ -558,7 +554,7 @@ namespace BalatroSeedOracle.ViewModels
             return config;
         }
 
-        // ConvertFilterItemToClause returns null for BannedItems operators by design,
+        // ClauseFor returns null for BannedItems operators by design,
         // so they're skipped here and surfaced via AppendBannedItemsAsMustNot.
         private void AppendVisualClauses(
             IEnumerable<Models.FilterItem> source,
@@ -572,7 +568,7 @@ namespace BalatroSeedOracle.ViewModels
                     $"Processing item: Name={filterItem.Name}, Type={filterItem.Type}, ActualType={filterItem.GetType().Name}"
                 );
 
-                var clause = ConvertFilterItemToClause(filterItem);
+                var clause = ClauseFor(filterItem);
                 if (clause is null)
                 {
                     BsoLogger.LogError(
@@ -605,14 +601,18 @@ namespace BalatroSeedOracle.ViewModels
 
                 foreach (var child in op.Children)
                 {
-                    var clause = ConvertFilterItemToClause(child);
+                    var clause = ClauseFor(child);
                     if (clause is not null)
                         mustNot.Add(clause);
                 }
             }
         }
 
-        private MotelyClause? ConvertFilterItemToClause(Models.FilterItem filterItem)
+        /// <summary>
+        /// The engine clause a builder card saves as; null for an and/or with nothing in it and
+        /// for the Banned Items tray, whose cards go to mustNot.
+        /// </summary>
+        public static MotelyClause? ClauseFor(Models.FilterItem filterItem)
         {
             // An item loaded from a filter emits the clause it was loaded from, so everything the
             // builder doesn't show (antes, sources, score, min/max, label, …) survives; only what
@@ -620,11 +620,11 @@ namespace BalatroSeedOracle.ViewModels
             // now stand in the builder (each emitting its own clause the same way).
             if (filterItem.Clause is { } loadedClause)
             {
-                var copy = ShallowCopy(loadedClause);
+                var copy = loadedClause.ShallowCopy();
                 if (copy is LogicClause loadedLogic && filterItem is Models.FilterOperatorItem loadedOperator)
                 {
                     loadedLogic.Clauses = loadedOperator
-                        .Children.Select(ConvertFilterItemToClause)
+                        .Children.Select(ClauseFor)
                         .OfType<MotelyClause>()
                         .ToArray();
                 }
@@ -647,7 +647,7 @@ namespace BalatroSeedOracle.ViewModels
                 var children = new List<MotelyClause>();
                 foreach (var child in operatorItem.Children)
                 {
-                    var childClause = ConvertFilterItemToClause(child);
+                    var childClause = ClauseFor(child);
                     if (childClause is not null)
                         children.Add(childClause);
                 }
@@ -671,6 +671,12 @@ namespace BalatroSeedOracle.ViewModels
                 clauseType = JamlClauseExtensions.WildcardClauseType(filterItem.Name) ?? filterItem.Type;
                 clauseValue = "any";
             }
+            // The shelf's playing cards ("Mult_10_Hearts") are named by their parts, set below.
+            var isPlayingCard =
+                filterItem.Type is "StandardCard" or "PlayingCard"
+                && (filterItem.Rank ?? filterItem.Suit ?? filterItem.Enhancement) is not null;
+            if (isPlayingCard)
+                clauseValue = "any";
 
             var clause = JamlClauseExtensions.CreateClauseForDiscriminator(clauseType, clauseValue);
 
@@ -689,30 +695,18 @@ namespace BalatroSeedOracle.ViewModels
             if (filterItem.Stickers?.Any() == true)
                 clause.SetStickerStrings(filterItem.Stickers.ToArray());
 
-            if (filterItem.Type == "PlayingCard" || filterItem.Category == "PlayingCards")
+            if (isPlayingCard && clause is StandardCardClause card)
             {
-                if (!string.IsNullOrEmpty(filterItem.Seal) && filterItem.Seal != "None")
-                    clause.SetSealString(filterItem.Seal);
-                if (!string.IsNullOrEmpty(filterItem.Enhancement) && filterItem.Enhancement != "None")
-                    clause.SetEnhancementString(filterItem.Enhancement);
+                card.Rank = PlayingCardNames.ParseRank(filterItem.Rank);
+                card.Suit = PlayingCardNames.ParseSuit(filterItem.Suit);
             }
+            if (!string.IsNullOrEmpty(filterItem.Seal) && filterItem.Seal != "None")
+                clause.SetSealString(filterItem.Seal);
+            if (!string.IsNullOrEmpty(filterItem.Enhancement) && filterItem.Enhancement != "None")
+                clause.SetEnhancementString(filterItem.Enhancement);
 
             return clause;
         }
-
-        private static readonly System.Reflection.MethodInfo MemberwiseCloneMethod =
-            typeof(object).GetMethod(
-                "MemberwiseClone",
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic
-            )!;
-
-        /// <summary>
-        /// A copy of the clause to emit, so building never changes the loaded clause (the builder
-        /// item and <see cref="LoadedConfig"/> keep it). Shallow is enough: the edits below replace
-        /// values and arrays, never change them in place.
-        /// </summary>
-        private static MotelyClause ShallowCopy(MotelyClause clause) =>
-            (MotelyClause)MemberwiseCloneMethod.Invoke(clause, null)!;
 
         /// <summary>
         /// Apply to a loaded clause what the builder set on its item: an edition, stickers, seal,
@@ -887,6 +881,12 @@ namespace BalatroSeedOracle.ViewModels
                 Enhancement = clause.GetEnhancementString(),
                 Clause = clause,
             };
+
+            if (clause is StandardCardClause playingCard)
+            {
+                itemConfig.Rank = playingCard.Rank is { } rank ? PlayingCardNames.Label(rank) : null;
+                itemConfig.Suit = playingCard.Suit?.ToString();
+            }
 
             if (normalizedType == "SoulJoker")
             {
@@ -1110,6 +1110,8 @@ namespace BalatroSeedOracle.ViewModels
                 Stickers = itemConfig.Stickers is { Count: > 0 } ? new List<string>(itemConfig.Stickers) : null,
                 Seal = itemConfig.Seal,
                 Enhancement = itemConfig.Enhancement,
+                Rank = itemConfig.Rank,
+                Suit = itemConfig.Suit,
                 Antes = itemConfig.Antes is { Count: > 0 } ? itemConfig.Antes.ToArray() : null,
                 Label = itemConfig.Label,
                 Score = itemConfig.Score,
@@ -1118,6 +1120,13 @@ namespace BalatroSeedOracle.ViewModels
 
             try
             {
+                if (itemConfig.Clause is { } clause)
+                {
+                    filterItem.DisplayName = CardFace.Name(clause);
+                    filterItem.ItemImage = CardFace.Art(clause);
+                    return filterItem;
+                }
+
                 filterItem.DisplayName = BalatroData.GetDisplayNameFromSprite(itemConfig.ItemName);
                 var spriteService = SpriteService.Instance;
                 // Get appropriate sprite image based on type
@@ -1134,7 +1143,9 @@ namespace BalatroSeedOracle.ViewModels
                     "PlayingCard" or "StandardCard" => spriteService.GetPlayingCardImage(
                         string.IsNullOrWhiteSpace(itemConfig.Suit) ? "Spades" : itemConfig.Suit,
                         string.IsNullOrWhiteSpace(itemConfig.Rank) ? "10" : itemConfig.Rank,
-                        itemConfig.Enhancement
+                        itemConfig.Enhancement,
+                        itemConfig.Seal,
+                        edition
                     ),
                     _ => null,
                 };
@@ -1205,7 +1216,8 @@ namespace BalatroSeedOracle.ViewModels
                 "operator" => "Operator",
                 "playingcard" => "PlayingCard",
                 "standardcard" => "StandardCard",
-                _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(lower),
+                // Event keys and the like: "luckyMoney" is the "LuckyMoney" type.
+                _ => char.ToUpperInvariant(cleaned[0]) + cleaned[1..],
             };
         }
     }

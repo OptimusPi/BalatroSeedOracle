@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -154,7 +155,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("eternal"))
+                if (Stickers == null || !Stickers.Contains("eternal", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("eternal");
             }
@@ -164,7 +165,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("perishable"))
+                if (Stickers == null || !Stickers.Contains("perishable", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("perishable");
             }
@@ -174,7 +175,7 @@ namespace BalatroSeedOracle.Models
         {
             get
             {
-                if (Stickers == null || !Stickers.Contains("rental"))
+                if (Stickers == null || !Stickers.Contains("rental", StringComparer.OrdinalIgnoreCase))
                     return null;
                 return Services.SpriteService.Instance.GetStickerImage("rental");
             }
@@ -318,8 +319,6 @@ namespace BalatroSeedOracle.Models
         }
 
         public int[]? Antes { get; set; }
-        public int[]? ShopSlots { get; set; }
-        public int[]? PackPositions { get; set; }
 
         private string? _edition;
         public string? Edition
@@ -347,12 +346,6 @@ namespace BalatroSeedOracle.Models
                 }
             }
         }
-        public bool IncludeBoosterPacks { get; set; }
-        public bool IncludeShopStream { get; set; }
-        public bool IncludeSkipTags { get; set; }
-
-        // YAML sources array - according to schema: "shop", "pack", "tag", "voucher"
-        public string[]? Sources { get; set; }
 
         // Playing card properties
         private string? _rank;

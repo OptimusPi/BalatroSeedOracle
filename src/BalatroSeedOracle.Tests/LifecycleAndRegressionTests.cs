@@ -107,16 +107,10 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 Suit = "Spades",
                 Enhancement = "Steel",
                 Seal = "Red",
-                IncludeBoosterPacks = false,
-                IncludeShopStream = true,
-                IncludeSkipTags = true,
                 Status = FilterItemStatus.ShouldHave,
                 IsFavorite = true,
                 Score = 25,
                 MinCount = 2,
-                ShopSlots = new[] { 0, 1 },
-                PackPositions = new[] { 2 },
-                Sources = new[] { "shop", "pack" },
                 IsDebuffed = true,
                 IsInvertedFilter = true,
                 IsInBannedItemsTray = true,
@@ -140,19 +134,10 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(source.Suit, clone.Suit);
             Assert.Equal(source.Enhancement, clone.Enhancement);
             Assert.Equal(source.Seal, clone.Seal);
-            Assert.Equal(source.IncludeBoosterPacks, clone.IncludeBoosterPacks);
-            Assert.Equal(source.IncludeShopStream, clone.IncludeShopStream);
-            Assert.Equal(source.IncludeSkipTags, clone.IncludeSkipTags);
             Assert.Equal(source.Status, clone.Status);
             Assert.Equal(source.IsFavorite, clone.IsFavorite);
             Assert.Equal(source.Score, clone.Score);
             Assert.Equal(source.MinCount, clone.MinCount);
-            Assert.Equal(source.ShopSlots, clone.ShopSlots);
-            Assert.NotSame(source.ShopSlots, clone.ShopSlots);
-            Assert.Equal(source.PackPositions, clone.PackPositions);
-            Assert.NotSame(source.PackPositions, clone.PackPositions);
-            Assert.Equal(source.Sources, clone.Sources);
-            Assert.NotSame(source.Sources, clone.Sources);
             Assert.Equal(source.IsDebuffed, clone.IsDebuffed);
             Assert.Equal(source.IsInvertedFilter, clone.IsInvertedFilter);
             Assert.Equal(source.IsInBannedItemsTray, clone.IsInBannedItemsTray);

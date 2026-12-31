@@ -81,8 +81,16 @@ public static class JamlConfigText
         var node = new JsonObject();
         var valueProperty = FilterVocabulary.ValuePropertyFor(key);
         var value = valueProperty?.GetValue(clause);
+        // A whole playing card is its name (`standardCard: KingOfClubs`), not a rank and a suit.
+        var wholeCard = clause switch
+        {
+            StandardCardClause card => WholeCard(card.Rank, card.Suit),
+            StartingDrawClause draw => WholeCard(draw.Rank, draw.Suit),
+            _ => null,
+        };
         node[key] = value switch
         {
+            _ when wholeCard is not null => wholeCard,
             // Event clauses: the key holds the roll list (which is also the plain rolls property).
             JamlEventRolls rolls => new JsonArray(rolls.Rolls.Select(r => (JsonNode)r).ToArray()),
             // Names: one reads as a scalar; none (or a write-only slot key) is the category "any".
@@ -98,9 +106,14 @@ public static class JamlConfigText
             property != valueProperty
             && !FilterVocabulary.IsDiscriminator(Camel(property.Name))
             && property.PropertyType != typeof(JamlEventRolls)
-            && !(value is JamlEventRolls && property.Name == "Rolls"));
+            && !(value is JamlEventRolls && property.Name == "Rolls")
+            // Said by the key already.
+            && !(property.Name is "Card" or "Rank" or "Suit" && (wholeCard is not null || clause is ErraticRankClause or ErraticSuitClause)));
         return node;
     }
+
+    private static string? WholeCard(MotelyStandardcardRank? rank, MotelyStandardcardSuit? suit) =>
+        rank is not null && suit is not null ? $"{rank}Of{suit}" : null;
 
     /// <summary>
     /// Add the bindable properties of <paramref name="instance"/> to <paramref name="map"/>,
@@ -178,6 +191,6 @@ public static class JamlConfigText
 
     private static string EnumName(Enum value) => Enum.GetName(value.GetType(), value) ?? value.ToString();
 
-    private static string Camel(string name) =>
+    public static string Camel(string name) =>
         name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name[1..];
 }

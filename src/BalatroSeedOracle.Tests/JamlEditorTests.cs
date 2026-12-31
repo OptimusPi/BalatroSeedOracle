@@ -376,6 +376,20 @@ public class JamlConfigTextTests
         Assert.DoesNotContain("id:", text);
     }
 
+    [Theory]
+    [InlineData("standardCard: KingOfClubs", "standardCard: KingOfClubs")]
+    [InlineData("standardCard: any\n    rank: Ten\n    suit: Hearts", "standardCard: TenOfHearts")]
+    [InlineData("standardCard: any\n    rank: Ten", "standardCard: any\n    rank: Ten")]
+    [InlineData("startingDraw: AceOfSpades", "startingDraw: AceOfSpades")]
+    [InlineData("erraticRank: Ten", "erraticRank: Ten")]
+    [InlineData("erraticSuit: Hearts", "erraticSuit: Hearts")]
+    public void WritesACardOnce(string clause, string expected)
+    {
+        var text = JamlConfigText.ToJaml(JamlConfigLoader.FromJaml($"must:\n  - {clause}\n")).ReplaceLineEndings("\n");
+        Assert.Contains($"must:\n  - {expected}\nshould:", text);
+        Assert.Equal(text, JamlConfigText.ToJaml(JamlConfigLoader.FromJaml(text)).ReplaceLineEndings("\n"));
+    }
+
     [Fact]
     public void PreservesDateCreated_AndNonEmptyId()
     {
