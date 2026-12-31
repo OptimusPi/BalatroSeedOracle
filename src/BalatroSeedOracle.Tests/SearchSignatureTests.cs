@@ -242,6 +242,100 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
         }
     }
 
+    [Fact]
+    public void ProgressIsSavedForTheSearchThatRuns_NotForWhatIsChosenByNow()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        File.WriteAllText(path, $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - joker: Blueprint\n    edition: Negative\n    antes: [1]\n");
+        var profile = new UserProfileService();
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(profile);
+                var loading = vm.LoadFilterAsync(path);
+                Pump(() => loading.IsCompleted);
+                vm.SelectedDeckIndex = Array.IndexOf(vm.DeckDisplayValues, "Ghost");
+                vm.MinScore = 7;
+                vm.StartSearchCommand.Execute(null);
+                for (var tries = 0; tries < 20 && profile.GetSearchState() is null; tries++)
+                    Pump(() => profile.GetSearchState() is not null);
+                vm.SelectedDeckIndex = Array.IndexOf(vm.DeckDisplayValues, "Plasma");
+                vm.SelectedStakeIndex = Array.IndexOf(vm.StakeDisplayValues, "Gold");
+                vm.MinScore = 9;
+                vm.StopSearchCommand.Execute(null);
+
+                var saved = profile.GetSearchState();
+                Assert.NotNull(saved);
+                Assert.Equal(("Ghost", "White", 7), (saved.Deck, saved.Stake, saved.MinScore));
+                return 0;
+            });
+        }
+        finally
+        {
+            profile.ClearSearchState();
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ASearchThatFails_SaysSo_AndCanBeStartedAgain(bool whileRunning) =>
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var profile = new UserProfileService();
+            using var vm = new SearchModalViewModel(profile);
+            vm.LoadedConfig = Filter("fails", "Blueprint");
+            if (whileRunning)
+            {
+                // A worker thread of the engine threw: its task ends with that.
+                const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var broken = System.Reflection.DispatchProxy.Create<IMotelySearch, BrokenSearch>();
+                typeof(SearchModalViewModel).GetField("_search", hidden)!.SetValue(vm, broken);
+                vm.IsSearching = true;
+                typeof(SearchModalViewModel).GetMethod("TrackSearchCompletionAsync", hidden)!.Invoke(vm, [broken, CancellationToken.None]);
+            }
+            else
+            {
+                // Damaged saved progress: the engine refuses a batch below 0.
+                vm.CurrentFilterPath = "fails.yaml";
+                profile.SaveSearchState(new SearchResumeState { ConfigPath = "fails.yaml", Signature = Sign(vm.LoadedConfig), LastCompletedBatch = ulong.MaxValue });
+                vm.ContinueFromLast = true;
+                vm.StartSearchCommand.Execute(null);
+                profile.ClearSearchState();
+            }
+            Pump(() => !vm.IsSearching);
+            Assert.False(vm.IsSearching);
+            Assert.True(vm.WasStopped);
+            Assert.True(vm.StartSearchCommand.CanExecute(null));
+            Thread.Sleep(150);
+            vm.StopSearchCommand.Execute(null); // brings the console up to date
+            Assert.Contains("The search failed: ", vm.ConsoleText);
+            return 0;
+        });
+
+    public class BrokenSearch : System.Reflection.DispatchProxy
+    {
+        protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) =>
+            method!.ReturnType == typeof(Task) ? Task.FromException(new InvalidOperationException("broken"))
+            : method.ReturnType is { IsValueType: true } type && type != typeof(void) ? Activator.CreateInstance(type)
+            : null;
+    }
+
+    [Theory]
+    [InlineData(999, "999")]
+    [InlineData(45_000, "45K")]
+    [InlineData(12_000_000, "12M")]
+    [InlineData(12_345_000_000, "12.35B")]
+    [InlineData(2_318_107_019_761, "2.32T")]
+    public void LargeSeedCounts_FitTheirBox(long count, string text) =>
+        Assert.Equal(text, SearchModalViewModel.FormatSeedsCount(count));
+
     [Theory]
     [InlineData(59, "00:00:59")]
     [InlineData(86_399, "23:59:59")]

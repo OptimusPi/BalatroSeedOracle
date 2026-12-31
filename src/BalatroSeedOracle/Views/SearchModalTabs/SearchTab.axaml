@@ -142,7 +142,8 @@
                     Classes="modal-content-box"
                     Margin="0,0,6,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Spacing="0">
+                    <!-- A running search keeps what it was started with. -->
+                    <StackPanel Spacing="0" IsEnabled="{Binding !IsSearching}">
 
                         <!-- Active Filter Display -->
                         <StackPanel Margin="0,0,0,8">
@@ -338,6 +339,7 @@
                             <controls:SpinnerControl Name="MinScoreSpinner"
                                                     Label="Min Score"
                                                     SpinnerType="min-score"
+                                                    IsEnabled="{Binding !IsSearching}"
                                                     Value="{Binding MinScore}"
                                                     Minimum="-1"
                                                     Maximum="999999"

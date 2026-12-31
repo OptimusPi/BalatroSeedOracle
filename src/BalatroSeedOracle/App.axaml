@@ -419,7 +419,16 @@
             <Setter Property="FontSize" Value="18" />
         </Style>
 
-        <Style Selector="CheckBox:not(:disabled) /template/ Border#NormalRectangle">
+        <!-- Off limits: the same, dimmed. The theme's own colors are for light backgrounds. -->
+        <Style Selector="CheckBox:disabled">
+            <Setter Property="Opacity" Value="0.6" />
+        </Style>
+        <Style Selector="CheckBox:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{StaticResource White}" />
+        </Style>
+
+        <!-- Both states by name: a rule with no state in it loses to the theme's own. -->
+        <Style Selector="CheckBox:not(:disabled) /template/ Border#NormalRectangle, CheckBox:disabled /template/ Border#NormalRectangle">
             <Setter Property="Background" Value="{StaticResource DarkBackground}" />
             <Setter Property="BorderBrush" Value="{StaticResource ModalBorder}" />
             <Setter Property="BorderThickness" Value="2" />

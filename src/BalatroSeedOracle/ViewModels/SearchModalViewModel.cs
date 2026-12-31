@@ -622,7 +622,6 @@ namespace BalatroSeedOracle.ViewModels
             AddConsoleMessage($"Search mode: {SearchModeDisplayValues[(int)SelectedSearchMode]}");
 
             string[]? seedList = null;
-            var resumes = false;
             if (SelectedSearchMode == SearchMode.SingleSeed)
             {
                 if (!Motely.CliSearchMode.TryNormalizeSeed(SeedInput.Trim(), out var seed) || seed.Length == 0)
@@ -639,6 +638,25 @@ namespace BalatroSeedOracle.ViewModels
                     return Task.CompletedTask;
             }
 
+            try
+            {
+                RunSearch(LoadedConfig, seedList);
+            }
+            catch (Exception ex)
+            {
+                SearchFailed(ex);
+            }
+            return Task.CompletedTask;
+        }
+
+        /// <summary>Start the engine on these seeds, or on all of them. Throws when it won't start.</summary>
+        private void RunSearch(JamlConfig config, string[]? seedList)
+        {
+            // One that finished is still here; its progress isn't this one's.
+            _search?.Dispose();
+            _search = null;
+
+            var resumes = false;
             _runningMode = SelectedSearchMode;
             WasStopped = false;
             _liveResults.ForgetBest();
@@ -654,15 +672,16 @@ namespace BalatroSeedOracle.ViewModels
 
             // Direct engine call: JamlConfig → plan (tally metadata) + settings (search).
             var engineCutoff = EngineCutoff;
-            var plan = MotelySearchBuilder.CreatePlan(LoadedConfig, engineCutoff);
+            var plan = MotelySearchBuilder.CreatePlan(config, engineCutoff);
             _tallyLabels = plan.TallyLabels.ToArray();
 
-            var settings = MotelySearchBuilder.CreateSettings(LoadedConfig, engineCutoff);
+            var settings = MotelySearchBuilder.CreateSettings(config, engineCutoff);
 
-            var (deck, stake) = DeckAndStakeOf(LoadedConfig);
+            var (deck, stake) = DeckAndStakeOf(config);
             settings = settings.WithDeck(deck).WithStake(stake);
             _searchedWith = (deck, stake);
-            _searchSignature = SignatureOf(LoadedConfig);
+            _searchedMinScore = MinScore;
+            _searchSignature = SignatureOf(config);
 
             settings = settings.WithThreadCount(ThreadsUsed);
             AddConsoleMessage($"Thread count: {ThreadsUsed}");
@@ -746,7 +765,7 @@ namespace BalatroSeedOracle.ViewModels
             // (This used to be a fresh Guid per Start, which forked the lake and left
             // orphan desktop icons for what was really one search.)
             _currentSearchId = SanitizeFilterId(
-                LoadedConfig?.Name
+                config.Name
                     ?? (string.IsNullOrWhiteSpace(CurrentFilterPath)
                         ? null
                         : Path.GetFileNameWithoutExtension(CurrentFilterPath))
@@ -780,7 +799,6 @@ namespace BalatroSeedOracle.ViewModels
             ConfigureSearchTransition();
 
             _searchCompletionTask = TrackSearchCompletionAsync(_search, _searchCts.Token);
-            return Task.CompletedTask;
         }
 
         /// <summary>The seeds of the chosen word list, or null with the reason in the console.</summary>
@@ -819,6 +837,7 @@ namespace BalatroSeedOracle.ViewModels
         )
         {
             bool stopped = false;
+            Exception? error = null;
             try
             {
                 await search.WaitForCompletionAsync(token);
@@ -828,14 +847,46 @@ namespace BalatroSeedOracle.ViewModels
                 // User stop — treat as completion.
                 stopped = true;
             }
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnSearchFinished(search, stopped));
+            catch (Exception ex)
+            {
+                error = ex;
+            }
+            Avalonia.Threading.Dispatcher.UIThread.Post(() => OnSearchFinished(search, stopped, error));
         }
 
-        private void OnSearchFinished(Motely.IMotelySearch search, bool stopped)
+        /// <summary>The search couldn't start, or broke off. What it found and saved so far stays.</summary>
+        private void SearchFailed(Exception error)
+        {
+            BsoLogger.LogError("SearchModalViewModel", $"Search failed: {error}");
+            AddConsoleMessage($"The search failed: {error.Message}");
+
+            _searchCts?.Cancel();
+            _search?.Dispose();
+            _search = null;
+            _resultSink?.Dispose();
+            _resultSink = null;
+            WasStopped = true;
+            IsSearching = false;
+
+            MinimizeToDesktopCommand.NotifyCanExecuteChanged();
+            OnPropertyChanged(nameof(CanMinimizeToDesktopVisible));
+            ActiveSearchTransition = null;
+            RefreshSavedProgress();
+        }
+
+        private void OnSearchFinished(Motely.IMotelySearch search, bool stopped, Exception? error)
         {
             // Stopped and started again before this arrived: the new search is still running.
             if (_search is not null && _search != search)
                 return;
+
+            if (error is not null)
+            {
+                // Null: it was stopped before this arrived.
+                if (_search is not null)
+                    SearchFailed(error);
+                return;
+            }
 
             IsSearching = false;
 
@@ -1367,6 +1418,8 @@ namespace BalatroSeedOracle.ViewModels
             return true;
         }
 
+        private int _searchedMinScore = -1;
+
         private void SaveResumeState(long resumeBatch, long totalBatchCount)
         {
             if (string.IsNullOrEmpty(CurrentFilterPath))
@@ -1381,9 +1434,10 @@ namespace BalatroSeedOracle.ViewModels
                     EndBatch = ulong.MaxValue,
                     BatchSize = 3,
                     ThreadCount = ThreadCount,
-                    MinScore = MinScore,
-                    Deck = DeckSelection,
-                    Stake = StakeSelection,
+                    // What it searches with, not what is chosen by now: a search is found again by these.
+                    MinScore = _searchedMinScore,
+                    Deck = SearchedWith.Deck.ToString(),
+                    Stake = SearchedWith.Stake.ToString(),
                     LastActiveTime = DateTime.UtcNow,
                     TotalBatches = (ulong)Math.Max(0, totalBatchCount),
                 }
@@ -1483,9 +1537,6 @@ namespace BalatroSeedOracle.ViewModels
             TabItems.Add(new TabItemViewModel("Results"));
         }
 
-        /// <summary>
-        /// Format seed speed with K/M abbreviations (no decimals)
-        /// </summary>
         /// <summary>"05:12:30", or "3d 05:12" from a day up.</summary>
         public static string FormatDuration(TimeSpan time) =>
             time.TotalDays >= 1 ? $"{(int)time.TotalDays:N0}d {time:hh\\:mm}" : time.ToString(@"hh\:mm\:ss");
@@ -1506,9 +1557,17 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        private static string FormatSeedsCount(long count)
+        public static string FormatSeedsCount(long count)
         {
-            if (count >= 1_000_000)
+            if (count >= 1_000_000_000_000)
+            {
+                return $"{count / 1e12:0.##}T";
+            }
+            else if (count >= 1_000_000_000)
+            {
+                return $"{count / 1e9:0.##}B";
+            }
+            else if (count >= 1_000_000)
             {
                 return $"{count / 1_000_000.0:0}M";
             }
