@@ -8,7 +8,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
-using BalatroSeedOracle.Extensions;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using BalatroSeedOracle.Services;
@@ -106,12 +105,7 @@ namespace BalatroSeedOracle.ViewModels
         [NotifyPropertyChangedFor(nameof(FoundCount))]
         private MotelyProgress? _latestProgress;
 
-        /// <summary>
-        /// Optional: Active shader transition driven by search progress.
-        /// When set, search progress (0-100%) will drive shader LERP between Start/End parameters.
-        /// User can design custom transitions (e.g., dark red → bright blue as search progresses).
-        /// </summary>
-        public Models.VisualizerPresetTransition? ActiveSearchTransition { get; set; }
+        private (ShaderParameters Before, ShaderParameters From, ShaderParameters To)? _backgroundFade;
 
         // PROPER MVVM: Tab visibility controlled by ViewModel, not code-behind
 
@@ -818,7 +812,7 @@ namespace BalatroSeedOracle.ViewModels
             BsoLogger.Log("SearchModalViewModel", $"Search started with ID: {_currentSearchId}");
 
             // Configure search transition (if enabled by user)
-            ConfigureSearchTransition();
+            StartBackgroundFade();
 
             _searchCompletionTask = TrackSearchCompletionAsync(_search, _searchCts.Token);
         }
@@ -893,7 +887,7 @@ namespace BalatroSeedOracle.ViewModels
 
             MinimizeToDesktopCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CanMinimizeToDesktopVisible));
-            ActiveSearchTransition = null;
+            EndBackgroundFade(finished: false);
             RefreshSavedProgress();
         }
 
@@ -932,7 +926,7 @@ namespace BalatroSeedOracle.ViewModels
                 AddConsoleMessage($"Search completed. Found {FoundCount:N0} results.");
             }
 
-            ActiveSearchTransition = null;
+            EndBackgroundFade(finished: !stopped);
             RefreshSavedProgress();
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
@@ -975,8 +969,7 @@ namespace BalatroSeedOracle.ViewModels
             MinimizeToDesktopCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CanMinimizeToDesktopVisible));
 
-            // Clear search transition when search stops
-            ActiveSearchTransition = null;
+            EndBackgroundFade(finished: false);
             RefreshSavedProgress();
         }
 
@@ -1437,14 +1430,8 @@ namespace BalatroSeedOracle.ViewModels
                 );
             }
 
-            // OPTIONAL: Apply search transition if configured (progress-driven shader effects)
-            if (ActiveSearchTransition is not null && MainMenu is not null)
-            {
-                // Update transition progress (0-100% → 0.0-1.0)
-                ActiveSearchTransition.CurrentProgress = (float)(e.PercentComplete / 100.0);
-                var interpolatedParams = ActiveSearchTransition.GetInterpolatedParameters();
-                ApplyShaderParametersToMainMenu(MainMenu, interpolatedParams);
-            }
+            if (_backgroundFade is { } fade && MainMenu is not null)
+                MainMenu.ShaderBackground.Parameters = ShaderParameters.Mix(fade.From, fade.To, (float)(e.PercentComplete / 100.0));
 
             // Every few seconds, so a crash or a power cut loses little.
             if (now - _lastProgressSave >= ProgressSaveInterval && SaveProgress())
@@ -1633,108 +1620,32 @@ namespace BalatroSeedOracle.ViewModels
 
         #endregion
 
-        #region Shader Transition Helpers
+        #region Background fade
 
-        /// <summary>
-        /// Configures the search transition based on user profile settings.
-        /// Called when a search starts. If enabled, creates a transition from configured start/end presets.
-        /// </summary>
-        private void ConfigureSearchTransition()
+        /// <summary>When the profile asks for it, the background fades from one look to another as the search goes.</summary>
+        private void StartBackgroundFade()
         {
             var settings = _userProfileService.GetProfile().VisualizerSettings;
-
-            if (!settings.EnableSearchTransition)
-            {
-                ActiveSearchTransition = null;
-                BsoLogger.Log("SearchModalViewModel", "Search transitions disabled by user");
+            if (!settings.EnableSearchTransition || MainMenu is null)
                 return;
-            }
 
-            // Load start and end presets (or use defaults)
-            var startParams = LoadPresetParameters(
-                settings.SearchTransitionStartPresetName ?? "Default Balatro",
-                true
-            );
-            var endParams = LoadPresetParameters(
-                settings.SearchTransitionEndPresetName ?? "Default Balatro",
-                false
-            );
-
-            // Create transition
-            ActiveSearchTransition = new Models.VisualizerPresetTransition
-            {
-                StartParameters = startParams,
-                EndParameters = endParams,
-                CurrentProgress = 0f,
-            };
-
-            BsoLogger.Log(
-                "SearchModalViewModel",
-                $"Search transition configured: Start='{settings.SearchTransitionStartPresetName ?? "Default Balatro"}', End='{settings.SearchTransitionEndPresetName ?? "Default Balatro"}'"
+            EndBackgroundFade(finished: false);
+            var before = MainMenu.ShaderBackground.Parameters;
+            _backgroundFade = (
+                before,
+                ShaderPresetHelper.Load(settings.SearchTransitionStartPresetName, ShaderParameters.Intro),
+                ShaderPresetHelper.Load(settings.SearchTransitionEndPresetName, before)
             );
         }
 
-        /// <summary>
-        /// Loads shader parameters from a preset name, or returns defaults if not found.
-        /// </summary>
-        private Models.ShaderParameters LoadPresetParameters(string? presetName, bool isDarkPreset)
+        /// <summary>A finished search leaves the look it was fading to, a stopped one what was there before.</summary>
+        private void EndBackgroundFade(bool finished)
         {
-            // If no preset name specified or it's a default preset, use built-in defaults
-            if (string.IsNullOrWhiteSpace(presetName) || presetName == "Default Balatro")
-            {
-                return isDarkPreset
-                    ? VisualizerPresetExtensions.CreateDefaultIntroParameters()
-                    : VisualizerPresetExtensions.CreateDefaultNormalParameters();
-            }
-
-            // Try to load custom preset from disk
-            var presets = PresetHelper.LoadAllPresets();
-            var preset = presets.FirstOrDefault(p => p.Name == presetName);
-
-            if (preset is not null)
-            {
-                return preset.ToShaderParameters();
-            }
-
-            BsoLogger.Log(
-                "SearchModalViewModel",
-                $"Preset '{presetName}' not found, using defaults"
-            );
-            return isDarkPreset
-                ? VisualizerPresetExtensions.CreateDefaultIntroParameters()
-                : VisualizerPresetExtensions.CreateDefaultNormalParameters();
-        }
-
-        /// <summary>
-        /// Applies shader parameters to BalatroMainMenu's shader background.
-        /// Called when ActiveSearchTransition is set and search progress updates.
-        /// </summary>
-        private void ApplyShaderParametersToMainMenu(
-            Views.BalatroMainMenu mainMenu,
-            Models.ShaderParameters parameters
-        )
-        {
-            if (
-                mainMenu.ShaderBackground
-                is BalatroSeedOracle.Controls.BalatroShaderBackground shaderBackground
-            )
-            {
-                // Apply all shader parameters
-                shaderBackground.SetTime(parameters.TimeSpeed);
-                shaderBackground.SetSpinTime(parameters.SpinTimeSpeed);
-                shaderBackground.SetMainColor(parameters.MainColor);
-                shaderBackground.SetAccentColor(parameters.AccentColor);
-                shaderBackground.SetBackgroundColor(parameters.BackgroundColor);
-                shaderBackground.SetContrast(parameters.Contrast);
-                shaderBackground.SetSpinAmount(parameters.SpinAmount);
-                shaderBackground.SetParallax(parameters.ParallaxX, parameters.ParallaxY);
-                shaderBackground.SetZoomScale(parameters.ZoomScale);
-                shaderBackground.SetSaturationAmount(parameters.SaturationAmount);
-                shaderBackground.SetSaturationAmount2(parameters.SaturationAmount2);
-                shaderBackground.SetPixelSize(parameters.PixelSize);
-                shaderBackground.SetSpinEase(parameters.SpinEase);
-                shaderBackground.SetLoopCount(parameters.LoopCount);
-            }
+            if (_backgroundFade is not { } fade)
+                return;
+            _backgroundFade = null;
+            if (MainMenu is not null)
+                MainMenu.ShaderBackground.Parameters = finished ? fade.To : fade.Before;
         }
 
         #endregion

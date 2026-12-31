@@ -135,7 +135,6 @@ namespace BalatroSeedOracle.Controls
             if (tabPosition.HasValue)
             {
                 // Center the triangle above the tab
-                // Triangle is 16px wide, so subtract half width (8px) to center it
                 var triangleCenterX =
                     tabPosition.Value.X + (tabBounds.Width / 2.0) - TRIANGLE_HALF_WIDTH;
                 Canvas.SetLeft(_triangleIndicator, triangleCenterX);

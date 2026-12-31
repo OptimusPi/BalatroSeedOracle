@@ -148,4 +148,35 @@ public sealed class ClosingTests(HeadlessAvaloniaFixture avalonia)
             Assert.Equal(path, state?.ConfigPath);
             Assert.True(state!.LastCompletedBatch > 0);
         });
+
+    [Fact]
+    public void AStoppedSearch_GivesTheBackgroundItsOwnLookBack() =>
+        InApp("must:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - legendaryJoker: Triboulet\n    edition: Negative\n    antes: [1]\n", (window, path, profile, _) =>
+        {
+            var settings = profile.GetProfile().VisualizerSettings;
+            var search = window.MainMenu!.ViewModel.SearchModalViewModel;
+            search.MainMenu = window.MainMenu;
+            var background = window.MainMenu.ShaderBackground;
+            var own = background.Parameters = background.Parameters with { MainColor = SkiaSharp.SKColors.Purple };
+            settings.EnableSearchTransition = true;
+            try
+            {
+                var loading = search.LoadFilterAsync(path);
+                for (var i = 0; i < 80 && !loading.IsCompleted; i++)
+                    Pump(1);
+                search.StartSearchCommand.Execute(null);
+                Assert.True(search.IsSearching, search.ConsoleText);
+                for (var i = 0; i < 400 && background.Parameters == own; i++)
+                    Pump(1);
+                Assert.Equal(ShaderParameters.Intro.Contrast, background.Parameters.Contrast, 0.1f);
+
+                search.StopSearchCommand.Execute(null);
+                Pump(5);
+                Assert.Equal(own, background.Parameters);
+            }
+            finally
+            {
+                settings.EnableSearchTransition = false;
+            }
+        });
 }

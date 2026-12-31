@@ -30,13 +30,9 @@ namespace BalatroSeedOracle.Views
         private Grid? _modalContainer;
         private Border? _modalOverlay;
         private ContentControl? _modalContentWrapper;
-        private Control? _background;
-        private BalatroShaderBackground? _shaderBackground;
 
-        /// <summary>
-        /// Public accessor for the shader background control (for transition effects)
-        /// </summary>
-        public BalatroShaderBackground? ShaderBackground => _shaderBackground;
+        /// <summary>The moving paint, which a search can recolor as it goes.</summary>
+        public BalatroShaderBackground ShaderBackground => BackgroundControl;
 
         private Grid? _mainContent;
         private UserControl? _activeModalContent;
@@ -96,8 +92,6 @@ namespace BalatroSeedOracle.Views
             _modalContainer = ModalContainer;
             _modalOverlay = ModalOverlay;
             _modalContentWrapper = ModalContentWrapper;
-            _background = BackgroundControl;
-            _shaderBackground = _background as BalatroShaderBackground;
             _mainContent = MainContent;
             _volumePopup = VolumePopup;
         }
@@ -109,19 +103,7 @@ namespace BalatroSeedOracle.Views
             ViewModel.ModalRequested += OnModalRequested;
             ViewModel.HideModalRequested += (s, e) => HideModalContent();
 
-            ViewModel.OnIsAnimatingChangedEvent += (s, isAnimating) =>
-            {
-                if (_shaderBackground != null)
-                {
-                    Dispatcher.UIThread.Post(
-                        () =>
-                        {
-                            _shaderBackground.AnimationEnabled = isAnimating;
-                        },
-                        DispatcherPriority.Render
-                    );
-                }
-            };
+            ViewModel.OnIsAnimatingChangedEvent += (_, isAnimating) => BackgroundControl.AnimationEnabled = isAnimating;
 
             ViewModel.OnAuthorEditActivated += (s, e) =>
             {
@@ -676,9 +658,16 @@ namespace BalatroSeedOracle.Views
         public void ShowAudioVisualizerSettingsModal()
         {
             var viewModel = ViewModel.CreateVisualizerSettings();
-            viewModel.MainColorChangedEvent += (_, index) => ViewModel.ApplyMainColor(_shaderBackground, index);
-            viewModel.AccentColorChangedEvent += (_, index) => ViewModel.ApplyAccentColor(_shaderBackground, index);
-            viewModel.TimeSpeedChangedEvent += (_, speed) => ViewModel.ApplyTimeSpeed(_shaderBackground, speed);
+            viewModel.MainColorChangedEvent += (_, index) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with { MainColor = VisualizerColors.FromIndex(index) };
+            viewModel.AccentColorChangedEvent += (_, index) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with { AccentColor = VisualizerColors.FromIndex(index) };
+            viewModel.TimeSpeedChangedEvent += (_, speed) =>
+                BackgroundControl.Parameters = BackgroundControl.Parameters with
+                {
+                    TimeSpeed = speed,
+                    SpinTimeSpeed = speed * Models.ShaderParameters.SpinPerTime,
+                };
             var audioVisualizerSettingsModal = new Modals.AudioVisualizerSettingsModal();
             audioVisualizerSettingsModal.DataContext = viewModel;
             ShowOver("AUDIO VISUALIZER", audioVisualizerSettingsModal);
@@ -709,11 +698,7 @@ namespace BalatroSeedOracle.Views
         /// </summary>
         private void OnLoaded(object? sender, RoutedEventArgs e)
         {
-            // Load visualizer settings
-            if (_background is BalatroShaderBackground shader)
-            {
-                ViewModel.LoadAndApplyVisualizerSettings(shader);
-            }
+            BackgroundControl.Parameters = ViewModel.CreateBackground();
 
             // Check for resumable search
             ViewModel.CheckAndRestoreSearchIcon(ShowSearchDesktopIcon);
@@ -755,16 +740,12 @@ namespace BalatroSeedOracle.Views
 
         private void OnMusicVisualizerTick(object? sender, EventArgs e)
         {
-            var shader = _shaderBackground;
-            if (shader is null)
-                return;
             var music = MusicService.IsInstanceCreated ? MusicService.Instance : null;
             if (music is null || !music.IsStarted)
             {
                 if (_musicOffsetsActive)
                 {
-                    shader.SetAudioReactiveOffsets(0f, 0f, 0f);
-                    shader.SetPsychedelicAudio(0f, 0f, 0f);
+                    BackgroundControl.Music = default;
                     _musicOffsetsActive = false;
                 }
                 return;
@@ -774,10 +755,9 @@ namespace BalatroSeedOracle.Views
             if (settings is null)
                 return;
             _musicVisualizer.Update(music.GetGroupLevel);
-            var offsets = _musicVisualizer.Map(settings);
-            shader.SetAudioReactiveOffsets(offsets.Spin, offsets.Zoom, offsets.Saturation);
             var k = Math.Clamp(settings.AudioIntensity, 0f, 2f);
-            shader.SetPsychedelicAudio(
+            BackgroundControl.Music = new BackgroundMusic(
+                _musicVisualizer.Map(settings),
                 _musicVisualizer.Level(MusicGroup.Melody) * k,
                 _musicVisualizer.Level(MusicGroup.Chords) * k,
                 _musicVisualizer.Level(MusicGroup.Bass) * k
@@ -1225,54 +1205,6 @@ namespace BalatroSeedOracle.Views
 
         #endregion
 
-
-        #region Shader Management
-
-        /// <summary>
-        /// Apply all shader parameters at once via ShaderParameters model
-        /// VIEW-ONLY: Delegates to shader background control
-        /// </summary>
-        /// <summary>
-        /// The last parameters pushed through <see cref="ApplyShaderParameters"/> — the
-        /// starting point for event-FX transitions so they blend from wherever the shader
-        /// actually is instead of a hardcoded state.
-        /// </summary>
-        public Models.ShaderParameters CurrentShaderParameters { get; private set; } =
-            Extensions.VisualizerPresetExtensions.CreateDefaultNormalParameters();
-
-        public void ApplyShaderParameters(Models.ShaderParameters parameters)
-        {
-            try
-            {
-                CurrentShaderParameters = parameters;
-                if (_shaderBackground != null)
-                {
-                    _shaderBackground.SetTime(parameters.TimeSpeed);
-                    _shaderBackground.SetSpinTime(parameters.SpinTimeSpeed);
-                    _shaderBackground.SetMainColor(parameters.MainColor);
-                    _shaderBackground.SetAccentColor(parameters.AccentColor);
-                    _shaderBackground.SetBackgroundColor(parameters.BackgroundColor);
-                    _shaderBackground.SetContrast(parameters.Contrast);
-                    _shaderBackground.SetSpinAmount(parameters.SpinAmount);
-                    _shaderBackground.SetParallax(parameters.ParallaxX, parameters.ParallaxY);
-                    _shaderBackground.SetZoomScale(parameters.ZoomScale);
-                    _shaderBackground.SetSaturationAmount(parameters.SaturationAmount);
-                    _shaderBackground.SetSaturationAmount2(parameters.SaturationAmount2);
-                    _shaderBackground.SetPixelSize(parameters.PixelSize);
-                    _shaderBackground.SetSpinEase(parameters.SpinEase);
-                    _shaderBackground.SetLoopCount(parameters.LoopCount);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenu",
-                    $"Failed to apply shader parameters: {ex.Message}"
-                );
-            }
-        }
-
-        #endregion
 
         #region Desktop Icon Management
 

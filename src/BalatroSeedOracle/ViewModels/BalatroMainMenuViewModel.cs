@@ -447,48 +447,18 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        /// <summary>
-        /// Loads and applies visualizer settings
-        /// </summary>
-        public void LoadAndApplyVisualizerSettings(BalatroShaderBackground? shader)
+        /// <summary>The background as this profile's settings have it.</summary>
+        public ShaderParameters CreateBackground()
         {
-            if (shader is null)
-                return;
-
-            try
+            var settings = _userProfileService.GetProfile().VisualizerSettings ?? new VisualizerSettings();
+            var speed = Math.Clamp(settings.TimeSpeed, 0f, 3f);
+            return ShaderPresetHelper.Load("normal", new ShaderParameters()) with
             {
-                var profile = _userProfileService.GetProfile();
-                var settings = profile.VisualizerSettings ?? new VisualizerSettings();
-
-                if (profile.VisualizerSettings is null)
-                {
-                    profile.VisualizerSettings = settings;
-                    _userProfileService.SaveProfile();
-                }
-
-                // Color selections (themes removed - using direct color control)
-                var mainColorIndex = Math.Clamp(settings.MainColor, 0, 8);
-                ApplyMainColor(shader, mainColorIndex);
-
-                var accentColorIndex = Math.Clamp(settings.AccentColor, 0, 8);
-                ApplyAccentColor(shader, accentColorIndex);
-
-                // Shader parameter preferences
-                var timeSpeed = Math.Clamp(settings.TimeSpeed, 0f, 3f);
-                ApplyTimeSpeed(shader, timeSpeed);
-
-                DebugLogger.Log(
-                    "BalatroMainMenuViewModel",
-                    $"Visualizer settings applied (MainColor={mainColorIndex}, AccentColor={accentColorIndex}, TimeSpeed={timeSpeed:F2})"
-                );
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenuViewModel",
-                    $"Error loading visualizer settings: {ex.Message}"
-                );
-            }
+                MainColor = VisualizerColors.FromIndex(settings.MainColor),
+                AccentColor = VisualizerColors.FromIndex(settings.AccentColor),
+                TimeSpeed = speed,
+                SpinTimeSpeed = speed * ShaderParameters.SpinPerTime,
+            };
         }
 
         /// <summary>
@@ -537,44 +507,6 @@ namespace BalatroSeedOracle.ViewModels
                     $"Error checking for resumable search: {ex.Message}"
                 );
             }
-        }
-
-        #endregion
-
-        #region Shader Management
-
-        /// <summary>
-        /// Apply main color to shader
-        /// </summary>
-        public void ApplyMainColor(BalatroShaderBackground? shader, int colorIndex)
-        {
-            shader?.SetMainColor(VisualizerColors.FromIndex(colorIndex));
-        }
-
-        public void ApplyMainColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
-        {
-            shader?.SetMainColor(color);
-        }
-
-        /// <summary>
-        /// Apply accent color to shader
-        /// </summary>
-        public void ApplyAccentColor(BalatroShaderBackground? shader, int colorIndex)
-        {
-            shader?.SetAccentColor(VisualizerColors.FromIndex(colorIndex));
-        }
-
-        public void ApplyAccentColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
-        {
-            shader?.SetAccentColor(color);
-        }
-
-        /// <summary>
-        /// Apply time speed to shader (animation speed multiplier)
-        /// </summary>
-        public void ApplyTimeSpeed(BalatroShaderBackground? shader, float speed)
-        {
-            shader?.SetTime(speed); // Now controls animation speed
         }
 
         #endregion

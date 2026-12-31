@@ -78,7 +78,6 @@ public partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();
 
-            mainMenu.ApplyShaderParameters(ShaderPresetHelper.Load("normal"));
             _ = SpriteService.Instance.PreloadAllSpritesAsync(null);
 
             // Background music: stems are opened on a worker thread and played through the
