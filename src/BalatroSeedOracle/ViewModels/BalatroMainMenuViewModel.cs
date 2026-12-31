@@ -117,6 +117,17 @@ namespace BalatroSeedOracle.ViewModels
             OnIsAnimatingChangedEvent?.Invoke(this, value);
         }
 
+        private long _volumeChangedAt = Environment.TickCount64;
+
+        partial void OnVolumeChanged(double oldValue, double newValue)
+        {
+            // A drag is many changes in a row: Unmute goes back to where it started, not to its last step.
+            var now = Environment.TickCount64;
+            if (!_loadingSettings && oldValue > 0 && now - _volumeChangedAt > 500)
+                _previousVolume = oldValue;
+            _volumeChangedAt = now;
+        }
+
         partial void OnVolumeChanged(double value)
         {
             VolumePercentText = $"{(int)value}%";

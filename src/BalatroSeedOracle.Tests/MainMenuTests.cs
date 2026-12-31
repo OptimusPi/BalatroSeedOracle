@@ -116,6 +116,23 @@ public sealed class MainMenuTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void AVolumeDraggedToNothing_ComesBackAsItWasBeforeTheDrag() =>
+        InApp((window, _) =>
+        {
+            var menu = window.MainMenu!.ViewModel;
+            var before = menu.Volume;
+            menu.Volume = 30;
+            Thread.Sleep(700);
+
+            for (var volume = 28; volume >= 0; volume -= 4)
+                menu.Volume = volume;
+            menu.MuteCommand.Execute(null);
+
+            Assert.Equal(30, menu.Volume);
+            menu.Volume = before;
+        });
+
+    [Fact]
     public void SeedsAnalyzedOneAfterAnother_AreOneStepBack() =>
         InApp((window, _) =>
         {
