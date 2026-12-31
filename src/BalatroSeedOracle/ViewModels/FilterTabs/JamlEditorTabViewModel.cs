@@ -424,7 +424,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 await _parentViewModel.UpdateVisualBuilderFromItemConfigs();
 
                 // Ensure zones are expanded if they have items
-                _parentViewModel.ExpandDropZonesWithItems();
 
                 ValidationStatus = "✓ Synced to Visual Builder";
                 ValidationStatusColor = Brushes.LightGreen;

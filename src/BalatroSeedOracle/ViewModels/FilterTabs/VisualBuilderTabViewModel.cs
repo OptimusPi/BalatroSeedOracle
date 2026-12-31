@@ -19,18 +19,6 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace BalatroSeedOracle.ViewModels.FilterTabs
 {
-    /// <summary>
-    /// UI state enum for Phase 2 state system
-    /// Controls which parts of the UI are visible and how they're displayed
-    /// </summary>
-    public enum EditingState
-    {
-        Default, // Normal view - all sections visible at normal size
-        DragActive, // User is dragging - show overlays
-        ClauseEdit, // Editing OR/AND clause - expand to full column
-        ScoreEdit, // Editing score list - expand to full column
-    }
-
     public partial class VisualBuilderTabViewModel : ObservableObject
     {
         private readonly FiltersModalViewModel? _parentViewModel;
@@ -79,75 +67,10 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         [ObservableProperty]
         private bool _isLoading = true;
 
-        // Phase 2: UI State Management
-        [ObservableProperty]
-        private EditingState _currentEditingState = EditingState.Default;
-
-        // Computed properties for state-based visibility
-        public bool IsDefaultState => CurrentEditingState == EditingState.Default;
-        public bool IsDragActiveState => CurrentEditingState == EditingState.DragActive;
-        public bool IsClauseEditState => CurrentEditingState == EditingState.ClauseEdit;
-        public bool IsScoreEditState => CurrentEditingState == EditingState.ScoreEdit;
-
-        // Computed properties for layout control
-        public bool ShouldShowItemShelf =>
-            CurrentEditingState == EditingState.Default
-            || CurrentEditingState == EditingState.DragActive;
-        public bool ShouldExpandClauses => CurrentEditingState == EditingState.ClauseEdit;
-        public bool ShouldExpandScoreList => CurrentEditingState == EditingState.ScoreEdit;
-        public bool ShouldCollapseClauses => CurrentEditingState == EditingState.ScoreEdit;
-        public bool ShouldCollapseScoreList => CurrentEditingState == EditingState.ClauseEdit;
-
-        // Track which clause is being edited
-        [ObservableProperty]
-        private string _editingClauseType = ""; // "Or" or "And"
-
-        // Computed visibility for zones during clause editing
-        public bool IsEditingOrClause => EditingClauseType == "Or";
-        public bool IsEditingAndClause => EditingClauseType == "And";
-        public bool ShouldHideAndTray => OrTrayItems.Count > 0 && EditingClauseType == "Or";
-        public bool ShouldHideOrTray => AndTrayItems.Count > 0 && EditingClauseType == "And";
-        public bool ShouldHideShouldZone => CurrentEditingState == EditingState.ClauseEdit;
-
-        // Drop zones - always expanded for simplicity
-        [ObservableProperty]
-        private bool _isMustExpanded = true;
-
-        [ObservableProperty]
-        private bool _isShouldExpanded = true;
+ // "Or" or "And"
 
         [ObservableProperty]
         private bool _isDragging = false; // Track if user is dragging a card
-
-        // Hover state tracking for drop-zones (used to show indicators only when hovering over collapsed zones)
-        [ObservableProperty]
-        private bool _isMustHovered = false;
-
-        [ObservableProperty]
-        private bool _isShouldHovered = false;
-
-        // Item Config Panel visibility toggle
-        [ObservableProperty]
-        private bool _isItemConfigPanelOpen = false;
-
-        // Item Config Panel ViewModel reference
-        [ObservableProperty]
-        private ItemConfigPanelViewModel? _itemConfigPanelViewModel;
-
-        public void OpenItemConfigPanel()
-        {
-            IsItemConfigPanelOpen = true;
-        }
-
-        public void CloseItemConfigPanel()
-        {
-            IsItemConfigPanelOpen = false;
-        }
-
-        // Carousel pagination - show arrows when there are multiple pages
-        public bool MustHasMultiplePages => false;
-        public bool ShouldHasMultiplePages => false;
-        public bool BannedHasMultiplePages => false;
 
         // Expose parent's FilterName for display and editing
         public string FilterName
@@ -162,16 +85,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 }
             }
         }
-
-        // Expose parent's filter name edit mode properties
-        public bool FilterNameEditMode => _parentViewModel?.FilterNameEditMode ?? false;
-        public bool FilterNameDisplayMode => _parentViewModel?.FilterNameDisplayMode ?? true;
-
-        // Expose parent's filter name commands
-        public IRelayCommand? FilterNameClickCommand => _parentViewModel?.FilterNameClickCommand;
-        public IRelayCommand? SaveFilterNameCommand => _parentViewModel?.SaveFilterNameCommand;
-        public IRelayCommand? CancelFilterNameEditCommand =>
-            _parentViewModel?.CancelFilterNameEditCommand;
 
         // Expose parent's SelectedDeck for flip animation
         public string SelectedDeck => _parentViewModel?.SelectedDeck.ToString() ?? "Red";
@@ -364,20 +277,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         public ObservableCollection<FilterItem> SelectedShould { get; }
         public ObservableCollection<FilterItem> SelectedMustNot { get; }
 
-        // Paged views for UI
-        public ObservableCollection<FilterItem> PagedMust { get; } = new();
-        public ObservableCollection<FilterItem> PagedShould { get; } = new();
-        public ObservableCollection<FilterItem> PagedMustNot { get; } = new();
-
-        private const int PageSize = 24;
-        private int _mustPageIndex;
-        private int _shouldPageIndex;
-        private int _bannedPageIndex;
-
-        // Operator trays for Configure Score tab
-        public ObservableCollection<FilterItem> OrTrayItems { get; }
-        public ObservableCollection<FilterItem> AndTrayItems { get; }
-
         // Item configurations
         public Dictionary<string, ItemConfig> ItemConfigs { get; }
 
@@ -493,8 +392,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SelectedMustNot = new ObservableCollection<FilterItem>();
 
             // Initialize operator trays
-            OrTrayItems = new ObservableCollection<FilterItem>();
-            AndTrayItems = new ObservableCollection<FilterItem>();
 
             ItemConfigs = new Dictionary<string, ItemConfig>();
 
@@ -502,8 +399,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SelectedMust.CollectionChanged += OnZoneCollectionChanged;
             SelectedShould.CollectionChanged += OnZoneCollectionChanged;
             SelectedMustNot.CollectionChanged += OnZoneCollectionChanged;
-            OrTrayItems.CollectionChanged += OnZoneCollectionChanged;
-            AndTrayItems.CollectionChanged += OnZoneCollectionChanged;
 
             // Initialize commands
             AddToMustCommand = new RelayCommand<FilterItem>(AddToMust);
@@ -514,13 +409,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             RemoveFromShouldCommand = new RelayCommand<FilterItem>(RemoveFromShould);
             RemoveFromMustNotCommand = new RelayCommand<FilterItem>(RemoveFromMustNot);
 
-            AddToOrTrayCommand = new RelayCommand<FilterItem>(AddToOrTray);
-            AddToAndTrayCommand = new RelayCommand<FilterItem>(AddToAndTray);
-            RemoveFromOrTrayCommand = new RelayCommand<FilterItem>(RemoveFromOrTray);
-            RemoveFromAndTrayCommand = new RelayCommand<FilterItem>(RemoveFromAndTray);
 
-            CommitOrClauseCommand = new RelayCommand(CommitOrClause);
-            CommitAndClauseCommand = new RelayCommand(CommitAndClause);
 
             ToggleOperatorCommand = new RelayCommand(ToggleOperator);
             ClearTrayCommand = new RelayCommand(ClearTray);
@@ -644,8 +533,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             {
                 ApplyFilter();
             }
-
-            RefreshPagedCollections();
         }
 
         private void RebuildGroupedItems()
@@ -988,15 +875,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         public ICommand RemoveFromShouldCommand { get; }
         public ICommand RemoveFromMustNotCommand { get; }
 
-        public ICommand AddToOrTrayCommand { get; }
-        public ICommand AddToAndTrayCommand { get; }
-        public ICommand RemoveFromOrTrayCommand { get; }
-        public ICommand RemoveFromAndTrayCommand { get; }
-
-        // Commit clause commands
-        public ICommand CommitOrClauseCommand { get; }
-        public ICommand CommitAndClauseCommand { get; }
-
         // Unified Operator commands
         public ICommand ToggleOperatorCommand { get; }
         public ICommand ClearTrayCommand { get; }
@@ -1265,255 +1143,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from MUST NOT");
 
             // Trigger auto-sync to JSON Editor
-            NotifyJsonEditorOfChanges();
-        }
-
-        private void AddToOrTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            // Enter clause editing mode on first item
-            if (OrTrayItems.Count == 0)
-            {
-                CurrentEditingState = EditingState.ClauseEdit;
-                EditingClauseType = "Or";
-                DebugLogger.Log("VisualBuilderTab", "Entered OR clause editing mode");
-            }
-
-            // Add to OR tray
-            OrTrayItems.Add(item);
-
-            // Create ItemConfig and apply current edition/sticker/seal settings
-            if (_parentViewModel is not null)
-            {
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to OR tray");
-            OnPropertyChanged(nameof(ShouldHideAndTray));
-            OnPropertyChanged(nameof(ShouldHideShouldZone));
-        }
-
-        private void AddToAndTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            // Enter clause editing mode on first item
-            if (AndTrayItems.Count == 0)
-            {
-                CurrentEditingState = EditingState.ClauseEdit;
-                EditingClauseType = "And";
-                DebugLogger.Log("VisualBuilderTab", "Entered AND clause editing mode");
-            }
-
-            // Add to AND tray
-            AndTrayItems.Add(item);
-
-            // Create ItemConfig and apply current edition/sticker/seal settings
-            if (_parentViewModel is not null)
-            {
-                var itemKey = _parentViewModel.GenerateNextItemKey();
-                var itemConfig = new ItemConfig
-                {
-                    ItemKey = itemKey,
-                    ItemType = item.Type,
-                    ItemName = item.Name,
-                };
-
-                ApplyEditionStickersSeal(itemConfig, item);
-                _parentViewModel.ItemConfigs[itemKey] = itemConfig;
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Added {item.Name} to AND tray");
-            OnPropertyChanged(nameof(ShouldHideOrTray));
-            OnPropertyChanged(nameof(ShouldHideShouldZone));
-        }
-
-        private void RemoveFromOrTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            OrTrayItems.Remove(item);
-
-            // Also remove from SelectedShould
-            RemoveFromShould(item);
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from OR tray");
-        }
-
-        private void RemoveFromAndTray(FilterItem? item)
-        {
-            if (item is null)
-                return;
-
-            AndTrayItems.Remove(item);
-
-            // Also remove from SelectedShould
-            RemoveFromShould(item);
-
-            DebugLogger.Log("VisualBuilderTab", $"Removed {item.Name} from AND tray");
-        }
-
-        /// <summary>
-        /// Commits OR clause to SHOULD list as a grouped clause with Children
-        /// </summary>
-        private void CommitOrClause()
-        {
-            if (OrTrayItems.Count == 0)
-            {
-                DebugLogger.Log("VisualBuilderTab", "Cannot commit empty OR clause");
-                return;
-            }
-
-            // Create grouped ItemConfig with OperatorType="Or" and Children
-            var groupedConfig = new ItemConfig
-            {
-                ItemKey = $"or_clause_{Guid.NewGuid():N}",
-                ItemType = "Operator",
-                ItemName = $"OR ({OrTrayItems.Count} items)",
-                OperatorType = "Or",
-                Mode = "Max",
-                Children = new List<ItemConfig>(),
-            };
-
-            // Add each item in OR tray as a child
-            if (_parentViewModel is not null)
-            {
-                foreach (var item in OrTrayItems.ToList())
-                {
-                    // Find the ItemConfig for this item
-                    var existingConfig = _parentViewModel.ItemConfigs.FirstOrDefault(kvp =>
-                        kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                    );
-
-                    if (existingConfig.Value is not null)
-                    {
-                        groupedConfig.Children.Add(existingConfig.Value);
-                    }
-                }
-            }
-
-            // Create FilterOperatorItem for UI display
-            var operatorItem = new FilterOperatorItem("OR")
-            {
-                DisplayName = $"OR ({OrTrayItems.Count} items)",
-            };
-
-            // Add tray items as children to the operator item
-            foreach (var item in OrTrayItems.ToList())
-            {
-                operatorItem.Children.Add(item);
-            }
-
-            // Add to local SelectedShould for UI binding
-            SelectedShould.Add(operatorItem);
-
-            // Add grouped config to parent for persistence
-            if (_parentViewModel is not null)
-            {
-                _parentViewModel.ItemConfigs[groupedConfig.ItemKey] = groupedConfig;
-                _parentViewModel.SelectedShould.Add(groupedConfig.ItemKey);
-            }
-
-            // Clear OR tray
-            OrTrayItems.Clear();
-
-            // Exit clause editing mode
-            CurrentEditingState = EditingState.Default;
-            EditingClauseType = "";
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Committed OR clause with {groupedConfig.Children.Count} children to SHOULD"
-            );
-
-            NotifyJsonEditorOfChanges();
-        }
-
-        /// <summary>
-        /// Commits AND clause to SHOULD list as a grouped clause with Children
-        /// </summary>
-        private void CommitAndClause()
-        {
-            if (AndTrayItems.Count == 0)
-            {
-                DebugLogger.Log("VisualBuilderTab", "Cannot commit empty AND clause");
-                return;
-            }
-
-            // Create grouped ItemConfig with OperatorType="And" and Children
-            var groupedConfig = new ItemConfig
-            {
-                ItemKey = $"and_clause_{Guid.NewGuid():N}",
-                ItemType = "Operator",
-                ItemName = $"AND ({AndTrayItems.Count} items)",
-                OperatorType = "And",
-                Children = new List<ItemConfig>(),
-            };
-
-            // Add each item in AND tray as a child
-            if (_parentViewModel is not null)
-            {
-                foreach (var item in AndTrayItems.ToList())
-                {
-                    // Find the ItemConfig for this item
-                    var existingConfig = _parentViewModel.ItemConfigs.FirstOrDefault(kvp =>
-                        kvp.Value.ItemName == item.Name && kvp.Value.ItemType == item.Type
-                    );
-
-                    if (existingConfig.Value is not null)
-                    {
-                        groupedConfig.Children.Add(existingConfig.Value);
-                    }
-                }
-            }
-
-            // Create FilterOperatorItem for UI display
-            var operatorItem = new FilterOperatorItem("AND")
-            {
-                DisplayName = $"AND ({AndTrayItems.Count} items)",
-            };
-
-            // Add tray items as children to the operator item
-            foreach (var item in AndTrayItems.ToList())
-            {
-                operatorItem.Children.Add(item);
-            }
-
-            // Add to local SelectedShould for UI binding
-            SelectedShould.Add(operatorItem);
-
-            // Add grouped config to parent for persistence
-            if (_parentViewModel is not null)
-            {
-                _parentViewModel.ItemConfigs[groupedConfig.ItemKey] = groupedConfig;
-                _parentViewModel.SelectedShould.Add(groupedConfig.ItemKey);
-            }
-
-            // Clear AND tray
-            AndTrayItems.Clear();
-
-            // Exit clause editing mode
-            CurrentEditingState = EditingState.Default;
-            EditingClauseType = "";
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"Committed AND clause with {groupedConfig.Children.Count} children to SHOULD"
-            );
-
             NotifyJsonEditorOfChanges();
         }
 
@@ -2495,116 +2124,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         {
             // Trigger debounced auto-save
             TriggerAutoSave();
-
-            // Refresh paged views when collections change
-            RefreshPagedCollections();
         }
 
-        private static int GetMaxPageIndex(int count)
-        {
-            if (count <= 0)
-                return 0;
-            return (count - 1) / PageSize;
-        }
-
-        private void RefreshPagedCollections()
-        {
-            RefreshPagedCollection(SelectedMust, PagedMust, ref _mustPageIndex);
-            RefreshPagedCollection(SelectedShould, PagedShould, ref _shouldPageIndex);
-            RefreshPagedCollection(SelectedMustNot, PagedMustNot, ref _bannedPageIndex);
-        }
-
-        private void RefreshPagedCollection(
-            IList<FilterItem> source,
-            ObservableCollection<FilterItem> target,
-            ref int pageIndex
-        )
-        {
-            int maxPage = GetMaxPageIndex(source.Count);
-            if (pageIndex > maxPage)
-            {
-                pageIndex = maxPage;
-            }
-            if (pageIndex < 0)
-            {
-                pageIndex = 0;
-            }
-
-            target.Clear();
-            if (source.Count == 0)
-                return;
-
-            int start = pageIndex * PageSize;
-            int end = Math.Min(start + PageSize, source.Count);
-            for (int i = start; i < end; i++)
-            {
-                target.Add(source[i]);
-            }
-        }
-
-        #region Pagination Commands
-
-        [RelayCommand]
-        private void MustPrev()
-        {
-            if (_mustPageIndex > 0)
-            {
-                _mustPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void MustNext()
-        {
-            if (_mustPageIndex < GetMaxPageIndex(SelectedMust.Count))
-            {
-                _mustPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void ShouldPrev()
-        {
-            if (_shouldPageIndex > 0)
-            {
-                _shouldPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void ShouldNext()
-        {
-            if (_shouldPageIndex < GetMaxPageIndex(SelectedShould.Count))
-            {
-                _shouldPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void BannedPrev()
-        {
-            if (_bannedPageIndex > 0)
-            {
-                _bannedPageIndex--;
-                RefreshPagedCollections();
-            }
-        }
-
-        [RelayCommand]
-        private void BannedNext()
-        {
-            if (_bannedPageIndex < GetMaxPageIndex(SelectedMustNot.Count))
-            {
-                _bannedPageIndex++;
-                RefreshPagedCollections();
-            }
-        }
-
-        #endregion
 
         /// <summary>
         /// Triggers a debounced auto-save operation.
@@ -2729,37 +2250,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         #endregion
 
-        #region Phase 2: State Transition Methods
-
-        /// <summary>
-        /// Automatically invoked when CurrentEditingState changes (via [ObservableProperty])
-        /// Notifies all computed state properties to update bindings
-        /// </summary>
-        partial void OnCurrentEditingStateChanged(EditingState value)
-        {
-            OnPropertyChanged(nameof(IsDefaultState));
-            OnPropertyChanged(nameof(IsDragActiveState));
-            OnPropertyChanged(nameof(IsClauseEditState));
-            OnPropertyChanged(nameof(IsScoreEditState));
-            OnPropertyChanged(nameof(ShouldShowItemShelf));
-            OnPropertyChanged(nameof(ShouldExpandClauses));
-            OnPropertyChanged(nameof(ShouldExpandScoreList));
-            OnPropertyChanged(nameof(ShouldCollapseClauses));
-            OnPropertyChanged(nameof(ShouldCollapseScoreList));
-
-            DebugLogger.Log("VisualBuilderTab", $"State changed to: {value}");
-        }
-
-        /// <summary>
-        /// Transitions to DragActive state - user is dragging an item
-        /// </summary>
-        public void EnterDragActiveState()
-        {
-            CurrentEditingState = EditingState.DragActive;
-            IsDragging = true;
-        }
-
-        #endregion
 
         #region Phase 3: Edition/Sticker/Seal Commands
 
@@ -3248,10 +2738,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             // This ensures the UI updates even if bindings are stale (especially important for browser)
             OnPropertyChanged(nameof(SelectedMust));
             OnPropertyChanged(nameof(SelectedShould));
-
-            // Also refresh expanded state to ensure drop zones are visible
-            OnPropertyChanged(nameof(IsMustExpanded));
-            OnPropertyChanged(nameof(IsShouldExpanded));
         }
 
         private void OnParentPropertyChanged(
@@ -3262,14 +2748,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             if (e.PropertyName == nameof(FiltersModalViewModel.FilterName))
             {
                 OnPropertyChanged(nameof(FilterName));
-            }
-            else if (e.PropertyName == nameof(FiltersModalViewModel.FilterNameEditMode))
-            {
-                OnPropertyChanged(nameof(FilterNameEditMode));
-            }
-            else if (e.PropertyName == nameof(FiltersModalViewModel.FilterNameDisplayMode))
-            {
-                OnPropertyChanged(nameof(FilterNameDisplayMode));
             }
         }
 
@@ -3283,8 +2761,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SelectedMust.CollectionChanged -= OnZoneCollectionChanged;
             SelectedShould.CollectionChanged -= OnZoneCollectionChanged;
             SelectedMustNot.CollectionChanged -= OnZoneCollectionChanged;
-            OrTrayItems.CollectionChanged -= OnZoneCollectionChanged;
-            AndTrayItems.CollectionChanged -= OnZoneCollectionChanged;
         }
 
         #endregion

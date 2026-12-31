@@ -76,6 +76,33 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
 
     private T OnUi<T>(Func<T> action) => avalonia.Run(action);
 
+    [Fact]
+    public void EveryCardOfABigFilter_IsShown()
+    {
+        var path = Path.Combine(TestDataRoot.NewDir(), "big.yaml");
+        var jokers = Enum.GetNames<Motely.Enums.MotelyJokerCommon>().Take(30).ToArray();
+        File.WriteAllText(path, "name: Big\nshould:\n" + string.Concat(jokers.Select(j => $"  - joker: {j}\n")));
+
+        var shown = OnUi(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var designer = Open(path);
+            var tab = new Components.FilterTabs.VisualBuilderTab { DataContext = designer.Visual };
+            var window = new Avalonia.Controls.Window { Width = 1400, Height = 900, Content = tab };
+            window.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var zone = Avalonia.VisualTree.VisualExtensions.GetVisualDescendants(tab)
+                .OfType<Avalonia.Controls.ItemsControl>()
+                .Single(c => ReferenceEquals(c.ItemsSource, designer.Visual.SelectedShould));
+            var count = zone.GetRealizedContainers().Count();
+            window.Close();
+            return count;
+        });
+
+        Assert.Equal(jokers.Length, shown);
+    }
+
     // ── equivalence, through the engine ──
 
     /// <summary>

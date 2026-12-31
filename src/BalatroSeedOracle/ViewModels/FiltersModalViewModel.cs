@@ -35,10 +35,6 @@ namespace BalatroSeedOracle.ViewModels
         private readonly UserProfileService? _userProfileService;
         private readonly Func<ValidateFilterTabViewModel>? _validateTabFactory;
 
-        // ===== CORE STATE (using [ObservableProperty] for automatic INotifyPropertyChanged) =====
-        [ObservableProperty]
-        private string _currentCategory = "Jokers";
-
         [ObservableProperty]
         private string _searchFilter = "";
 
@@ -49,7 +45,6 @@ namespace BalatroSeedOracle.ViewModels
         private int _previousTabIndex = 0;
 
         [ObservableProperty]
-        [NotifyPropertyChangedFor(nameof(HasLoadedFilter))]
         private string? _currentFilterPath;
 
         [ObservableProperty]
@@ -60,12 +55,6 @@ namespace BalatroSeedOracle.ViewModels
 
         [ObservableProperty]
         private string _filterName = "";
-
-        [ObservableProperty]
-        private bool _filterNameEditMode = false;
-
-        [ObservableProperty]
-        private bool _filterNameDisplayMode = true;
 
         [ObservableProperty]
         private string _filterDescription = "";
@@ -81,27 +70,6 @@ namespace BalatroSeedOracle.ViewModels
         [NotifyPropertyChangedFor(nameof(SelectedStakeIndex))]
         private Motely.Enums.MotelyStake _selectedStake = MotelyStake.White;
 
-        // Tab visibility properties - proper MVVM pattern
-        [ObservableProperty]
-        private bool _isLoadSaveTabVisible = true;
-
-        [ObservableProperty]
-        private bool _isVisualTabVisible = false;
-
-        [ObservableProperty]
-        private bool _isDeckStakeTabVisible = false;
-
-        [ObservableProperty]
-        private bool _isJsonTabVisible = false;
-
-        [ObservableProperty]
-        private bool _isTestTabVisible = false;
-
-        [ObservableProperty]
-        private bool _isSaveTabVisible = false;
-
-        // Collections - Observable for data binding
-        private readonly Dictionary<string, List<string>> _itemCategories;
         public ObservableCollection<string> SelectedMust { get; } = new();
         public ObservableCollection<string> SelectedShould { get; } = new();
         public ObservableCollection<string> SelectedMustNot { get; } = new();
@@ -109,14 +77,10 @@ namespace BalatroSeedOracle.ViewModels
 
         // Counters
         private int _itemKeyCounter = 0;
-        private int _instanceCounter = 0;
 
         // Callbacks for child view models
         public Action<string>? RequestNavigateToSearch { get; set; }
         public Action? RequestClose { get; set; }
-
-        // Computed properties
-        public bool HasLoadedFilter => !string.IsNullOrEmpty(CurrentFilterPath);
 
         /// <summary>The file this designer session's auto-save created, so it may write it again.</summary>
         private string? _autoSavedPath;
@@ -175,12 +139,6 @@ namespace BalatroSeedOracle.ViewModels
             return candidate;
         }
 
-        public ObservableCollection<BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel> FilterTabs { get; }
-
-        public BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel MustHaveItems { get; }
-        public BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel ShouldHaveItems { get; }
-        public BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel MustNotHaveItems { get; }
-
         public FiltersModalViewModel(
             UserProfileService? userProfileService = null,
             Func<ValidateFilterTabViewModel>? validateTabFactory = null
@@ -189,28 +147,6 @@ namespace BalatroSeedOracle.ViewModels
             _userProfileService = userProfileService;
             _validateTabFactory = validateTabFactory;
 
-            _itemCategories = InitializeItemCategories();
-
-            MustHaveItems = new BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel
-            {
-                Header = "Must Have",
-            };
-            ShouldHaveItems = new BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel
-            {
-                Header = "Should Have",
-            };
-            MustNotHaveItems = new BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel
-            {
-                Header = "Must Not Have",
-            };
-
-            FilterTabs =
-                new ObservableCollection<BalatroSeedOracle.ViewModels.FilterTabs.FilterTabViewModel>
-                {
-                    MustHaveItems,
-                    ShouldHaveItems,
-                    MustNotHaveItems,
-                };
         }
 
         // Deck/Stake display values from Motely enums (single source of truth)
@@ -280,7 +216,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        public Dictionary<string, List<string>> ItemCategories => _itemCategories;
         public ObservableCollection<TabItemViewModel> TabItems { get; } = new();
 
         // Tab ViewModels for cross-tab communication
@@ -293,12 +228,6 @@ namespace BalatroSeedOracle.ViewModels
 
         [ObservableProperty]
         private object? _currentTabContent;
-
-        // ===== PARTIAL METHODS (Property change handlers) =====
-        partial void OnFilterNameEditModeChanged(bool value)
-        {
-            FilterNameDisplayMode = !value;
-        }
 
         partial void OnSelectedDeckChanged(Motely.Enums.MotelyDeck value)
         {
@@ -317,12 +246,6 @@ namespace BalatroSeedOracle.ViewModels
                 yamlVm.AutoGenerateFromVisual();
             }
         }
-
-        // ===== EVENTS =====
-        /// <summary>
-        /// Raised when filter name edit mode is activated (for focus request)
-        /// </summary>
-        public event EventHandler? OnFilterNameEditActivated;
 
         // ===== COMMANDS (using [RelayCommand] source generator) =====
 
@@ -381,153 +304,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        public void LoadFilter()
-        {
-            BsoLogger.Log(
-                "FiltersModalViewModel",
-                $"Found {FilterFiles.List().Count()} available filters"
-            );
-        }
-
-        /// <summary>
-        /// Loads a specific filter config for editing (called from other modals)
-        /// </summary>
-        /// <param name="config">The filter config to load</param>
-        public async Task LoadFilterForEditing(JamlConfig config)
-        {
-            try
-            {
-                LoadedConfig = config;
-                FilterName = config.Name ?? "Unnamed Filter";
-                FilterDescription = config.Description ?? "";
-                // Deck and stake are now enum values
-                SelectedDeck = config.Deck;
-                SelectedStake = config.Stake;
-
-                // Store original metadata
-                _originalAuthor = config.Author;
-
-                // Note: Criteria hash calculation and clause loading will be implemented when needed
-
-                // Don't set CurrentFilterPath since this is editing, not loading from file
-                CurrentFilterPath = null;
-                _autoSavedPath = null;
-
-                BsoLogger.Log("FiltersModalViewModel", $"Loaded filter for editing: {config.Name}");
-            }
-            catch (Exception ex)
-            {
-                BsoLogger.LogError(
-                    "FiltersModalViewModel",
-                    $"Error loading filter for editing: {ex.Message}"
-                );
-            }
-
-            await Task.CompletedTask;
-        }
-
-        [RelayCommand]
-        private void CreateNewFilter()
-        {
-            try
-            {
-                ClearAllSelections();
-                CurrentFilterPath = null;
-                _autoSavedPath = null;
-                LoadedConfig = null;
-                FilterName = "";
-                FilterDescription = "";
-                BsoLogger.Log("FiltersModalViewModel", "Created new filter");
-            }
-            catch (Exception ex)
-            {
-                BsoLogger.LogError(
-                    "FiltersModalViewModel",
-                    $"Error creating new filter: {ex.Message}"
-                );
-            }
-        }
-
-        [RelayCommand]
-        private void FilterNameClick()
-        {
-            FilterNameEditMode = true;
-            OnFilterNameEditActivated?.Invoke(this, EventArgs.Empty);
-        }
-
-        [RelayCommand]
-        private void SaveFilterName()
-        {
-            var newName = FilterName?.Trim();
-            if (!string.IsNullOrEmpty(newName))
-            {
-                FilterName = newName;
-                BsoLogger.Log("FiltersModalViewModel", $"Filter name updated to: {newName}");
-            }
-            FilterNameEditMode = false;
-        }
-
-        [RelayCommand]
-        private void CancelFilterNameEdit()
-        {
-            // Restore original value from loaded config if available
-            if (LoadedConfig is not null && !string.IsNullOrEmpty(LoadedConfig.Name))
-            {
-                FilterName = LoadedConfig.Name;
-            }
-            FilterNameEditMode = false;
-        }
-
-        private void PopulateFilterTabs(JamlConfig config)
-        {
-            MustHaveItems.Items.Clear();
-            ShouldHaveItems.Items.Clear();
-            MustNotHaveItems.Items.Clear();
-
-            if (config.Must is not null)
-            {
-                foreach (var item in config.Must)
-                {
-                    MustHaveItems.Items.Add(
-                        new FilterItem
-                        {
-                            Name = item.GetValueName() ?? "",
-                            Status = FilterItemStatus.MustHave,
-                        }
-                    );
-                }
-            }
-
-            if (config.Should is not null)
-            {
-                foreach (var item in config.Should)
-                {
-                    ShouldHaveItems.Items.Add(
-                        new FilterItem
-                        {
-                            Name = item.GetValueName() ?? "",
-                            Status = FilterItemStatus.ShouldHave,
-                        }
-                    );
-                }
-            }
-
-            if (config.MustNot is not null)
-            {
-                foreach (var item in config.MustNot)
-                {
-                    MustNotHaveItems.Items.Add(
-                        new FilterItem
-                        {
-                            Name = item.GetValueName() ?? "",
-                            Status = FilterItemStatus.MustNotHave,
-                        }
-                    );
-                }
-            }
-        }
-
-        [RelayCommand]
         public async Task ReloadVisualFromSavedFile()
         {
             if (string.IsNullOrEmpty(CurrentFilterPath) || !File.Exists(CurrentFilterPath))
@@ -548,7 +324,6 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            PopulateFilterTabs(config);
             LoadConfigIntoState(config);
             LoadedConfig = config;
 
@@ -562,61 +337,11 @@ namespace BalatroSeedOracle.ViewModels
             await UpdateVisualBuilderFromItemConfigs();
 
             // CRITICAL: Expand drop zones that have items so they render
-            ExpandDropZonesWithItems();
 
             BsoLogger.Log("FiltersModalViewModel", "Visual reloaded from saved file");
         }
 
         // ===== TAB VISIBILITY MANAGEMENT (MVVM) =====
-
-        /// <summary>
-        /// Updates tab visibility based on the selected tab index
-        /// Follows proper MVVM pattern - no direct UI manipulation
-        /// </summary>
-        /// <param name="tabIndex">0=Build Filter, 1=Deck/Stake, 2=JSON Editor, 3=YAML Editor, 4=Validate Filter</param>
-        public void UpdateTabVisibility(int tabIndex)
-        {
-            BsoLogger.Log(
-                "FiltersModalViewModel",
-                $"UpdateTabVisibility called with tabIndex={tabIndex}"
-            );
-
-            // Hide all tabs first
-            IsLoadSaveTabVisible = false;
-            IsVisualTabVisible = false;
-            IsDeckStakeTabVisible = false;
-            IsJsonTabVisible = false;
-            IsTestTabVisible = false;
-            IsSaveTabVisible = false;
-
-            // Show the selected tab
-            switch (tabIndex)
-            {
-                case 0:
-                    IsVisualTabVisible = true;
-                    BsoLogger.Log("FiltersModalViewModel", "Build Filter tab visible");
-                    break;
-                case 1:
-                    IsDeckStakeTabVisible = true;
-                    BsoLogger.Log("FiltersModalViewModel", "Deck/Stake tab visible");
-                    break;
-                case 2:
-                    IsJsonTabVisible = true;
-                    BsoLogger.Log("FiltersModalViewModel", "JAML Editor tab visible");
-                    break;
-                case 3:
-                    IsSaveTabVisible = true;
-                    RefreshSaveTabData();
-                    BsoLogger.Log("FiltersModalViewModel", "Validate Filter tab visible");
-                    break;
-            }
-
-            // Log final state
-            BsoLogger.Log(
-                "FiltersModalViewModel",
-                $"Final visibility state - Visual:{IsVisualTabVisible} JSON:{IsJsonTabVisible} Save:{IsSaveTabVisible}"
-            );
-        }
 
         /// <summary>
         /// Refresh Save tab data when switching to it
@@ -649,7 +374,6 @@ namespace BalatroSeedOracle.ViewModels
             {
                 var newIndex = SelectedTabIndex - 1;
                 SelectedTabIndex = newIndex;
-                UpdateTabVisibility(newIndex);
                 return true;
             }
             return false;
@@ -676,7 +400,6 @@ namespace BalatroSeedOracle.ViewModels
         {
             BsoLogger.Log("FiltersModalViewModel", $"Tab switch to {value}");
 
-            UpdateTabVisibility(value);
             CurrentTabContent = null;
             DetachTabViews();
             CurrentTabContent = (value >= 0 && value < TabItems.Count) ? TabItems[value].Content : null;
@@ -688,7 +411,6 @@ namespace BalatroSeedOracle.ViewModels
                     if (VisualBuilderTab is FilterTabs.VisualBuilderTabViewModel visualVm)
                     {
                         visualVm.LoadFromParentCollections();
-                        ExpandDropZonesWithItems();
                     }
                     break;
                 case 2: // Entering YAML Editor - regenerate from state
@@ -747,22 +469,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         // ===== HELPER METHODS =====
-
-        private Dictionary<string, List<string>> InitializeItemCategories()
-        {
-            // Initialize from BalatroData
-            return new Dictionary<string, List<string>>
-            {
-                ["Jokers"] = new List<string>(BalatroData.Jokers.Keys),
-                ["Tarots"] = new List<string>(BalatroData.TarotCards.Keys),
-                ["Planets"] = new List<string>(BalatroData.PlanetCards.Keys),
-                ["Spectrals"] = new List<string>(BalatroData.SpectralCards.Keys),
-                ["PlayingCards"] = GeneratePlayingCardsList(),
-                ["Vouchers"] = new List<string>(BalatroData.Vouchers.Keys),
-                ["Tags"] = new List<string>(BalatroData.Tags.Keys),
-                ["Bosses"] = new List<string>(BalatroData.BossBlinds.Keys),
-            };
-        }
 
         private List<string> GeneratePlayingCardsList()
         {
@@ -1177,7 +883,6 @@ namespace BalatroSeedOracle.ViewModels
             SelectedMustNot.Clear();
             ItemConfigs.Clear();
             _itemKeyCounter = 0;
-            _instanceCounter = 0;
 
             // Clear original metadata when starting a new filter
             _originalAuthor = null;
@@ -1186,11 +891,6 @@ namespace BalatroSeedOracle.ViewModels
         public string GenerateNextItemKey()
         {
             return $"item_{++_itemKeyCounter}";
-        }
-
-        public int GenerateNextInstance()
-        {
-            return ++_instanceCounter;
         }
 
         public void DetachTabViews()
@@ -1268,29 +968,8 @@ namespace BalatroSeedOracle.ViewModels
 
             // Ensure initial tab content and visibility are set
             // Order: 0=Build Filter, 1=Deck/Stake, 2=YAML Editor, 3=Validate Filter
-            UpdateTabVisibility(SelectedTabIndex);
             CurrentTabContent = (SelectedTabIndex >= 0 && SelectedTabIndex < TabItems.Count)
                 ? TabItems[SelectedTabIndex].Content : null;
-        }
-
-        // Lookup deck/stake name from a config blob and apply to the SelectedXIndex setter.
-        // Both no-op if the name is missing or unrecognised, leaving the previous selection intact.
-        private void ApplyDeckFromConfig(string? deckName)
-        {
-            if (string.IsNullOrEmpty(deckName))
-                return;
-            var index = Array.IndexOf(DeckDisplayValues, deckName);
-            if (index >= 0)
-                SelectedDeckIndex = index;
-        }
-
-        private void ApplyStakeFromConfig(string? stakeName)
-        {
-            if (string.IsNullOrEmpty(stakeName))
-                return;
-            var index = Array.IndexOf(StakeNamesByIndex, stakeName.ToLower());
-            if (index >= 0)
-                SelectedStakeIndex = index;
         }
 
         /// <summary>
@@ -1502,21 +1181,6 @@ namespace BalatroSeedOracle.ViewModels
                 "standardcard" => "StandardCard",
                 _ => CultureInfo.InvariantCulture.TextInfo.ToTitleCase(lower),
             };
-        }
-
-        /// <summary>
-        /// CRITICAL: Expand drop zones that contain items after loading a filter.
-        /// Without this, loaded items won't render because the ItemsControl IsVisible=false when collapsed.
-        /// </summary>
-        public void ExpandDropZonesWithItems()
-        {
-            if (VisualBuilderTab is FilterTabs.VisualBuilderTabViewModel visualVm)
-            {
-                // Expand ALL zones that have items
-                visualVm.IsMustExpanded = visualVm.SelectedMust.Count > 0;
-                visualVm.IsShouldExpanded = visualVm.SelectedShould.Count > 0;
-                // MUST-NOT zone removed - no IsCantExpanded property
-            }
         }
     }
 }

@@ -923,7 +923,7 @@
                                       VerticalScrollBarVisibility="Auto"
                                       ClipToBounds="False"
                                       Padding="5">
-                            <ItemsControl ItemsSource="{Binding PagedMust}"
+                            <ItemsControl ItemsSource="{Binding SelectedMust}"
                                           Margin="8,8,8,15"
                                           ClipToBounds="False"
                                          >
@@ -1089,7 +1089,7 @@
                                       VerticalScrollBarVisibility="Auto"
                                       ClipToBounds="False"
                                       Padding="5">
-                            <ItemsControl ItemsSource="{Binding PagedShould}"
+                            <ItemsControl ItemsSource="{Binding SelectedShould}"
                                           Margin="8,8,8,15"
                                           ClipToBounds="False"
                                          >
