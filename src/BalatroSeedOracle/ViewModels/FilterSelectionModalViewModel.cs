@@ -117,6 +117,9 @@ namespace BalatroSeedOracle.ViewModels
         public event EventHandler? ModalCloseRequested;
         public event EventHandler<string>? DeleteConfirmationRequested;
 
+        /// <summary>Raised with the file's path once a filter has been deleted.</summary>
+        public event EventHandler<string>? FilterDeleted;
+
         public FilterSelectionModalViewModel(PaginatedFilterBrowserViewModel filterList)
         {
             FilterList = filterList;
@@ -354,6 +357,7 @@ namespace BalatroSeedOracle.ViewModels
             Services.FilterFiles.KeepHistory(path);
             if (!Services.FilterFiles.Delete(path))
                 return $"Couldn't delete {System.IO.Path.GetFileName(path)}. Another program may have it open.";
+            FilterDeleted?.Invoke(this, path);
 
             // CRITICAL: Clear the selected filter FIRST to avoid showing stale data
             SelectedFilter = null;

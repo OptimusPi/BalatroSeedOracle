@@ -234,6 +234,70 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void AFilterRenamedOrDeletedWhileItSearches_StillLeadsBackToItsSearch()
+    {
+        Directory.CreateDirectory(FilterFiles.Dir);
+        var id = "bso-test-" + Guid.NewGuid().ToString("N");
+        var (first, second) = (Path.Combine(FilterFiles.Dir, id + "a.yaml"), Path.Combine(FilterFiles.Dir, id + "b.yaml"));
+        // Something no seed has, so it runs until it is stopped.
+        File.WriteAllText(first, $"name: {id}a\nmust:\n  - legendaryJoker: Perkeo\n    edition: Negative\n    antes: [1]\n  - legendaryJoker: Triboulet\n    edition: Negative\n    antes: [1]\n");
+        File.WriteAllText(second, $"name: {id}b\nmust:\n  - joker: Blueprint\n");
+        try
+        {
+            InMenu((menu, window) =>
+            {
+                var search = menu.ViewModel.SearchModalViewModel;
+                var icons = menu.ViewModel.ActiveSearchWidgets;
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                search.ThreadCount = 1;
+                search.IsSmartAutoMode = false;
+                search.StartSearchCommand.Execute(null);
+                Pump(5);
+                Assert.True(search.IsSearching, search.ConsoleText);
+                GoBack(window);
+                menu.ShowSearchDesktopIcon("another", second);
+                Assert.Equal(2, icons.Count);
+
+                menu.ShowFiltersModal();
+                Pump(25);
+                var picker = (FilterSelectionModalViewModel)Shown<FilterSelectionModal>(window).DataContext!;
+                picker.FilterList.ShowFilter(first);
+                Assert.Null(picker.ConfirmRename("Renamed"));
+                Assert.True(search.IsSearchingWith(first));
+
+                foreach (var path in new[] { first, second })
+                {
+                    picker.FilterList.ShowFilter(path);
+                    Assert.Null(picker.ConfirmDelete());
+                    Assert.False(File.Exists(path));
+                }
+                Assert.Equal(first, Assert.Single(icons).ConfigPath);
+
+                _ = menu.ShowSearchModalWithFilterAsync(first);
+                Pump(25);
+                Assert.Empty(window.OwnedWindows);
+                Assert.True(search.IsSearching);
+                Assert.Same(search, Shown<SearchModal>(window).DataContext);
+                Assert.Empty(icons);
+
+                // Stopped, what it found can still be looked at.
+                search.StopSearchCommand.Execute(null);
+                Pump(5);
+                Assert.True(search.IsWhatIsLeftOf(first));
+            });
+        }
+        finally
+        {
+            File.Delete(first);
+            File.Delete(second);
+            foreach (var dir in new[] { "SearchResults", Path.Combine(FilterFiles.Dir, ".history") }.Where(Directory.Exists))
+                foreach (var left in Directory.GetFiles(dir, id + "*"))
+                    File.Delete(left);
+        }
+    }
+
+    [Fact]
     public void AResult_IsAnalyzedOnTheDeckAndStakeItWasFoundWith() =>
         InMenu((menu, window) =>
         {

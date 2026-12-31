@@ -652,6 +652,15 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
+        /// <summary>
+        /// A deleted filter's icon goes too, except while its search runs: it is the way back to it.
+        /// </summary>
+        public void OnFilterDeleted(string configPath)
+        {
+            if (!SearchModalViewModel.IsSearchingWith(configPath))
+                RemoveSearchDesktopIconsFor(configPath);
+        }
+
         public void RemoveSearchDesktopIconsFor(string configPath)
         {
             foreach (var icon in ActiveSearchWidgets.Where(icon => IsFor(icon, configPath)).ToList())
@@ -694,7 +703,10 @@ namespace BalatroSeedOracle.ViewModels
             try
             {
                 // It goes once its search is open: that can be refused, and then it is still wanted.
-                if (string.IsNullOrEmpty(icon.ConfigPath) || !File.Exists(icon.ConfigPath))
+                if (
+                    string.IsNullOrEmpty(icon.ConfigPath)
+                    || !File.Exists(icon.ConfigPath) && !SearchModalViewModel.IsWhatIsLeftOf(icon.ConfigPath)
+                )
                     RemoveSearchDesktopIcon(icon.SearchId);
 
                 if (App.GetService<Views.BalatroMainMenu>() is { } mainMenu)

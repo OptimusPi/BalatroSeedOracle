@@ -1322,11 +1322,33 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>The file's text when it was loaded, to notice that it was edited since.</summary>
         private string _loadedText = string.Empty;
 
-        /// <summary>True while a search runs with this filter as it is saved now.</summary>
+        /// <summary>
+        /// True while a search runs with this filter as it is saved now: another name or comment
+        /// doesn't make it another search, and a filter deleted since can only be this one.
+        /// </summary>
         public bool IsSearchingWith(string configPath) =>
             IsSearching
-            && string.Equals(configPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase)
-            && File.ReadAllText(configPath) == _loadedText;
+            && (IsWhatIsLeftOf(configPath) || IsLoadedFrom(configPath) && SearchesFor(File.ReadAllText(configPath)));
+
+        /// <summary>True when this filter's file is gone and its search, running or done, is still here.</summary>
+        public bool IsWhatIsLeftOf(string configPath) => IsLoadedFrom(configPath) && !File.Exists(configPath);
+
+        private bool IsLoadedFrom(string configPath) =>
+            LoadedConfig is not null
+            && string.Equals(configPath, CurrentFilterPath, StringComparison.OrdinalIgnoreCase);
+
+        private bool SearchesFor(string text)
+        {
+            static string Signature(Motely.Filters.JamlConfig config) =>
+                SearchSignature.Of(config, config.Deck, config.Stake, null);
+
+            return text == _loadedText
+                || Motely.Filters.JamlConfigLoader.TryLoad(text, out var now, out _)
+                    && now is not null
+                    && Motely.Filters.JamlConfigLoader.TryLoad(_loadedText, out var loaded, out _)
+                    && loaded is not null
+                    && Signature(now) == Signature(loaded);
+        }
 
         /// <summary>
         /// Load the filter to search with; a search that is running is stopped. Throws when the

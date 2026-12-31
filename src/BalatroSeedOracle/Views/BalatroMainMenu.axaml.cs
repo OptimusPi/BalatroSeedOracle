@@ -287,12 +287,12 @@ namespace BalatroSeedOracle.Views
         {
             try
             {
-                if (!System.IO.File.Exists(configPath))
+                var search = ViewModel.SearchModalViewModel;
+                var isOpen = search.IsSearchingWith(configPath) || search.IsWhatIsLeftOf(configPath);
+                if (!isOpen && !System.IO.File.Exists(configPath))
                     throw new System.IO.FileNotFoundException($"{System.IO.Path.GetFileName(configPath)} isn't in the {FilterFiles.Dir} folder any more.");
 
-                var search = ViewModel.SearchModalViewModel;
-                var isRunning = search.IsSearchingWith(configPath);
-                if (!isRunning)
+                if (!isOpen)
                 {
                     if (
                         search.IsSearching
@@ -315,7 +315,7 @@ namespace BalatroSeedOracle.Views
                 search.MainMenu = this;
                 searchContent.CloseRequested += (s, e) => HideModalContent();
 
-                if (isRunning || search.IsMinimized)
+                if (isOpen || search.IsMinimized)
                     search.ReconnectFromLake();
                 else
                     search.SelectedTabIndex = 0;
@@ -391,6 +391,7 @@ namespace BalatroSeedOracle.Views
                 enableDelete: true,
                 enableAnalyze: false
             );
+            filterSelectionVM.FilterDeleted += (s, path) => ViewModel.OnFilterDeleted(path);
             var filterSelectionModal = new FilterSelectionModal(filterSelectionVM);
 
             filterSelectionVM.ModalCloseRequested += async (s, e) =>
