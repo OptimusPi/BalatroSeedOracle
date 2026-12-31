@@ -166,7 +166,7 @@ public class SpriteServiceTests(HeadlessAvaloniaFixture avalonia)
     [Fact]
     public void AnalyzerUsesTarotLookupForPlanetsAndSpectrals()
     {
-        // AnalyzeModalViewModel.GetItemSprite routes planets and spectrals through GetTarotImage.
+        // Planets and spectrals are looked up through GetTarotImage too.
         AssertRealImage(avalonia.Run(() => Sprites.GetTarotImage("Pluto")), "Pluto via tarot");
         AssertRealImage(avalonia.Run(() => Sprites.GetTarotImage("BlackHole")), "BlackHole via tarot");
     }

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia.Media;
+using BalatroSeedOracle.Analysis;
+using Motely;
 using Motely.Enums;
 
 namespace BalatroSeedOracle.Models;
@@ -43,13 +45,13 @@ public class AnteAnalysisModel
 
     public MotelyBossBlind Boss { get; set; }
 
-    public string BossName => SplitPascal(Boss.ToString());
+    public string BossName => FormatUtils.FormatBoss(Boss);
 
     public MotelyVoucher Voucher { get; set; }
 
     public bool HasVoucher => Voucher.ToString() != "None";
 
-    public string VoucherName => HasVoucher ? SplitPascal(Voucher.ToString()) : string.Empty;
+    public string VoucherName => HasVoucher ? FormatUtils.FormatVoucher(Voucher) : string.Empty;
 
     public TagModel SmallBlindTag { get; set; } = new();
 
@@ -65,8 +67,37 @@ public class AnteAnalysisModel
 
     public string ShopItemsCountText => ShopItems.Count == 1 ? "1 shop item" : $"{ShopItems.Count} shop items";
 
-    private static string SplitPascal(string name) =>
-        string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + c : c.ToString()));
+    /// <summary>What the engine found in one ante, ready to show.</summary>
+    public static AnteAnalysisModel From(MotelyAnteAnalysis ante)
+    {
+        var model = new AnteAnalysisModel
+        {
+            AnteNumber = ante.Ante,
+            Boss = ante.Boss,
+            Voucher = ante.Voucher,
+            SmallBlindTag = new TagModel { BlindType = "Small Blind", Tag = ante.SmallBlindTag },
+            BigBlindTag = new TagModel { BlindType = "Big Blind", Tag = ante.BigBlindTag },
+        };
+
+        foreach (var item in ante.ShopQueue)
+            model.ShopItems.Add(
+                new ShopItemModel
+                {
+                    TypeCategory = item.TypeCategory,
+                    ItemType = item.Type,
+                    Edition = item.Edition,
+                }
+            );
+
+        foreach (var pack in ante.Packs)
+        {
+            var packModel = new BoosterPackModel { Pack = pack.Type };
+            packModel.Items.AddRange(pack.Items.Select(item => item.Name));
+            model.BoosterPacks.Add(packModel);
+        }
+
+        return model;
+    }
 }
 
 /// <summary>UI model for a skip tag (small/big blind).</summary>
@@ -77,12 +108,9 @@ public class TagModel
 
     public MotelyTag Tag { get; set; }
 
-    public string TagName => SplitPascal(Tag.ToString());
+    public string TagName => FormatUtils.FormatTag(Tag);
 
     public string TagSpriteKey => Tag.ToString();
-
-    private static string SplitPascal(string name) =>
-        string.Concat(name.Select((c, i) => i > 0 && char.IsUpper(c) ? " " + c : c.ToString()));
 }
 
 /// <summary>UI model for one shop queue entry.</summary>
@@ -130,11 +158,12 @@ public class ShopItemModel
 /// <summary>UI model for one booster pack of an ante.</summary>
 public class BoosterPackModel
 {
-    public MotelyBoosterPackType PackType { get; set; }
+    public MotelyBoosterPack Pack { get; set; }
 
-    public string PackName => PackType.ToString();
+    /// <summary>Size and kind, as the game writes it: "Jumbo Arcana Pack".</summary>
+    public string PackName => FormatUtils.FormatPackName(Pack);
 
-    public string PackSpriteKey => PackType.ToString();
+    public string PackSpriteKey => PackName;
 
     public List<string> Items { get; } = new();
 

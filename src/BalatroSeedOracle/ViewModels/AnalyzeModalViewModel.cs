@@ -235,53 +235,7 @@ namespace BalatroSeedOracle.ViewModels
                     // Convert Motely antes to our model
                     foreach (var motelyAnte in analysisData.Antes)
                     {
-                        var anteModel = new AnteAnalysisModel
-                        {
-                            AnteNumber = motelyAnte.Ante,
-                            Boss = motelyAnte.Boss,
-                            Voucher = motelyAnte.Voucher,
-                            SmallBlindTag = new TagModel
-                            {
-                                BlindType = "Small Blind",
-                                Tag = motelyAnte.SmallBlindTag,
-                            },
-                            BigBlindTag = new TagModel
-                            {
-                                BlindType = "Big Blind",
-                                Tag = motelyAnte.BigBlindTag,
-                            },
-                        };
-
-                        // Convert shop items
-                        foreach (var shopItem in motelyAnte.ShopQueue)
-                        {
-                            anteModel.ShopItems.Add(
-                                new ShopItemModel
-                                {
-                                    TypeCategory = shopItem.TypeCategory,
-                                    ItemType = shopItem.Type,
-                                    Edition = shopItem.Edition,
-                                }
-                            );
-                        }
-
-                        // Convert booster packs
-                        foreach (var pack in motelyAnte.Packs)
-                        {
-                            var packModel = new BoosterPackModel
-                            {
-                                PackType = pack.Type.GetPackType(),
-                            };
-
-                            foreach (var item in pack.Items)
-                            {
-                                packModel.Items.Add(FormatUtils.FormatItem(item.Item));
-                            }
-
-                            anteModel.BoosterPacks.Add(packModel);
-                        }
-
-                        Antes.Add(anteModel);
+                        Antes.Add(AnteAnalysisModel.From(motelyAnte));
                     }
 
                     foreach (var hit in SeedLoopWatch.Scan(analysisData))
@@ -543,37 +497,6 @@ namespace BalatroSeedOracle.ViewModels
             // Switch to analyzer tab when deck is selected
             ActiveTab = AnalyzeModalTab.Analyzer;
             DebugLogger.Log("AnalyzeModalViewModel", "Deck selected, switching to analyzer tab");
-        }
-
-        /// <summary>
-        /// Get sprite for shop item
-        /// </summary>
-        public IImage? GetItemSprite(ShopItemModel item)
-        {
-            return item.TypeCategory switch
-            {
-                MotelyItemTypeCategory.Joker => _spriteService.GetJokerImage(item.ItemName),
-                MotelyItemTypeCategory.TarotCard => _spriteService.GetTarotImage(item.ItemName),
-                MotelyItemTypeCategory.PlanetCard => _spriteService.GetTarotImage(item.ItemName),
-                MotelyItemTypeCategory.SpectralCard => _spriteService.GetTarotImage(item.ItemName),
-                _ => null,
-            };
-        }
-
-        /// <summary>
-        /// Get sprite for booster pack
-        /// </summary>
-        public IImage? GetBoosterSprite(BoosterPackModel pack)
-        {
-            return _spriteService.GetBoosterImage(pack.PackSpriteKey);
-        }
-
-        /// <summary>
-        /// Get sprite for tag
-        /// </summary>
-        public IImage? GetTagSprite(TagModel tag)
-        {
-            return _spriteService.GetTagImage(tag.TagSpriteKey);
         }
 
         #endregion

@@ -430,31 +430,9 @@ public partial class AnalyzerViewModel : ObservableObject
             ? $"== ANTE {CurrentAnalysis.Antes[CurrentAnteIndex].Ante} =="
             : "";
 
-    public string CurrentBossDisplay => GetCurrentAnte()?.Boss.ToString() ?? "";
+    public string CurrentBossDisplay => GetCurrentAnte() is { } ante ? FormatUtils.FormatBoss(ante.Boss) : "";
 
-    public MotelyBossBlind? CurrentBoss => GetCurrentAnte()?.Boss;
-
-    public string CurrentVoucherDisplay => GetCurrentAnte()?.Voucher.ToString() ?? "None";
-
-    public MotelyVoucher? CurrentVoucher => GetCurrentAnte()?.Voucher;
-
-    public string CurrentSmallTagDisplay => GetCurrentAnte()?.SmallBlindTag.ToString() ?? "";
-
-    public string CurrentBigTagDisplay => GetCurrentAnte()?.BigBlindTag.ToString() ?? "";
-
-    public List<string> CurrentShopItems
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-
-            return ante
-                .ShopQueue.Select((item, i) => $"{i + 1}) {FormatUtils.FormatItem(item)}")
-                .ToList();
-        }
-    }
+    public string CurrentVoucherDisplay => GetCurrentAnte() is { } ante ? FormatUtils.FormatVoucher(ante.Voucher) : "None";
 
     public ObservableCollection<ShopItemViewModel> ShopItems
     {
@@ -478,17 +456,6 @@ public partial class AnalyzerViewModel : ObservableObject
                 );
             }
             return items;
-        }
-    }
-
-    public List<MotelyItem> CurrentShopItemsRaw
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-            return ante.ShopQueue.Select(x => (MotelyItem)x).ToList();
         }
     }
 
@@ -538,26 +505,6 @@ public partial class AnalyzerViewModel : ObservableObject
         }
     }
 
-    public List<PackDisplayInfo> CurrentPacks
-    {
-        get
-        {
-            var ante = GetCurrentAnte();
-            if (ante is null)
-                return [];
-
-            return ante
-                .Packs.Select(pack => new PackDisplayInfo
-                {
-                    Name = FormatUtils.FormatPackName(pack.Type),
-                    Items = pack.Items.Select(item => FormatUtils.FormatItem(item)).ToList(),
-                    RawItems = pack.Items.Select(item => (MotelyItem)item).ToList(),
-                    PackType = pack.Type.GetPackType(),
-                })
-                .ToList();
-        }
-    }
-
     public string AnteNavigationDisplay =>
         CurrentAnalysis is not null && CurrentAnalysis.Antes.Count > 0
             ? $"ANTE {(GetCurrentAnte()?.Ante ?? 1)} of {CurrentAnalysis.Antes.Count}"
@@ -568,14 +515,7 @@ public partial class AnalyzerViewModel : ObservableObject
         // Notify UI of all ante-related property changes
         OnPropertyChanged(nameof(CurrentAnteDisplay));
         OnPropertyChanged(nameof(CurrentBossDisplay));
-        OnPropertyChanged(nameof(CurrentBoss));
         OnPropertyChanged(nameof(CurrentVoucherDisplay));
-        OnPropertyChanged(nameof(CurrentVoucher));
-        OnPropertyChanged(nameof(CurrentSmallTagDisplay));
-        OnPropertyChanged(nameof(CurrentBigTagDisplay));
-        OnPropertyChanged(nameof(CurrentShopItems));
-        OnPropertyChanged(nameof(CurrentShopItemsRaw));
-        OnPropertyChanged(nameof(CurrentPacks));
         OnPropertyChanged(nameof(ShopItems));
         OnPropertyChanged(nameof(BoosterPacks));
         OnPropertyChanged(nameof(AnteNavigationDisplay));
@@ -586,14 +526,7 @@ public partial class AnalyzerViewModel : ObservableObject
         // Notify UI of all ante-related property changes when analysis updates
         OnPropertyChanged(nameof(CurrentAnteDisplay));
         OnPropertyChanged(nameof(CurrentBossDisplay));
-        OnPropertyChanged(nameof(CurrentBoss));
         OnPropertyChanged(nameof(CurrentVoucherDisplay));
-        OnPropertyChanged(nameof(CurrentVoucher));
-        OnPropertyChanged(nameof(CurrentSmallTagDisplay));
-        OnPropertyChanged(nameof(CurrentBigTagDisplay));
-        OnPropertyChanged(nameof(CurrentShopItems));
-        OnPropertyChanged(nameof(CurrentShopItemsRaw));
-        OnPropertyChanged(nameof(CurrentPacks));
         OnPropertyChanged(nameof(ShopItems));
         OnPropertyChanged(nameof(BoosterPacks));
         OnPropertyChanged(nameof(AnteNavigationDisplay));
@@ -620,44 +553,7 @@ public partial class AnalyzerViewModel : ObservableObject
 
         foreach (var ante in CurrentAnalysis.Antes)
         {
-            var anteModel = new AnteAnalysisModel
-            {
-                AnteNumber = ante.Ante,
-                Boss = ante.Boss,
-                Voucher = ante.Voucher,
-                SmallBlindTag = new TagModel
-                {
-                    BlindType = "Small Blind",
-                    Tag = ante.SmallBlindTag,
-                },
-                BigBlindTag = new TagModel { BlindType = "Big Blind", Tag = ante.BigBlindTag },
-            };
-
-            foreach (var item in ante.ShopQueue)
-            {
-                anteModel.ShopItems.Add(
-                    new ShopItemModel
-                    {
-                        TypeCategory = item.TypeCategory,
-                        ItemType = item.Type,
-                        Edition = item.Edition,
-                    }
-                );
-            }
-
-            foreach (var pack in ante.Packs)
-            {
-                var packModel = new BoosterPackModel { PackType = pack.Type.GetPackType() };
-
-                foreach (var packItem in pack.Items)
-                {
-                    packModel.Items.Add(FormatUtils.FormatItem(packItem.Item));
-                }
-
-                anteModel.BoosterPacks.Add(packModel);
-            }
-
-            mapped.Antes.Add(anteModel);
+            mapped.Antes.Add(AnteAnalysisModel.From(ante));
         }
 
         DisplayAnalysis = mapped;
@@ -680,21 +576,3 @@ public class PackViewModel
     public ObservableCollection<ShopItemViewModel> Items { get; set; } = [];
 }
 
-public class PackDisplayInfo
-{
-    public required string Name { get; init; }
-    public required List<string> Items { get; init; }
-    public required List<MotelyItem> RawItems { get; init; }
-    public required MotelyBoosterPackType PackType { get; init; }
-
-    public string PackColor =>
-        PackType switch
-        {
-            MotelyBoosterPackType.Arcana => "#9370DB",
-            MotelyBoosterPackType.Celestial => "#4169E1",
-            MotelyBoosterPackType.Spectral => "#20B2AA",
-            MotelyBoosterPackType.Buffoon => "#FF6347",
-            MotelyBoosterPackType.Standard => "#4682B4",
-            _ => "#FFFFFF",
-        };
-}
