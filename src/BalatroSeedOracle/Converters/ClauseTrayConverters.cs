@@ -123,38 +123,6 @@ namespace BalatroSeedOracle.Converters
     }
 
     /// <summary>
-    /// Returns true if count equals zero
-    /// </summary>
-    public class EqualsZeroConverter : IValueConverter
-    {
-        public static readonly EqualsZeroConverter Instance = new();
-
-        public object? Convert(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            if (value is int count)
-            {
-                return count == 0;
-            }
-            return true;
-        }
-
-        public object? ConvertBack(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            throw new NotSupportedException("One-way binding only");
-        }
-    }
-
-    /// <summary>
     /// Returns true if operator type is "OR"
     /// Used to conditionally apply the "or" CSS class (green, like the SHOULD zone)
     /// </summary>

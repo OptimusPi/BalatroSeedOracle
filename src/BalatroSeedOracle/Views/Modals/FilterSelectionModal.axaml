@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
+             xmlns:models="using:BalatroSeedOracle.Models"
              xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:converters="using:BalatroSeedOracle.Converters"
@@ -174,40 +175,28 @@
                                 </Grid.RowDefinitions>
 
                                 <!-- HEADER SECTION: Fanned Card Hand for Must items (visible on Filter Info tab) -->
-                                <Grid Grid.Row="0" Margin="0,0,0,10" IsVisible="{Binding ShowFilterTab}" ClipToBounds="False">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto"/>
-                                        <RowDefinition Height="Auto"/>
-                                    </Grid.RowDefinitions>
-
-                                    <!-- Must Items - Fanned Hand -->
-                                    <controls:FannedCardHand Grid.Row="0"
-                                                             Items="{Binding SelectedFilter.Must.AllItems}"
-                                                             HorizontalAlignment="Center"/>
-
-                                    <!-- MustNot Items (Banned) - Smaller section if any exist -->
-                                    <StackPanel Grid.Row="1"
-                                                Orientation="Horizontal"
-                                                HorizontalAlignment="Center"
-                                                Spacing="8"
-                                                Margin="0,5,0,0"
-                                                IsVisible="{Binding MustNotCount}">
+                                <Viewbox Grid.Row="0" Margin="0,0,0,10" MaxHeight="140" StretchDirection="DownOnly"
+                                         IsVisible="{Binding ShowFilterTab}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <controls:FannedCardHand Items="{Binding SelectedFilter.Must.Cards}"/>
                                         <TextBlock Text="Banned:"
+                                                   IsVisible="{Binding SelectedFilter.MustNot.Cards.Count, FallbackValue=False}"
                                                    FontFamily="{StaticResource BalatroFont}"
-                                                   FontSize="12"
+                                                   FontSize="18"
                                                    Foreground="{StaticResource Red}"
                                                    VerticalAlignment="Center"/>
-                                        <controls:FannedCardHand Items="{Binding SelectedFilter.MustNot.AllItems}"
-                                                                 HorizontalAlignment="Left"/>
+                                        <controls:FannedCardHand Items="{Binding SelectedFilter.MustNot.Cards}"
+                                                                 IsVisible="{Binding SelectedFilter.MustNot.Cards.Count, FallbackValue=False}"/>
                                     </StackPanel>
-                                </Grid>
+                                </Viewbox>
 
                                 <!-- SCORE SETUP HEADER: Fanned Card Hand for Should items (visible on Score Setup tab) -->
-                                <Grid Grid.Row="0" Margin="0,0,0,10" ZIndex="10" IsVisible="{Binding ShowScoreTab}" ClipToBounds="False">
+                                <Viewbox Grid.Row="0" Margin="0,0,0,10" MaxHeight="140" StretchDirection="DownOnly"
+                                         IsVisible="{Binding ShowScoreTab}">
                                     <!-- Should Items - Fanned Hand -->
-                                    <controls:FannedCardHand Items="{Binding SelectedFilter.Should.AllItems}"
+                                    <controls:FannedCardHand Items="{Binding SelectedFilter.Should.Cards}"
                                                              HorizontalAlignment="Center"/>
-                                </Grid>
+                                </Viewbox>
 
                                 <!-- PREFERRED DECK HEADER: Simplified (visible on Preferred Deck tab) -->
                                 <Grid Grid.Row="0" Margin="0,0,0,10" IsVisible="{Binding ShowDeckTab}">
@@ -328,139 +317,29 @@
                                                                        HorizontalAlignment="Left"/>
                                                         </Grid>
 
-                                                        <!-- Must Jokers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Must.Jokers}">
+                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Must.Items}">
                                                             <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
+                                                                <DataTemplate x:DataType="models:ItemConfig">
                                                                     <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
+                                                                        <TextBlock Grid.Column="0" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" TextWrapping="Wrap" Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"/>
+                                                                        <TextBlock Grid.Column="1" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"/>
                                                                     </Grid>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
                                                         </ItemsControl>
 
-                                                        <!-- Must Vouchers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Must.Vouchers}">
+                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.MustNot.Items}">
                                                             <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
+                                                                <DataTemplate x:DataType="models:ItemConfig">
                                                                     <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- Must Consumables -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Must.Consumables}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- MustNot Jokers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.MustNot.Jokers}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   TextWrapping="Wrap">
-                                                                            <Run Text="NOT "/>
-                                                                            <Run Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"/>
+                                                                        <TextBlock Grid.Column="0" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" TextWrapping="Wrap">
+                                                                            <Run Text="NOT "/><Run Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}, Mode=OneWay}"/>
                                                                         </TextBlock>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- MustNot Vouchers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.MustNot.Vouchers}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   TextWrapping="Wrap">
-                                                                            <Run Text="NOT "/>
-                                                                            <Run Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"/>
-                                                                        </TextBlock>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- MustNot Consumables -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.MustNot.Consumables}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   TextWrapping="Wrap">
-                                                                            <Run Text="NOT "/>
-                                                                            <Run Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"/>
-                                                                        </TextBlock>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="{StaticResource Red}"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
+                                                                        <TextBlock Grid.Column="1" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"/>
                                                                     </Grid>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>
@@ -495,31 +374,15 @@
                                                                    FontSize="13"
                                                                    Foreground="Black"
                                                                    TextWrapping="Wrap">
-                                                            <Run Text="Tally Based Scoring for the selected items."/>
+                                                            <Run Text="Every item a seed has adds its score to the seed's total."/>
                                                         </TextBlock>
 
                                                         <TextBlock FontFamily="{StaticResource BalatroFont}"
                                                                    FontSize="13"
                                                                    Foreground="Black"
                                                                    TextWrapping="Wrap">
-                                                            <Run Text="Recommended Cutoff value: "/>
-                                                            <Run Text="Auto" Foreground="{StaticResource Blue}"/>
-                                                        </TextBlock>
-
-                                                        <TextBlock FontFamily="{StaticResource BalatroFont}"
-                                                                   FontSize="13"
-                                                                   Foreground="Black"
-                                                                   TextWrapping="Wrap">
-                                                            <Run Text="Seed Rarity: "/>
-                                                            <Run Text="Unknown" Foreground="{StaticResource Blue}"/>
-                                                        </TextBlock>
-
-                                                        <TextBlock FontFamily="{StaticResource BalatroFont}"
-                                                                   FontSize="13"
-                                                                   Foreground="Black"
-                                                                   TextWrapping="Wrap">
-                                                            <Run Text="Verified Seeds: "/>
-                                                            <Run Text="0" Foreground="{StaticResource Blue}"/>
+                                                            <Run Text="Lowest total worth showing: "/>
+                                                            <Run Text="{Binding SelectedFilter.Cutoff, TargetNullValue=any, Mode=OneWay}" Foreground="{StaticResource Blue}"/>
                                                         </TextBlock>
                                                     </StackPanel>
                                                 </Grid>
@@ -545,7 +408,7 @@
                                                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                                         <StackPanel Margin="15" Spacing="10">
                                                         <!-- Header Row -->
-                                                        <Grid ColumnDefinitions="3*,*" Margin="0,0,0,5">
+                                                        <Grid ColumnDefinitions="3*,*,*" Margin="0,0,0,5">
                                                             <TextBlock Grid.Column="0"
                                                                        Text="Item"
                                                                        FontFamily="{StaticResource BalatroFont}"
@@ -559,91 +422,23 @@
                                                                       
                                                                        Foreground="{StaticResource ColorDarkGrey}"
                                                                        HorizontalAlignment="Left"/>
+                                                            <TextBlock Grid.Column="2"
+                                                                       Text="Score"
+                                                                       FontFamily="{StaticResource BalatroFont}"
+                                                                       FontSize="13"
+                                                                       Foreground="{StaticResource ColorDarkGrey}"/>
                                                         </Grid>
 
-                                                        <!-- Should Jokers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Should.Jokers}">
+                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Should.Items}">
                                                             <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- Should Vouchers -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Should.Vouchers}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- Should Consumables -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Should.Consumables}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
-                                                                    </Grid>
-                                                                </DataTemplate>
-                                                            </ItemsControl.ItemTemplate>
-                                                        </ItemsControl>
-
-                                                        <!-- Should StandardCards -->
-                                                        <ItemsControl ItemsSource="{Binding SelectedFilter.Should.StandardCards}">
-                                                            <ItemsControl.ItemTemplate>
-                                                                <DataTemplate>
-                                                                    <Grid ColumnDefinitions="3*,*" Margin="0,2">
-                                                                        <TextBlock Grid.Column="0"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"
-                                                                                   TextWrapping="Wrap"/>
-                                                                        <TextBlock Grid.Column="1"
-                                                                                   FontFamily="{StaticResource BalatroFont}"
-                                                                                   FontSize="13"
-                                                                                   Foreground="Black"
-                                                                                   Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"
-                                                                                   HorizontalAlignment="Left"/>
+                                                                <DataTemplate x:DataType="models:ItemConfig">
+                                                                    <Grid ColumnDefinitions="3*,*,*" Margin="0,2">
+                                                                        <TextBlock Grid.Column="0" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" TextWrapping="Wrap" Text="{Binding ., Converter={StaticResource ItemNameToFormattedStringConverter}}"/>
+                                                                        <TextBlock Grid.Column="1" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" Text="{Binding Antes, Converter={StaticResource AntesFormatterConverter}}"/>
+                                                                        <TextBlock Grid.Column="2" FontFamily="{StaticResource BalatroFont}" FontSize="13"
+                                                                                   Foreground="Black" Text="{Binding Score}"/>
                                                                     </Grid>
                                                                 </DataTemplate>
                                                             </ItemsControl.ItemTemplate>

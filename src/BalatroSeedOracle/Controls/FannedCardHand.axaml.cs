@@ -104,8 +104,9 @@ namespace BalatroSeedOracle.Controls
                 totalWidth = (count * CardWidth) + ((count - 1) * CardSpacing);
             }
 
-            // Start from left edge with padding
-            double startX = 10;
+            // Room for the outer cards of a fan, whose corners swing past their own slot
+            double sidePadding = useFan ? 28 : 10;
+            double startX = sidePadding;
 
             for (int i = 0; i < count; i++)
             {
@@ -182,7 +183,7 @@ namespace BalatroSeedOracle.Controls
             }
 
             // Resize canvas to fit content
-            CardCanvas.Width = totalWidth + 30; // Add padding
+            CardCanvas.Width = totalWidth + (2 * sidePadding);
             CardCanvas.Height = CardHeight + VerticalArcHeight + 25;
         }
 

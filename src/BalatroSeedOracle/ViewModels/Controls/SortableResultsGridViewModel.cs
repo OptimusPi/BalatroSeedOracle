@@ -49,9 +49,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
         // Sorting
         [ObservableProperty]
-        private int _selectedSortIndex = 1; // Default: Score descending
-
-        [ObservableProperty]
         private string _currentSortProperty = "TotalScore";
 
         [ObservableProperty]
@@ -475,29 +472,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
                 "SortableResultsGridVM",
                 $"Rebuilt grid source with {source.Columns.Count} columns ({_currentLabels?.Length ?? 0} tally columns)"
             );
-        }
-
-        partial void OnSelectedSortIndexChanged(int value)
-        {
-            // Update sort properties based on legacy index
-            switch (value)
-            {
-                case 0: // SEED (A-Z)
-                    CurrentSortProperty = "Seed";
-                    SortDescending = false;
-                    break;
-                case 1: // SCORE (DESC)
-                    CurrentSortProperty = "TotalScore";
-                    SortDescending = true;
-                    break;
-                case 2: // SCORE (ASC)
-                    CurrentSortProperty = "TotalScore";
-                    SortDescending = false;
-                    break;
-            }
-
-            // Refresh results
-            RefreshDisplayedResults();
         }
 
         partial void OnCurrentSortPropertyChanged(string value) => RefreshDisplayedResults();

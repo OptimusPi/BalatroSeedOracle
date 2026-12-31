@@ -160,25 +160,11 @@ namespace BalatroSeedOracle.ViewModels
                     MustNotCount = config.MustNot?.Count ?? 0,
                     DeckName = config.Deck.ToString(),
                     StakeName = config.Stake.ToString(),
+                    Cutoff = config.Cutoff,
+                    Must = ItemsOf(config.Must ?? []),
+                    Should = ItemsOf(config.Should ?? []),
+                    MustNot = ItemsOf(config.MustNot ?? []),
                 };
-
-                // Parse Must items
-                if (config.Must is not null)
-                {
-                    item.Must = ParseItemCollections(config.Must);
-                }
-
-                // Parse Should items
-                if (config.Should is not null)
-                {
-                    item.Should = ParseItemCollections(config.Should);
-                }
-
-                // Parse MustNot items
-                if (config.MustNot is not null)
-                {
-                    item.MustNot = ParseItemCollections(config.MustNot);
-                }
 
                 return item;
             }
@@ -192,133 +178,49 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        /// <summary>
-        /// Extracts item names from filter clauses and groups them by category
-        /// </summary>
-        private FilterItemCollections ParseItemCollections(
-            System.Collections.Generic.IList<MotelyClause> clauses,
-            int? scoreOverride = null
-        )
+        /// <summary>Everything the clauses ask for, in file order, with and/or groups opened up.</summary>
+        private static FilterItems ItemsOf(IEnumerable<MotelyClause> clauses)
         {
-            var collections = new FilterItemCollections();
-
-            foreach (var clause in clauses)
-            {
-                var itemValue = clause.GetValueName();
-
-                if (!string.IsNullOrEmpty(itemValue))
-                {
-                    AddItemToCollection(collections, clause, itemValue, scoreOverride);
-                }
-
-                var childClauses = clause.GetClauses();
-                if (childClauses is not null && childClauses.Length > 0)
-                {
-                    var nestedCollections = ParseItemCollections(
-                        childClauses,
-                        scoreOverride ?? clause.Score
-                    );
-                    collections.Jokers.AddRange(nestedCollections.Jokers);
-                    collections.Consumables.AddRange(nestedCollections.Consumables);
-                    collections.Vouchers.AddRange(nestedCollections.Vouchers);
-                    collections.Tags.AddRange(nestedCollections.Tags);
-                    collections.Bosses.AddRange(nestedCollections.Bosses);
-                    collections.StandardCards.AddRange(nestedCollections.StandardCards);
-                }
-            }
-
-            // Remove duplicates by ItemName while preserving first occurrence's data
-            collections.Jokers = collections
-                .Jokers.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Consumables = collections
-                .Consumables.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Vouchers = collections
-                .Vouchers.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Tags = collections
-                .Tags.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.Bosses = collections
-                .Bosses.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-            collections.StandardCards = collections
-                .StandardCards.GroupBy(x => x.ItemName)
-                .Select(g => g.First())
-                .ToList();
-
-            return collections;
+            var items = new List<ItemConfig>();
+            Collect(clauses, null, items);
+            return new FilterItems(items);
         }
 
-        /// <summary>
-        /// Adds an item to the appropriate collection based on its type
-        /// Creates a full ItemConfig from the clause data
-        /// </summary>
-        private void AddItemToCollection(
-            FilterItemCollections collections,
-            MotelyClause clause,
-            string itemValue,
-            int? scoreOverride = null
-        )
+        /// <param name="groupScore">The score of the and/or group the clauses are in, which counts instead of their own.</param>
+        private static void Collect(IEnumerable<MotelyClause> clauses, int? groupScore, List<ItemConfig> items)
         {
-            var typeName = clause.GetTypeName() ?? "";
-            var itemType = typeName.ToLowerInvariant();
-
-            var itemConfig = new ItemConfig
+            foreach (var clause in clauses)
             {
-                ItemKey = itemValue,
-                ItemType = typeName,
-                ItemName = itemValue,
-                Antes = clause.GetAntes().ToList(),
-                Edition = clause.GetEditionString() ?? "none",
-                Seal = clause.GetSealString() ?? "None",
-                Enhancement = clause.GetEnhancementString() ?? "None",
-                Rank = clause is StandardCardClause sc ? sc.Rank?.ToString() : clause is StartingDrawClause sd ? sd.Rank?.ToString() : null,
-                Suit = clause is StandardCardClause sc2 ? sc2.Suit?.ToString() : clause is StartingDrawClause sd2 ? sd2.Suit?.ToString() : null,
-                Score = scoreOverride ?? (clause.Score > 0 ? clause.Score : 1),
-                Label = clause.Label,
-                Stickers = clause.GetStickerStrings()?.ToList(),
-            };
+                if (clause.GetClauses() is { Length: > 0 } children)
+                {
+                    Collect(children, groupScore ?? clause.Score, items);
+                    continue;
+                }
 
-            switch (itemType)
-            {
-                case "joker":
-                case "commonjoker":
-                case "uncommonjoker":
-                case "rarejoker":
-                case "souljoker":
-                    collections.Jokers.Add(itemConfig);
-                    break;
-
-                case "tarot":
-                case "planet":
-                case "spectral":
-                    collections.Consumables.Add(itemConfig);
-                    break;
-
-                case "voucher":
-                    collections.Vouchers.Add(itemConfig);
-                    break;
-
-                case "tag":
-                case "smallblindtag":
-                case "bigblindtag":
-                    collections.Tags.Add(itemConfig);
-                    break;
-
-                case "boss":
-                    collections.Bosses.Add(itemConfig);
-                    break;
-
-                case "standardcard":
-                    collections.StandardCards.Add(itemConfig);
-                    break;
+                var type = clause.GetTypeName() ?? "";
+                var (rank, suit) = clause switch
+                {
+                    StandardCardClause card => (card.Rank?.ToString(), card.Suit?.ToString()),
+                    StartingDrawClause draw => (draw.Rank?.ToString(), draw.Suit?.ToString()),
+                    _ => (null, null),
+                };
+                // A clause that names nothing (an event roll) is known by its own key.
+                var name = clause.GetValueName() ?? type;
+                items.Add(new ItemConfig
+                {
+                    ItemKey = name,
+                    ItemType = type,
+                    ItemName = name,
+                    Antes = clause is IRollScopedClause ? null : clause.GetAntes().ToList(),
+                    Edition = clause.GetEditionString(),
+                    Seal = clause.GetSealString(),
+                    Enhancement = clause.GetEnhancementString(),
+                    Rank = rank,
+                    Suit = suit,
+                    Score = groupScore ?? clause.Score,
+                    Label = clause.Label,
+                    Stickers = clause.GetStickerStrings()?.ToList(),
+                });
             }
         }
 
@@ -387,10 +289,12 @@ namespace BalatroSeedOracle.ViewModels
         public string DeckName { get; set; } = "Red";
         public string StakeName { get; set; } = "White";
 
-        // Item collections for sprite display
-        public FilterItemCollections Must { get; set; } = new();
-        public FilterItemCollections Should { get; set; } = new();
-        public FilterItemCollections MustNot { get; set; } = new();
+        /// <summary>The filter's own score floor, or null when it sets none.</summary>
+        public int? Cutoff { get; set; }
+
+        public FilterItems Must { get; set; } = new([]);
+        public FilterItems Should { get; set; } = new([]);
+        public FilterItems MustNot { get; set; } = new([]);
 
         public string FilterId => Path.GetFileNameWithoutExtension(FilePath);
         public string AuthorText => IsBroken ? "⚠ doesn't load" : $"by {Author}";
@@ -400,37 +304,40 @@ namespace BalatroSeedOracle.ViewModels
             : $"Must: {MustCount}, Should: {ShouldCount}, Must Not: {MustNotCount}";
     }
 
-    /// <summary>
-    /// Collections of items grouped by category for sprite display
-    /// </summary>
-    public class FilterItemCollections
+    /// <summary>One part of a filter (must, should or mustNot) as the picker shows it.</summary>
+    public class FilterItems(List<ItemConfig> items)
     {
-        public List<ItemConfig> Jokers { get; set; } = new();
-        public List<ItemConfig> Consumables { get; set; } = new();
-        public List<ItemConfig> Vouchers { get; set; } = new();
-        public List<ItemConfig> Tags { get; set; } = new();
-        public List<ItemConfig> Bosses { get; set; } = new();
-        public List<ItemConfig> StandardCards { get; set; } = new();
+        /// <summary>Every item, for the text list.</summary>
+        public List<ItemConfig> Items { get; } = items;
 
         /// <summary>
-        /// All items combined for fanned card hand display: one card per name, so a clause that
-        /// takes any of several ("Blueprint, Brainstorm") shows a card for each.
+        /// The cards to draw, each once: a clause that takes any of several ("Blueprint,
+        /// Brainstorm") gives one for each, and items with no picture give none.
         /// </summary>
-        public List<ItemConfig> AllItems =>
-            Jokers
-                .Concat(Vouchers)
-                .Concat(Consumables)
-                .Concat(Tags)
-                .Concat(Bosses)
-                .Concat(StandardCards)
+        public List<ItemConfig> Cards { get; } =
+            items
                 .SelectMany(item => item.ItemName.Split(", ").Select(name => new ItemConfig
                 {
                     ItemKey = name,
                     ItemName = name,
                     ItemType = item.ItemType,
                     Edition = item.Edition,
+                    Seal = item.Seal,
+                    Enhancement = item.Enhancement,
+                    Rank = item.Rank,
+                    Suit = item.Suit,
                 }))
+                .Where(HasPicture)
+                .DistinctBy(item => (item.ItemType, item.ToString()))
                 .ToList();
+
+        private static bool HasPicture(ItemConfig item) =>
+            item.ItemType switch
+            {
+                "StandardCard" or "StartingDraw" => item.Rank is not null && item.Suit is not null,
+                "ErraticRank" or "ErraticSuit" => false,
+                _ => item.ItemName != item.ItemType,
+            };
     }
 
     public partial class FilterBrowserItemViewModel : ObservableObject

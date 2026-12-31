@@ -24,27 +24,32 @@ public sealed class FilterBrowserTests : IDisposable
         new(new PaginatedFilterBrowserViewModel(listFilters: () => Directory.GetFiles(_dir)));
 
     [Theory]
-    [InlineData("joker: Blueprint", "Jokers", "Blueprint")]
-    [InlineData("commonJoker: Joker", "Jokers", "Joker")]
-    [InlineData("uncommonJoker: Hack", "Jokers", "Hack")]
-    [InlineData("rareJoker: Blueprint", "Jokers", "Blueprint")]
-    [InlineData("legendaryJoker: Perkeo", "Jokers", "Perkeo")]
-    [InlineData("tarotCard: TheFool", "Consumables", "TheFool")]
-    [InlineData("planetCard: Pluto", "Consumables", "Pluto")]
-    [InlineData("spectralCard: Ankh", "Consumables", "Ankh")]
-    [InlineData("voucher: Telescope", "Vouchers", "Telescope")]
-    [InlineData("tag: NegativeTag", "Tags", "NegativeTag")]
-    [InlineData("smallBlindTag: NegativeTag", "Tags", "NegativeTag")]
-    [InlineData("boss: TheEye", "Bosses", "TheEye")]
-    public void The_preview_shows_every_kind_of_item(string clause, string group, string item)
+    [InlineData("joker: Blueprint", "Blueprint", 1)]
+    [InlineData("commonJoker: Joker", "Joker", 1)]
+    [InlineData("uncommonJoker: Hack", "Hack", 1)]
+    [InlineData("rareJoker: any", "Any Rare Joker", 1)]
+    [InlineData("legendaryJoker: Perkeo", "Perkeo", 1)]
+    [InlineData("jokers: [Blueprint, Brainstorm]", "Blueprint or Brainstorm", 2)]
+    [InlineData("tarotCard: TheFool", "The Fool", 1)]
+    [InlineData("planetCard: Pluto", "Pluto", 1)]
+    [InlineData("spectralCard: Ankh", "Ankh", 1)]
+    [InlineData("voucher: Telescope", "Telescope", 1)]
+    [InlineData("tag: NegativeTag", "Negative Tag", 1)]
+    [InlineData("smallBlindTag: NegativeTag", "Negative Tag on the small blind", 1)]
+    [InlineData("boss: TheEye", "The Eye", 1)]
+    [InlineData("standardCard: AceOfSpades", "Ace of Spades", 1)]
+    [InlineData("standardCard:\n      suit: Hearts\n      seal: Red\n      enhancement: Glass", "Red Seal Glass Hearts card", 0)]
+    [InlineData("luckyMoney: 1", "Lucky Money", 0)]
+    [InlineData("erraticRank: Ace", "Ace in the Erratic Deck", 0)]
+    public void The_preview_shows_every_kind_of_item(string clause, string text, int cards)
     {
         Write("one.yaml", $"name: One\nmust:\n  - {clause}\n");
 
         var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
 
         Assert.Null(filter.LoadError);
-        var items = (List<Models.ItemConfig>)typeof(FilterItemCollections).GetProperty(group)!.GetValue(filter.Must)!;
-        Assert.Equal(item, Assert.Single(items).ItemName);
+        Assert.Equal(text, Assert.Single(filter.Must.Items).ToString());
+        Assert.Equal(cards, filter.Must.Cards.Count);
     }
 
     [Fact]
@@ -88,13 +93,14 @@ public sealed class FilterBrowserTests : IDisposable
         Assert.Equal("Page 1/1", Open().FilterList.PageIndicatorText);
 
     [Fact]
-    public void The_card_fan_shows_one_card_for_each_name_in_a_clause()
+    public void Scores_and_the_cutoff_are_the_filters_own()
     {
-        Write("one.yaml", "name: One\nmust:\n  - jokers: [Blueprint, Brainstorm]\n");
+        Write("one.yaml", "name: One\ncutoff: 7\nshould:\n  - joker: Blueprint\n    score: 5\n");
 
         var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
 
         Assert.Null(filter.LoadError);
-        Assert.Equal(["Blueprint", "Brainstorm"], filter.Must.AllItems.Select(i => i.ItemName));
+        Assert.Equal(7, filter.Cutoff);
+        Assert.Equal(5, Assert.Single(filter.Should.Items).Score);
     }
 }

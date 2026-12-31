@@ -14,9 +14,6 @@ namespace BalatroSeedOracle.ViewModels
         private readonly UserProfileService _userProfileService;
 
         [ObservableProperty]
-        private string _windowTitle = "Balatro Seed Oracle";
-
-        [ObservableProperty]
         private bool _isModalOpen = false;
 
         [ObservableProperty]

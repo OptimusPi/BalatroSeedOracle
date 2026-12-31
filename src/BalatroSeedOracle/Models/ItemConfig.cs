@@ -1,15 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Serialization;
+using Motely;
 
 namespace BalatroSeedOracle.Models
 {
-    public class ItemConfigEventArgs : EventArgs
-    {
-        public ItemConfig Config { get; set; } = new();
-        public ItemConfig Configuration => Config; // Alias for compatibility
-    }
-
     public class ItemConfig
     {
         public string ItemKey { get; set; } = "";
@@ -93,102 +89,57 @@ namespace BalatroSeedOracle.Models
         [JsonIgnore]
         public Motely.Filters.MotelyClause? Clause { get; set; }
 
+        /// <summary>What the item asks for, in words: "Eternal Negative Blueprint", "Any Rare
+        /// Joker", "Red Seal Glass Ace of Hearts", "Blueprint or Brainstorm".</summary>
         public override string ToString()
         {
-            // Determine item category
-            bool isStandardCard = !string.IsNullOrEmpty(Rank) && !string.IsNullOrEmpty(Suit);
-            bool isJoker = ItemType == "Joker" || ItemType == "SoulJoker";
-
-            if (isStandardCard)
-            {
-                return FormatPlayingCard();
-            }
-            else if (isJoker)
-            {
-                return FormatJoker();
-            }
-            else
-            {
-                return FormatGenericItem();
-            }
-        }
-
-        private string FormatPlayingCard()
-        {
             var parts = new List<string>();
-
-            // Add seal first (if present)
-            if (!string.IsNullOrEmpty(Seal))
-            {
-                parts.Add($"{Seal} Seal");
-            }
-
-            // Add enhancement (Bonus, Mult, Wild, Glass, Steel, Stone, Lucky)
-            if (!string.IsNullOrEmpty(Enhancement) && Enhancement != "None")
-            {
-                parts.Add(Enhancement);
-            }
-
-            // Add edition (but NOT "Negative" for standard cards)
-            if (!string.IsNullOrEmpty(Edition) && Edition != "Negative")
-            {
-                parts.Add(Edition);
-            }
-
-            // Add rank and suit
-            parts.Add($"{Rank} of {Suit}");
-
-            return string.Join(" ", parts);
-        }
-
-        private string FormatJoker()
-        {
-            var parts = new List<string>();
-
-            // Add stickers (if any)
-            if (Stickers != null && Stickers.Count > 0)
-            {
+            if (Stickers is not null)
                 parts.AddRange(Stickers);
-            }
-
-            // Add edition (if present and not "none")
-            if (
-                !string.IsNullOrEmpty(Edition)
-                && !Edition.Equals("none", StringComparison.OrdinalIgnoreCase)
-            )
-            {
-                parts.Add(Edition);
-            }
-
-            // Add item name
-            string itemName = !string.IsNullOrEmpty(ItemName) ? ItemName : ItemKey;
-            parts.Add(itemName);
-
+            if (IsSet(Seal))
+                parts.Add($"{Seal} Seal");
+            if (IsSet(Enhancement))
+                parts.Add(Enhancement!);
+            if (IsSet(Edition))
+                parts.Add(Edition!);
+            parts.Add(NameText());
             return string.Join(" ", parts);
         }
 
-        private string FormatGenericItem()
+        private string NameText()
         {
-            var parts = new List<string>();
-
-            // Add edition (if present and not "none")
-            if (
-                !string.IsNullOrEmpty(Edition)
-                && !Edition.Equals("none", StringComparison.OrdinalIgnoreCase)
-            )
+            switch (ItemType)
             {
-                parts.Add(Edition);
+                case "StandardCard":
+                    return CardText();
+                case "StartingDraw":
+                    return $"{CardText()} in the starting draw";
             }
 
-            // Add item name
-            string itemName = !string.IsNullOrEmpty(ItemName) ? ItemName : ItemKey;
-            if (string.IsNullOrEmpty(itemName))
-            {
-                itemName = "Unknown";
-            }
-            parts.Add(itemName);
+            var name = string.IsNullOrEmpty(ItemName) ? ItemKey : ItemName;
+            if (name is "" or "Any")
+                return $"Any {(ItemType == "SoulJoker" ? "Legendary Joker" : FormatUtils.FormatDisplayName(ItemType))}";
 
-            return string.Join(" ", parts);
+            name = string.Join(" or ", name.Split(", ").Select(FormatUtils.FormatDisplayName));
+            return ItemType switch
+            {
+                "SmallBlindTag" => $"{name} on the small blind",
+                "BigBlindTag" => $"{name} on the big blind",
+                "ErraticRank" or "ErraticSuit" => $"{name} in the Erratic Deck",
+                _ => name,
+            };
         }
+
+        private string CardText() =>
+            (IsSet(Rank), IsSet(Suit)) switch
+            {
+                (true, true) => $"{Rank} of {Suit}",
+                (true, false) => $"{Rank}",
+                (false, true) => $"{Suit} card",
+                _ => "playing card",
+            };
+
+        private static bool IsSet(string? value) =>
+            !string.IsNullOrEmpty(value) && !value.Equals("none", StringComparison.OrdinalIgnoreCase);
     }
 }

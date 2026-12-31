@@ -117,9 +117,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private bool _isShouldExpanded = true;
 
         [ObservableProperty]
-        private bool _isCantExpanded = true;
-
-        [ObservableProperty]
         private bool _isDragging = false; // Track if user is dragging a card
 
         // Hover state tracking for drop-zones (used to show indicators only when hovering over collapsed zones)
@@ -128,9 +125,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         [ObservableProperty]
         private bool _isShouldHovered = false;
-
-        [ObservableProperty]
-        private bool _isCantHovered = false;
 
         // Item Config Panel visibility toggle
         [ObservableProperty]

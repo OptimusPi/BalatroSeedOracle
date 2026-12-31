@@ -15,37 +15,6 @@ namespace BalatroSeedOracle.ViewModels
         public static readonly IValueConverter NotEqualsConverter = new NotEqualsValueConverter();
     }
 
-    public class IndexConverter : IValueConverter
-    {
-        public object? Convert(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            if (value is ContentPresenter contentPresenter)
-            {
-                var itemsControl = ItemsControl.ItemsControlFromItemContainer(contentPresenter);
-                if (itemsControl is not null)
-                {
-                    return itemsControl.IndexFromContainer(contentPresenter).ToString();
-                }
-            }
-            return string.Empty;
-        }
-
-        public object? ConvertBack(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            throw new NotSupportedException("One-way binding only");
-        }
-    }
-
     public class EqualsValueConverter : IValueConverter
     {
         public object? Convert(

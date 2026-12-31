@@ -140,12 +140,6 @@ namespace BalatroSeedOracle.ViewModels
         private string? _currentFilterPath; // CRITICAL: Store the path to the loaded filter!
 
         [ObservableProperty]
-        private int _maxResults = 1000;
-
-        [ObservableProperty]
-        private int _timeoutSeconds = 300;
-
-        [ObservableProperty]
         private string _deckSelection = "Red Deck";
 
         [ObservableProperty]
@@ -251,12 +245,6 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         public int? EngineCutoff => MinScore < 0 ? null : MinScore;
 
-        [ObservableProperty]
-        private bool _isDebugMode = false;
-
-        [ObservableProperty]
-        private string _debugSeed = string.Empty;
-
         // Console
         [ObservableProperty]
         private string _consoleText = ConsoleHeader;
@@ -274,12 +262,6 @@ namespace BalatroSeedOracle.ViewModels
         private DateTime _lastConsoleFlush;
 
         private bool _consoleFlushScheduled;
-
-        [ObservableProperty]
-        private string _jsonValidationStatus = "JSON: Valid ✓";
-
-        [ObservableProperty]
-        private string _jsonValidationColor = "Green";
 
         // Stats properties
         [ObservableProperty]

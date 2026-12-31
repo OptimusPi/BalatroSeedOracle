@@ -215,6 +215,9 @@ namespace BalatroSeedOracle.Converters
             {
                 var spriteService = ServiceHelper.GetRequiredService<SpriteService>();
 
+                if (value is ItemConfig { Rank: { } rank, Suit: { } suit } card)
+                    return spriteService.GetPlayingCardImage(suit, rank, card.Enhancement, card.Seal, card.Edition);
+
                 // The parameter can name the type; an item knows its own ("Any" needs one)
                 string? typeHint = parameter as string ?? (value as ItemConfig)?.ItemType;
 
@@ -302,104 +305,6 @@ namespace BalatroSeedOracle.Converters
         }
 
         public object ConvertBack(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            throw new NotSupportedException("One-way binding only");
-        }
-    }
-
-    /// <summary>
-    /// Converts a spectral card name to its Soul Gem overlay (for "The Soul" spectral card)
-    /// </summary>
-    public class SoulGemOverlayConverter : IValueConverter
-    {
-        public object? Convert(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            string? itemName = value switch
-            {
-                string str => str,
-                ItemConfig config => config.ItemName,
-                _ => null,
-            };
-
-            if (string.IsNullOrEmpty(itemName))
-                return null;
-
-            // Only return soul gem overlay for "The Soul" spectral card
-            if (!itemName.Equals("soul", StringComparison.OrdinalIgnoreCase))
-                return null;
-
-            try
-            {
-                var spriteService = ServiceHelper.GetRequiredService<SpriteService>();
-                return spriteService.GetSoulGemImage();
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SoulGemOverlayConverter", $"Error: {ex.Message}");
-                return null;
-            }
-        }
-
-        public object? ConvertBack(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            throw new NotSupportedException("One-way binding only");
-        }
-    }
-
-    /// <summary>
-    /// Converts a joker name to its Mystery Face overlay (for wildcard jokers)
-    /// </summary>
-    public class MysteryJokerFaceOverlayConverter : IValueConverter
-    {
-        public object? Convert(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            string? itemName = value switch
-            {
-                string str => str,
-                ItemConfig config => config.ItemName,
-                _ => null,
-            };
-
-            if (string.IsNullOrEmpty(itemName))
-                return null;
-
-            // Only return mystery face overlay for wildcard jokers
-            if (!itemName.StartsWith("Wildcard_", StringComparison.OrdinalIgnoreCase))
-                return null;
-
-            try
-            {
-                var spriteService = ServiceHelper.GetRequiredService<SpriteService>();
-                return spriteService.GetMysteryJokerFaceImage();
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("MysteryJokerFaceOverlayConverter", $"Error: {ex.Message}");
-                return null;
-            }
-        }
-
-        public object? ConvertBack(
             object? value,
             Type targetType,
             object? parameter,
@@ -705,47 +610,4 @@ namespace BalatroSeedOracle.Converters
         }
     }
 
-    public class EnhancementSpriteConverter : IValueConverter
-    {
-        public static readonly EnhancementSpriteConverter Instance = new();
-
-        public object? Convert(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            var enhancement = parameter as string ?? value as string;
-            if (
-                string.IsNullOrEmpty(enhancement)
-                || enhancement.Equals("None", StringComparison.OrdinalIgnoreCase)
-            )
-                return null;
-
-            try
-            {
-                var spriteService = ServiceHelper.GetRequiredService<SpriteService>();
-                return spriteService.GetEnhancementImage(enhancement);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "EnhancementSpriteConverter",
-                    $"Failed to get enhancement sprite for '{enhancement}': {ex.Message}"
-                );
-                return null;
-            }
-        }
-
-        public object ConvertBack(
-            object? value,
-            Type targetType,
-            object? parameter,
-            CultureInfo culture
-        )
-        {
-            throw new NotSupportedException("One-way binding only");
-        }
-    }
 }
