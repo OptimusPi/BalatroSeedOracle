@@ -4,7 +4,8 @@ using Xunit;
 namespace BalatroSeedOracle.Tests;
 
 /// <summary>The filter picker: what a filter's preview shows, and where the list lands after a delete or rename.</summary>
-public sealed class FilterBrowserTests : IDisposable
+[Collection(HeadlessAvaloniaCollection.Name)]
+public sealed class FilterBrowserTests(HeadlessAvaloniaFixture avalonia) : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("bso-browser").FullName;
 
@@ -43,44 +44,59 @@ public sealed class FilterBrowserTests : IDisposable
     [InlineData("erraticRank: Ace", "Ace in the Erratic Deck", 0)]
     public void The_preview_shows_every_kind_of_item(string clause, string text, int cards)
     {
-        Write("one.yaml", $"name: One\nmust:\n  - {clause}\n");
+        avalonia.Run(() =>
+        {
+            Write("one.yaml", $"name: One\nmust:\n  - {clause}\n");
 
-        var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
+            var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
 
-        Assert.Null(filter.LoadError);
-        Assert.Equal(text, Assert.Single(filter.Must.Items).ToString());
-        Assert.Equal(cards, filter.Must.Cards.Count);
+            Assert.Null(filter.LoadError);
+            Assert.Equal(text, Assert.Single(filter.Must.Items).ToString());
+            Assert.Equal(cards, filter.Must.Cards.Count);
+
+            return 0;
+        });
     }
 
     [Fact]
     public void The_preview_draws_what_is_asked_of_a_card()
     {
-        Write("one.yaml", "name: One\nmust:\n  - joker: Blueprint\n    edition: Negative\n    stickers: [Eternal]\n  - legendaryJoker: Perkeo\n    edition: Foil\n");
+        avalonia.Run(() =>
+        {
+            Write("one.yaml", "name: One\nmust:\n  - joker: Blueprint\n    edition: Negative\n    stickers: [Eternal]\n  - legendaryJoker: Perkeo\n    edition: Foil\n");
 
-        var cards = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem.Must.Cards;
+            var cards = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem.Must.Cards;
 
-        Assert.Same(Services.SpriteService.Instance.GetJokerImage("Blueprint", "negative"), cards[0].ItemImage);
-        Assert.NotNull(cards[0].EternalStickerImage);
-        Assert.Contains("Negative", cards[0].DisplayName);
-        Assert.NotNull(cards[1].EditionImage);
-        Assert.Null(cards[1].EternalStickerImage);
-        Assert.NotNull(cards[1].ItemImage);
+            Assert.Same(Services.SpriteService.Instance.GetJokerImage("Blueprint", "negative"), cards[0].ItemImage);
+            Assert.NotNull(cards[0].EternalStickerImage);
+            Assert.Contains("Negative", cards[0].DisplayName);
+            Assert.NotNull(cards[1].EditionImage);
+            Assert.Null(cards[1].EternalStickerImage);
+            Assert.NotNull(cards[1].ItemImage);
+
+            return 0;
+        });
     }
 
     [Fact]
     public void Deleting_the_only_filter_on_the_last_page_shows_the_page_before()
     {
-        for (int i = 0; i < 11; i++)
-            Write($"f{i:00}.yaml", Filter($"F{i:00}"), ageInDays: i);
-        var vm = Open();
-        vm.FilterList.NextPageCommand.Execute(null);
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        avalonia.Run(() =>
+        {
+            for (int i = 0; i < 11; i++)
+                Write($"f{i:00}.yaml", Filter($"F{i:00}"), ageInDays: i);
+            var vm = Open();
+            vm.FilterList.NextPageCommand.Execute(null);
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
 
-        vm.ConfirmDelete();
+            vm.ConfirmDelete();
 
-        Assert.Equal(10, vm.FilterList.CurrentPageFilters.Count);
-        Assert.Equal("Page 1/1", vm.FilterList.PageIndicatorText);
-        Assert.NotNull(vm.SelectedFilter);
+            Assert.Equal(10, vm.FilterList.CurrentPageFilters.Count);
+            Assert.Equal("Page 1/1", vm.FilterList.PageIndicatorText);
+            Assert.NotNull(vm.SelectedFilter);
+
+            return 0;
+        });
     }
 
     [Theory]
@@ -89,18 +105,23 @@ public sealed class FilterBrowserTests : IDisposable
     [InlineData(".jaml")]
     public void Renaming_keeps_the_filter_selected_and_in_view(string extension)
     {
-        for (int i = 0; i < 11; i++)
-            Write($"f{i:00}.yaml", Filter($"F{i:00}"), ageInDays: i);
-        var path = Write("old" + extension, Filter("Old"), ageInDays: 50);
-        var vm = Open();
-        vm.FilterList.NextPageCommand.Execute(null);
-        vm.FilterList.SelectFilterCommand.Execute(vm.FilterList.CurrentPageFilters.Last());
+        avalonia.Run(() =>
+        {
+            for (int i = 0; i < 11; i++)
+                Write($"f{i:00}.yaml", Filter($"F{i:00}"), ageInDays: i);
+            var path = Write("old" + extension, Filter("Old"), ageInDays: 50);
+            var vm = Open();
+            vm.FilterList.NextPageCommand.Execute(null);
+            vm.FilterList.SelectFilterCommand.Execute(vm.FilterList.CurrentPageFilters.Last());
 
-        vm.ConfirmRename("Brand New");
+            vm.ConfirmRename("Brand New");
 
-        Assert.Contains("Brand New", File.ReadAllText(path));
-        Assert.Equal("Brand New", vm.SelectedFilter?.Name);
-        Assert.Equal("Brand New", Assert.Single(vm.FilterList.CurrentPageFilters, f => f.IsSelected).DisplayText);
+            Assert.Contains("Brand New", File.ReadAllText(path));
+            Assert.Equal("Brand New", vm.SelectedFilter?.Name);
+            Assert.Equal("Brand New", Assert.Single(vm.FilterList.CurrentPageFilters, f => f.IsSelected).DisplayText);
+
+            return 0;
+        });
     }
 
     [Theory]
@@ -108,13 +129,18 @@ public sealed class FilterBrowserTests : IDisposable
     [InlineData("# no name yet\r\n\r\nmust:\r\n  - joker: Blueprint # yes\r\n", "# no name yet\r\n\r\nname: New\r\nmust:\r\n  - joker: Blueprint # yes\r\n")]
     public void Renaming_changes_the_name_and_nothing_else(string before, string after)
     {
-        var path = Write("mine.yaml", before);
-        var vm = Open();
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        avalonia.Run(() =>
+        {
+            var path = Write("mine.yaml", before);
+            var vm = Open();
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
 
-        Assert.Null(vm.ConfirmRename("New"));
+            Assert.Null(vm.ConfirmRename("New"));
 
-        Assert.Equal(after.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+            Assert.Equal(after.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
+
+            return 0;
+        });
     }
 
     [Theory]
@@ -123,84 +149,114 @@ public sealed class FilterBrowserTests : IDisposable
     [InlineData("$1 'x'", "name: |\n  Over\n  lines\nmust:\n  - joker: Blueprint\n")]
     public void Any_name_can_be_given_to_any_filter(string name, string text)
     {
-        var path = Write("mine.yaml", text);
-        var vm = Open();
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        avalonia.Run(() =>
+        {
+            var path = Write("mine.yaml", text);
+            var vm = Open();
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
 
-        Assert.Null(vm.ConfirmRename(name));
+            Assert.Null(vm.ConfirmRename(name));
 
-        var config = Services.FilterFiles.Load(path, out var error);
-        Assert.True(config is not null, error);
-        Assert.Equal(name, config.Name);
-        Assert.Single(config.Must);
+            var config = Services.FilterFiles.Load(path, out var error);
+            Assert.True(config is not null, error);
+            Assert.Equal(name, config.Name);
+            Assert.Single(config.Must);
+
+            return 0;
+        });
     }
 
     [Fact]
     public void A_deleted_filter_leaves_a_copy()
     {
-        var text = Filter("Mine") + "# a note\n";
-        Write("mine.yaml", text);
-        var vm = Open();
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        avalonia.Run(() =>
+        {
+            var text = Filter("Mine") + "# a note\n";
+            Write("mine.yaml", text);
+            var vm = Open();
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
 
-        Assert.Null(vm.ConfirmDelete());
+            Assert.Null(vm.ConfirmDelete());
 
-        Assert.Empty(Directory.GetFiles(_dir));
-        Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, ".history")))));
+            Assert.Empty(Directory.GetFiles(_dir));
+            Assert.Equal(text, File.ReadAllText(Assert.Single(Directory.GetFiles(Path.Combine(_dir, ".history")))));
+
+            return 0;
+        });
     }
 
     [Fact]
     public void A_filter_that_cannot_be_deleted_stays_and_says_so()
     {
-        var path = Write("held.yaml", Filter("Held"));
-        var vm = Open();
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+        avalonia.Run(() =>
+        {
+            var path = Write("held.yaml", Filter("Held"));
+            var vm = Open();
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
 
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
-            Assert.Contains("held.yaml", vm.ConfirmDelete());
+            using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+                Assert.Contains("held.yaml", vm.ConfirmDelete());
 
-        Assert.Equal("Held", vm.SelectedFilter?.Name);
-        Assert.Null(vm.ConfirmDelete());
-        Assert.False(File.Exists(path));
+            Assert.Equal("Held", vm.SelectedFilter?.Name);
+            Assert.Null(vm.ConfirmDelete());
+            Assert.False(File.Exists(path));
+
+            return 0;
+        });
     }
 
     [Fact]
     public void A_filter_broken_since_it_was_listed_is_not_renamed_and_says_so()
     {
-        var path = Write("mine.yaml", Filter("Mine"));
-        var vm = Open();
-        vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
-        File.WriteAllText(path, "must:\n  - joker: NotAJoker\n");
+        avalonia.Run(() =>
+        {
+            var path = Write("mine.yaml", Filter("Mine"));
+            var vm = Open();
+            vm.FilterList.SelectFilterCommand.Execute(Assert.Single(vm.FilterList.CurrentPageFilters));
+            File.WriteAllText(path, "must:\n  - joker: NotAJoker\n");
 
-        Assert.Contains("doesn't load", vm.ConfirmRename("Other"));
-        Assert.Contains("NotAJoker", File.ReadAllText(path));
+            Assert.Contains("doesn't load", vm.ConfirmRename("Other"));
+            Assert.Contains("NotAJoker", File.ReadAllText(path));
+
+            return 0;
+        });
     }
 
     [Fact]
     public void Filters_that_differ_only_in_extension_are_told_apart()
     {
-        Write("mine.yaml", Filter("First"));
-        Write("mine.jaml", Filter("Second"));
+        avalonia.Run(() =>
+        {
+            Write("mine.yaml", Filter("First"));
+            Write("mine.jaml", Filter("Second"));
 
-        var filters = Open().FilterList.CurrentPageFilters.Select(f => f.FilterBrowserItem).ToList();
+            var filters = Open().FilterList.CurrentPageFilters.Select(f => f.FilterBrowserItem).ToList();
 
-        foreach (var filter in filters)
-            Assert.Equal(filter.FilePath, Services.FilterFiles.Resolve(filter.FilterId, _dir));
+            foreach (var filter in filters)
+                Assert.Equal(filter.FilePath, Services.FilterFiles.Resolve(filter.FilterId, _dir));
+
+            return 0;
+        });
     }
 
     [Fact]
     public void An_empty_folder_is_page_one_of_one() =>
-        Assert.Equal("Page 1/1", Open().FilterList.PageIndicatorText);
+        Assert.Equal("Page 1/1", avalonia.Run(() => Open().FilterList.PageIndicatorText));
 
     [Fact]
     public void Scores_and_the_cutoff_are_the_filters_own()
     {
-        Write("one.yaml", "name: One\ncutoff: 7\nshould:\n  - joker: Blueprint\n    score: 5\n");
+        avalonia.Run(() =>
+        {
+            Write("one.yaml", "name: One\ncutoff: 7\nshould:\n  - joker: Blueprint\n    score: 5\n");
 
-        var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
+            var filter = Assert.Single(Open().FilterList.CurrentPageFilters).FilterBrowserItem;
 
-        Assert.Null(filter.LoadError);
-        Assert.Equal(7, filter.Cutoff);
-        Assert.Equal(5, Assert.Single(filter.Should.Items).Score);
+            Assert.Null(filter.LoadError);
+            Assert.Equal(7, filter.Cutoff);
+            Assert.Equal(5, Assert.Single(filter.Should.Items).Score);
+
+            return 0;
+        });
     }
 }
