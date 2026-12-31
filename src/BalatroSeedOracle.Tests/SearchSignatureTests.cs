@@ -19,6 +19,50 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
         SearchSignature.Of(c, deck, stake, cutoff);
 
     [Fact]
+    public void AResultsFileInUse_IsSaidInTheConsole()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), name + ".yaml");
+        File.WriteAllText(path, $"name: {name}\nshould:\n  - joker: Any\n    antes: [1]\n");
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(new UserProfileService());
+                var loading = vm.LoadFilterAsync(path);
+                Pump(() => loading.IsCompleted);
+                Search();
+                Assert.Contains("Search completed", vm.ConsoleText);
+                Assert.DoesNotContain("NOT being saved", vm.ConsoleText);
+
+                // As a second copy of the app holds it. The first sink is let go of first.
+                vm.Dispose();
+                using (new FileStream(Directory.GetFiles("SearchResults", name + "*").Single(), FileMode.Append, FileAccess.Write, FileShare.Read))
+                    Search();
+                Assert.Contains("NOT being saved", vm.ConsoleText);
+                return 0;
+
+                void Search()
+                {
+                    vm.SelectedSearchMode = SearchMode.SingleSeed;
+                    vm.SeedInput = "ALEEB";
+                    vm.StartSearchCommand.Execute(null);
+                    Pump(() => !vm.IsSearching);
+                    // The last lines wait for a timer, which doesn't run here; a later line brings them.
+                    Thread.Sleep(150);
+                    vm.StopSearchCommand.Execute(null);
+                }
+            });
+        }
+        finally
+        {
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+    }
+
+    [Fact]
     public void AFilterThatDoesNotLoad_IsRefused_AndTheOneBeforeStays()
     {
         var dir = TestDataRoot.NewDir();

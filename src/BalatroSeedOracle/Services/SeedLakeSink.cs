@@ -33,7 +33,9 @@ public sealed class SeedLakeSink : IDisposable
     private readonly ILogger? _logger;
     private readonly HashSet<string> _known = new(StringComparer.Ordinal);
     private StreamWriter? _writer;
-    private bool _writeFailureLogged;
+
+    /// <summary>Why seeds aren't being saved, or null while they are.</summary>
+    public string? Error { get; private set; }
 
     public SeedLakeSink(ILogger? logger, string searchId)
     {
@@ -59,6 +61,7 @@ public sealed class SeedLakeSink : IDisposable
         }
         catch (Exception ex)
         {
+            Error = ex.Message;
             logger?.LogError(ex, "SeedLakeSink: cannot open {Path}: {Message}", _filePath, ex.Message);
             Helpers.DebugLogger.LogError(nameof(SeedLakeSink), $"Cannot open {_filePath}: {ex.Message}");
         }
@@ -188,9 +191,9 @@ public sealed class SeedLakeSink : IDisposable
             {
                 // The lake must never take the search down; report the first failure only.
                 _known.Remove(seedKey);
-                if (!_writeFailureLogged)
+                if (Error is null)
                 {
-                    _writeFailureLogged = true;
+                    Error = ex.Message;
                     _logger?.LogError(ex, "SeedLakeSink: write to {Path} failed", _filePath);
                     Helpers.DebugLogger.LogError(nameof(SeedLakeSink), $"Write to {_filePath} failed: {ex.Message}");
                 }

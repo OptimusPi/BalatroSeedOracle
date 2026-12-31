@@ -747,6 +747,8 @@ namespace BalatroSeedOracle.ViewModels
             _lakeId = $"{_currentSearchId}-{_searchSignature}";
             _resultSink?.Dispose();
             _resultSink = new Services.SeedLakeSink(null, _lakeId);
+            _saysSeedsAreNotSaved = false;
+            WarnWhenSeedsAreNotSaved();
             if (resumes && FillLiveGridFromLake() is > 0 and var before)
             {
                 AddConsoleMessage($"{before:N0} seeds were found before; they are in Results.");
@@ -851,6 +853,17 @@ namespace BalatroSeedOracle.ViewModels
                 "SearchModalViewModel",
                 $"Search {(stopped ? "stopped" : "completed")} with {SearchResults.Count} results"
             );
+        }
+
+        private bool _saysSeedsAreNotSaved;
+
+        /// <summary>Say so once when the file for this search's seeds can't be written.</summary>
+        private void WarnWhenSeedsAreNotSaved()
+        {
+            if (_saysSeedsAreNotSaved || _resultSink?.Error is not { } error)
+                return;
+            _saysSeedsAreNotSaved = true;
+            AddConsoleMessage($"WARNING: the seeds found are NOT being saved: {error}");
         }
 
         private bool CanStartSearch()
@@ -1300,6 +1313,7 @@ namespace BalatroSeedOracle.ViewModels
         private void OnProgressUpdated(MotelyProgress e)
         {
             LatestProgress = e;
+            WarnWhenSeedsAreNotSaved();
 
             // Log progress to console every 2 seconds so user knows search is working
             var now = DateTime.Now;

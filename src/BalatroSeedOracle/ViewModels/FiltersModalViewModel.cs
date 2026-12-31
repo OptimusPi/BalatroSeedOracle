@@ -1037,23 +1037,19 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         public Task UpdateVisualBuilderFromItemConfigs()
         {
-            try
+            if (VisualBuilderTab is FilterTabs.VisualBuilderTabViewModel visualVm)
             {
-                if (VisualBuilderTab is FilterTabs.VisualBuilderTabViewModel visualVm)
+                // A failure goes to whoever opens the filter: part of it, shown as if it were
+                // all, would be saved over the rest.
+                visualVm.BeginFilterLoad();
+                try
                 {
-                    // Disable JSON auto-generation during filter load
-                    visualVm.BeginFilterLoad();
                     FillVisualBuilder(visualVm);
-                    // Re-enable JSON auto-generation after filter load
+                }
+                finally
+                {
                     visualVm.EndFilterLoad();
                 }
-            }
-            catch (Exception ex)
-            {
-                BsoLogger.LogError(
-                    "FiltersModalViewModel",
-                    $"Error updating Visual Builder: {ex.Message}"
-                );
             }
             return Task.CompletedTask;
         }
