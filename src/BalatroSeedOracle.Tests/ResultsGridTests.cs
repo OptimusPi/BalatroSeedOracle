@@ -320,6 +320,43 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ASeedSelectedDuringASearch_StaysSelected_WhenBetterOnesArrive()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var live = new ObservableCollection<SearchResult>(Enumerable.Range(0, 40).Select(i => Found($"SEED{i:D4}", i, i, 0)));
+            var results = new SortableResultsGrid { ItemsSource = live };
+            var window = new Window { Content = results, Width = 800, Height = 400 };
+            window.Show();
+            try
+            {
+                Show(results.ViewModel);
+                var chosen = results.ViewModel.DisplayedResults[2];
+                if (results.FindControl<ContentControl>("GridHost")!.Content is DataGrid free)
+                    free.SelectedItem = chosen;
+                else
+                    results.ViewModel.GridSource!.RowSelection!.Select(2);
+                Dispatcher.UIThread.RunJobs();
+                Assert.Equal([chosen], results.ViewModel.SelectedItems);
+
+                live.Add(Found("BEST", 500, 9, 9));
+                live.Add(Found("MIDDLE", 20, 9, 9));
+                live.RemoveAt(0);
+                Show(results.ViewModel);
+
+                Assert.Equal([chosen], results.ViewModel.SelectedItems);
+                Assert.Equal(live.OrderByDescending(r => r.TotalScore), results.ViewModel.DisplayedResults);
+            }
+            finally
+            {
+                window.Close();
+            }
+            return 0;
+        });
+    }
+
+    [Fact]
     public void ARefreshThatChangesNoRow_LeavesTheRowsAlone()
     {
         avalonia.Run(() =>

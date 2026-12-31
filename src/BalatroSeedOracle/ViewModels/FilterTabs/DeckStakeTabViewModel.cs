@@ -1,101 +1,44 @@
 using System;
 using System.ComponentModel;
-using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace BalatroSeedOracle.ViewModels.FilterTabs
 {
-    /// <summary>
-    /// ViewModel for the Deck/Stake selection tab in the Filter Builder Modal.
-    /// Provides a dedicated interface for selecting deck and stake preferences.
-    /// </summary>
-    public partial class DeckStakeTabViewModel : ObservableObject, IDisposable
+    /// <summary>The filter's deck and stake, which the filter builder's own model holds.</summary>
+    public sealed class DeckStakeTabViewModel : ObservableObject, IDisposable
     {
-        private readonly FiltersModalViewModel _parentViewModel;
-        private bool _disposed;
+        private const int JamlEditorTab = 2;
 
-        public DeckStakeTabViewModel(FiltersModalViewModel parentViewModel)
+        private readonly FiltersModalViewModel _parent;
+
+        public DeckStakeTabViewModel(FiltersModalViewModel parent)
         {
-            _parentViewModel = parentViewModel;
-            _parentViewModel.PropertyChanged += OnParentPropertyChanged;
+            _parent = parent;
+            _parent.PropertyChanged += OnParentPropertyChanged;
         }
 
-        private void OnParentPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (
-                e.PropertyName
-                is nameof(FiltersModalViewModel.SelectedDeck)
-                    or nameof(FiltersModalViewModel.SelectedDeckIndex)
-            )
-            {
-                OnPropertyChanged(nameof(SelectedDeckIndex));
-            }
-            else if (
-                e.PropertyName
-                is nameof(FiltersModalViewModel.SelectedStake)
-                    or nameof(FiltersModalViewModel.SelectedStakeIndex)
-            )
-            {
-                OnPropertyChanged(nameof(SelectedStakeIndex));
-            }
-        }
-
-        public void Dispose()
-        {
-            if (_disposed)
-                return;
-            _disposed = true;
-            _parentViewModel.PropertyChanged -= OnParentPropertyChanged;
-        }
-
-        // Deck selection (0-14 index for 15 decks)
         public int SelectedDeckIndex
         {
-            get => _parentViewModel.SelectedDeckIndex;
-            set
-            {
-                if (_parentViewModel.SelectedDeckIndex != value)
-                {
-                    Helpers.DebugLogger.LogImportant(
-                        "DeckStakeTab",
-                        $"🎯🎯🎯 DECK CHANGED: index {_parentViewModel.SelectedDeckIndex} → {value}"
-                    );
-                    _parentViewModel.SelectedDeckIndex = value;
-                    Helpers.DebugLogger.LogImportant(
-                        "DeckStakeTab",
-                        $"🎯🎯🎯 Parent SelectedDeck is now: {_parentViewModel.SelectedDeck}"
-                    );
-                    OnPropertyChanged(nameof(SelectedDeckIndex));
-                }
-            }
+            get => _parent.SelectedDeckIndex;
+            set => _parent.SelectedDeckIndex = value;
         }
 
-        // Stake selection (0-7 index for 8 stakes)
         public int SelectedStakeIndex
         {
-            get => _parentViewModel.SelectedStakeIndex;
-            set
-            {
-                if (_parentViewModel.SelectedStakeIndex != value)
-                {
-                    Helpers.DebugLogger.LogImportant(
-                        "DeckStakeTab",
-                        $"🎯🎯🎯 STAKE CHANGED: index {_parentViewModel.SelectedStakeIndex} → {value}"
-                    );
-                    _parentViewModel.SelectedStakeIndex = value;
-                    Helpers.DebugLogger.LogImportant(
-                        "DeckStakeTab",
-                        $"🎯🎯🎯 Parent SelectedStake is now: {_parentViewModel.SelectedStake}"
-                    );
-                    OnPropertyChanged(nameof(SelectedStakeIndex));
-                }
-            }
+            get => _parent.SelectedStakeIndex;
+            set => _parent.SelectedStakeIndex = value;
         }
 
-        // Display values for deck spinner (Red, Blue, Yellow, etc.)
-        public string[] DeckDisplayValues => _parentViewModel.DeckDisplayValues;
+        /// <summary>On to the next tab.</summary>
+        public void Continue() => _parent.SelectedTabIndex = JamlEditorTab;
 
-        // Display values for stake spinner (White, Red, Green, etc.)
-        public string[] StakeDisplayValues => _parentViewModel.StakeDisplayValues;
+        // The names are the same here as there.
+        private void OnParentPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(SelectedDeckIndex) or nameof(SelectedStakeIndex))
+                OnPropertyChanged(e.PropertyName);
+        }
+
+        public void Dispose() => _parent.PropertyChanged -= OnParentPropertyChanged;
     }
 }

@@ -61,8 +61,7 @@
             <Setter Property="Padding" Value="10,0"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Cursor" Value="Arrow"/>
-            <Setter Property="IsHitTestVisible" Value="False"/>
+            <Setter Property="Cursor" Value="Ibeam"/>
         </Style>
 
 
@@ -140,36 +139,38 @@
                         HorizontalAlignment="Stretch"
                         Height="27"
                         Margin="{Binding ShadowDirection, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}, Converter={StaticResource ShadowMarginConverter}, ConverterParameter=badge}"/>
-                <!-- Badge -->
+                <!-- Badge: a click on it types a number -->
                 <Button x:Name="ValueButton"
                         Classes="value-badge"
                         HorizontalAlignment="Stretch"
+                        IsHitTestVisible="{Binding !ReadOnly, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}"
+                        Focusable="{Binding !ReadOnly, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}"
                         Click="OnValueButtonClick">
-                    <Grid>
-                        <!-- Display mode -->
-                        <TextBlock x:Name="ValueText"
-                                   Classes="value-text"
-                                   IsVisible="{Binding !IsEditing, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}">
-                            <TextBlock.Text>
-                                <MultiBinding Converter="{x:Static converters:SpinnerDisplayConverter.Instance}">
-                                    <Binding Path="Value" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
-                                    <Binding Path="DisplayValues" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
-                                    <Binding Path="AllowAuto" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
-                                </MultiBinding>
-                            </TextBlock.Text>
-                        </TextBlock>
-                        <!-- Edit mode -->
-                        <TextBox x:Name="ValueEdit"
-                                 Classes="value-text"
-                                 Background="Transparent"
-                                 BorderThickness="0"
-                                 Padding="0"
-                                 TextAlignment="Center"
-                                 IsVisible="{Binding IsEditing, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}"
-                                 LostFocus="OnValueEditLostFocus"
-                                 KeyDown="OnValueEditKeyDown"/>
-                    </Grid>
+                    <TextBlock x:Name="ValueText"
+                               Classes="value-text"
+                               IsVisible="{Binding !IsEditing, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}">
+                        <TextBlock.Text>
+                            <MultiBinding Converter="{x:Static converters:SpinnerDisplayConverter.Instance}">
+                                <Binding Path="Value" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
+                                <Binding Path="DisplayValues" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
+                                <Binding Path="AllowAuto" RelativeSource="{RelativeSource AncestorType=controls:SpinnerControl}"/>
+                            </MultiBinding>
+                        </TextBlock.Text>
+                    </TextBlock>
                 </Button>
+                <!-- Beside the badge, not in it: a space typed in a button presses the button. -->
+                <TextBox x:Name="ValueEdit"
+                         FontFamily="{StaticResource BalatroFont}"
+                         FontSize="18"
+                         Height="28"
+                         MinHeight="0"
+                         Margin="0,0,0,4"
+                         Padding="4,0"
+                         TextAlignment="Center"
+                         VerticalContentAlignment="Center"
+                         IsVisible="{Binding IsEditing, RelativeSource={RelativeSource AncestorType=controls:SpinnerControl}}"
+                         LostFocus="OnValueEditLostFocus"
+                         KeyDown="OnValueEditKeyDown"/>
             </Grid>
             
             <!-- Right arrow -->

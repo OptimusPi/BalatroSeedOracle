@@ -2,30 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:controls="using:BalatroSeedOracle.Controls"
-             xmlns:vm="using:BalatroSeedOracle.ViewModels"
              x:Class="BalatroSeedOracle.Components.DeckAndStakeSelector"
-             x:DataType="vm:DeckAndStakeSelectorViewModel">
+             x:Name="Root">
 
     <StackPanel Spacing="24" HorizontalAlignment="Center">
-        <!-- Deck Spinner (Balatro-style panel with title/description/dots) -->
-        <components:DeckSpinner
-            ShowArrows="True"
-            SelectedDeckIndex="{Binding DeckIndex}"
-            StakeIndex="{Binding StakeIndex}"
-            HorizontalAlignment="Center"/>
+        <components:DeckSpinner DeckIndex="{Binding #Root.DeckIndex}"
+                                StakeIndex="{Binding #Root.StakeIndex}"
+                                HorizontalAlignment="Center"/>
 
-        <!-- Stake Spinner: enum-only selection (no text editing) -->
         <controls:SpinnerControl Name="StakeSpinner"
-                                 Label=""
                                  SpinnerType="stake"
-                                 Value="{Binding StakeIndex}"
-                                 Minimum="0"
                                  Maximum="7"
-                                 Increment="1"
                                  ReadOnly="True"
-                                 DisplayValues="{Binding StakeDisplayValues}"/>
+                                 DisplayValues="{x:Static components:DeckAndStakeSelector.StakeNames}"
+                                 Value="{Binding #Root.StakeIndex}"/>
 
-        <!-- Select Button -->
         <Button Name="SelectButton"
                 Content="CONTINUE"
                 Classes="btn-blue"
@@ -33,7 +24,6 @@
                 MinHeight="48"
                 FontSize="18"
                 HorizontalAlignment="Center"
-                Command="{Binding SelectCommand}"/>
+                Click="OnContinueClick"/>
     </StackPanel>
-
 </UserControl>
