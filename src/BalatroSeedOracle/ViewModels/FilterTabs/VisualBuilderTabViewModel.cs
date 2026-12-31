@@ -1771,7 +1771,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = name,
                             Type = type,
-                            Category = type switch // Fixed for CategoryGroupedLayoutBehavior
+                            Category = type switch
                             {
                                 "Joker" or "SoulJoker" => "Jokers",
                                 "SmallBlindTag" or "BigBlindTag" => "Tags",
@@ -1800,7 +1800,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     {
                         Name = legendaryName,
                         Type = "SoulJoker",
-                        Category = "Jokers", // Fixed for CategoryGroupedLayoutBehavior
+                        Category = "Jokers",
                         DisplayName = BalatroData.GetDisplayNameFromSprite(legendaryName),
                         ItemImage = spriteService.GetJokerImage(legendaryName),
                     };
@@ -1856,7 +1856,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = tagName,
                             Type = "Tag",
-                            Category = "Tags", // Added for CategoryGroupedLayoutBehavior
+                            Category = "Tags",
                             DisplayName = BalatroData.GetDisplayNameFromSprite(tagName),
                             ItemImage = spriteService.GetTagImage(tagName),
                         };
@@ -1919,7 +1919,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                         {
                             Name = voucherName,
                             Type = "Voucher",
-                            Category = "Vouchers", // Added for CategoryGroupedLayoutBehavior
+                            Category = "Vouchers",
                             DisplayName = BalatroData.GetDisplayNameFromSprite(voucherName),
                             ItemImage = spriteService.GetVoucherImage(voucherName),
                         };
@@ -2051,7 +2051,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                                 {
                                     Name = bossName,
                                     Type = "Boss",
-                                    Category = "Bosses", // Added for CategoryGroupedLayoutBehavior
+                                    Category = "Bosses",
                                     DisplayName = BalatroData.GetDisplayNameFromSprite(bossName),
                                     ItemImage = spriteService.GetBossImage(bossName),
                                 };

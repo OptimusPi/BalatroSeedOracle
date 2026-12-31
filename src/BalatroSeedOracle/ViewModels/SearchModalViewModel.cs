@@ -157,7 +157,7 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private int _selectedStakeIndex = 0;
 
-        // Deck/Stake display properties for SettingsTab (MVVM bindings)
+        // Deck/Stake display properties
         public Avalonia.Media.IImage? DeckImage
         {
             get

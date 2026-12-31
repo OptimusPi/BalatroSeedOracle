@@ -217,9 +217,6 @@ namespace BalatroSeedOracle.Views.Modals
 
             // EDIT FILTER button callback - opens FiltersModal with current filter loaded
             ViewModel.SetEditFilterRequestedCallback(EditCurrentFilter);
-
-            // DeckAndStakeSelector is no longer in SearchModal XAML - deck/stake selection
-            // is now handled via SettingsTab with bindings. This code is obsolete.
         }
 
         /// <summary>

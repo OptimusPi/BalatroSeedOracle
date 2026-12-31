@@ -1681,7 +1681,7 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// Maps item type to category for CategoryGroupedLayoutBehavior
+        /// Maps item type to category
         /// </summary>
         private string DetermineCategoryFromType(string itemType)
         {
