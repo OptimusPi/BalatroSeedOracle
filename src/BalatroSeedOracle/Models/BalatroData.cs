@@ -267,6 +267,7 @@ namespace BalatroSeedOracle.Models
             // Joker sprite name to display name mapping
             var jokerDisplayNames = new Dictionary<string, string>
             {
+                { "topuptag", "Top-up Tag" },
                 { "joker", "Joker" },
                 { "greedyjoker", "Greedy Joker" },
                 { "lustyjoker", "Lusty Joker" },

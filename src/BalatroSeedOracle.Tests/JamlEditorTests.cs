@@ -441,6 +441,20 @@ public class JamlConfigTextTests
         Assert.Contains("a playing card is never Negative; this clause never counts", warning.Message);
     }
 
+    [Theory]
+    [InlineData("tag: NegativeTag", "[1]", "tag NegativeTag: it first appears in ante 2; the filter can never match.")]
+    [InlineData("tag: [NegativeTag, RareTag]", "[1]", "this tag never counts.")]
+    [InlineData("tag: NegativeTag", "[1, 2]", null)]
+    [InlineData("tag: RareTag", "[1]", null)]
+    public void Warnings_CatchATagAskedForTooEarly(string clause, string antes, string? reason)
+    {
+        var found = JamlLanguage.Diagnose($"name: t\nmust:\n  - {clause}\n    antes: {antes}\n");
+        if (reason is null)
+            Assert.Empty(found);
+        else
+            Assert.Contains(reason, Assert.Single(found).Message);
+    }
+
     private static string ShippedYamlFiltersDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

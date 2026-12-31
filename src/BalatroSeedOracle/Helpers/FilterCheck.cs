@@ -47,12 +47,21 @@ public static class FilterCheck
         "MrBones", "Popcorn", "Ramen", "Seltzer", "TurtleBean",
     };
 
+    /// <summary>Tags the game keeps for ante 2 and later.</summary>
+    private static readonly HashSet<string> LaterTags = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "NegativeTag", "StandardTag", "MeteorTag", "BuffoonTag", "HandyTag",
+        "GarbageTag", "EtherealTag", "TopupTag", "OrbitalTag",
+    };
+
+    public static bool IsLaterTag(string tag) => LaterTags.Contains(tag);
+
     public static bool CanBeEternal(string joker) => !NeverEternal.Contains(joker);
 
     /// <summary>
     /// Mistakes that load and plan fine but quietly cost matches: a boss asked for in an ante it
     /// can never appear in (The Eye before ante 3, a showdown boss off ante 8), a sticker the
-    /// stake or the joker never has, a Negative playing card.
+    /// stake or the joker never has, a tag kept for ante 2 in ante 1, a Negative playing card.
     /// </summary>
     public static IReadOnlyList<string> Warnings(JamlConfig config)
     {
@@ -72,6 +81,8 @@ public static class FilterCheck
                     Scan(logic.Clauses, section, vital && logic is AndClause);
                 else if (clause is BossClause boss)
                     ScanBosses(boss, section, verdict);
+                else if (clause is TagClause tags)
+                    ScanTags(tags, section, verdict);
                 else if (clause is StandardCardClause { Edition: MotelyItemEdition.Negative })
                     warnings.Add($"{section} edition Negative: a playing card is never Negative; {verdict}");
                 else if (StickerProblem(clause) is var (sticker, reason))
@@ -108,6 +119,14 @@ public static class FilterCheck
                     return (MotelyJokerSticker.Eternal, $"{string.Join(", ", names)} can't be Eternal");
             }
             return null;
+        }
+
+        void ScanTags(TagClause clause, string section, string verdict)
+        {
+            if (clause.Antes.Length == 0 || clause.Antes.Any(ante => ante > 1))
+                return;
+            foreach (var tag in clause.Tags.Where(tag => IsLaterTag(tag.ToString())))
+                warnings.Add($"{section} tag {tag}: it first appears in ante 2; {(clause.Tags.Length == 1 ? verdict : "this tag never counts.")}");
         }
 
         void ScanBosses(BossClause bossClause, string section, string verdict)

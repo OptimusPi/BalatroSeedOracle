@@ -530,25 +530,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        // ===== HELPER METHODS =====
-
-        private List<string> GeneratePlayingCardsList()
-        {
-            var cards = new List<string>();
-            var ranks = new[] { "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A" };
-            var suits = new[] { "♠", "♥", "♦", "♣" };
-
-            foreach (var suit in suits)
-            {
-                foreach (var rank in ranks)
-                {
-                    cards.Add($"{rank}{suit}");
-                }
-            }
-
-            return cards;
-        }
-
         /// <summary>
         /// Builds JamlConfig from current ViewModel state
         /// Called by code-behind and ViewModel methods

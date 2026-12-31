@@ -25,7 +25,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         // Auto-save debouncing
         private CancellationTokenSource? _autoSaveCts;
-        private Task? _autoSaveTask;
         private const int AutoSaveDebounceMs = 500;
 
         [ObservableProperty]
@@ -33,11 +32,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         [ObservableProperty]
         private string _searchFilter = "";
-
- // "Or" or "And"
-
-        [ObservableProperty]
-        private bool _isDragging = false; // Track if user is dragging a card
 
         // Expose parent's FilterName for display and editing
         public string FilterName
@@ -67,33 +61,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         public ObservableCollection<FilterItem> AllWildcards { get; }
         public ObservableCollection<FilterItem> AllStandardCards { get; }
 
-        // Filtered items (based on search)
-        public ObservableCollection<FilterItem> FilteredJokers { get; }
-        public ObservableCollection<FilterItem> FilteredTags { get; }
-        public ObservableCollection<FilterItem> FilteredVouchers { get; }
-        public ObservableCollection<FilterItem> FilteredTarots { get; }
-        public ObservableCollection<FilterItem> FilteredPlanets { get; }
-        public ObservableCollection<FilterItem> FilteredSpectrals { get; }
-        public ObservableCollection<FilterItem> FilteredBosses { get; }
-        public ObservableCollection<FilterItem> FilteredWildcards { get; }
-        public ObservableCollection<FilterItem> FilteredStandardCards { get; }
-
-        public ObservableCollection<FilterItem> FilteredItems { get; }
-
         // Main category selection (6 main categories)
         [ObservableProperty]
         private string _selectedMainCategory = "Joker";
-
-        // Subcategory tracking within each main category
-        [ObservableProperty]
-        private string _selectedCategory = "Legendary";
-
-        partial void OnSelectedCategoryChanged(string value)
-        {
-            // Notify button images to update when category changes
-            OnPropertyChanged(nameof(EditionBaseImage));
-            OnPropertyChanged(nameof(TenOfSpadesImage));
-        }
 
         // Grouped items for the new UI
         public class ItemGroup : ObservableObject
@@ -182,16 +152,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             );
         }
 
-        // Category view models for proper data template binding
-        public ObservableCollection<CategoryViewModel> Categories { get; }
-
-        public class CategoryViewModel
-        {
-            public string Name { get; set; } = "";
-            public string DisplayName { get; set; } = "";
-            public ObservableCollection<FilterItem> Items { get; set; } = new();
-        }
-
         // Unified Operator Tray - single tray that toggles between OR and AND modes
         public FilterOperatorItem UnifiedOperator { get; }
 
@@ -220,83 +180,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             AllWildcards = new ObservableCollection<FilterItem>();
             AllStandardCards = new ObservableCollection<FilterItem>();
 
-            FilteredJokers = new ObservableCollection<FilterItem>();
-            FilteredTags = new ObservableCollection<FilterItem>();
-            FilteredVouchers = new ObservableCollection<FilterItem>();
-            FilteredTarots = new ObservableCollection<FilterItem>();
-            FilteredPlanets = new ObservableCollection<FilterItem>();
-            FilteredSpectrals = new ObservableCollection<FilterItem>();
-            FilteredBosses = new ObservableCollection<FilterItem>();
-            FilteredWildcards = new ObservableCollection<FilterItem>();
-            FilteredStandardCards = new ObservableCollection<FilterItem>();
-
-            FilteredItems = new ObservableCollection<FilterItem>();
             GroupedItems = new ObservableCollection<ItemGroup>();
-
-            // Initialize categories with proper data template approach
-            Categories = new ObservableCollection<CategoryViewModel>
-            {
-                new()
-                {
-                    Name = "Legendary",
-                    DisplayName = "Legendary",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Rare",
-                    DisplayName = "Rare",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Uncommon",
-                    DisplayName = "Uncommon",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Common",
-                    DisplayName = "Common",
-                    Items = FilteredJokers,
-                },
-                new()
-                {
-                    Name = "Voucher",
-                    DisplayName = "Voucher",
-                    Items = FilteredVouchers,
-                },
-                new()
-                {
-                    Name = "Tarot",
-                    DisplayName = "Tarot",
-                    Items = FilteredTarots,
-                },
-                new()
-                {
-                    Name = "Planet",
-                    DisplayName = "Planet",
-                    Items = FilteredPlanets,
-                },
-                new()
-                {
-                    Name = "Spectral",
-                    DisplayName = "Spectral",
-                    Items = FilteredSpectrals,
-                },
-                new()
-                {
-                    Name = "Tag",
-                    DisplayName = "Tag",
-                    Items = FilteredTags,
-                },
-                new()
-                {
-                    Name = "Boss",
-                    DisplayName = "Boss",
-                    Items = FilteredBosses,
-                },
-            };
 
             // Initialize Unified Operator Tray starting in OR mode
             UnifiedOperator = new FilterOperatorItem("OR")
@@ -319,27 +203,15 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             // NOTE: SetEditionCommand and SetStickerCommand are auto-generated via [RelayCommand] attributes on their methods
 
-            // Simple property change handling
-            PropertyChanged += (s, e) =>
-            {
-                if (e.PropertyName == nameof(SelectedCategory))
-                {
-                    RefreshFilteredItems();
-                }
-                else if (e.PropertyName == nameof(SearchFilter))
-                {
-                    // When search text changes, rebuild filtered collections from All*
-                    ApplyFilter();
+            LoadGameData();
+        }
 
-                    // Notify button visibility properties to update
-                    OnPropertyChanged(nameof(ShowEditionButtons));
-                    OnPropertyChanged(nameof(ShowStickerButtons));
-                    OnPropertyChanged(nameof(ShowSealButtons));
-                }
-            };
-
-            // Initialize data asynchronously - no Task.Run needed, method is already async
-            _ = LoadGameDataAsync();
+        partial void OnSearchFilterChanged(string value)
+        {
+            RefreshShelf();
+            OnPropertyChanged(nameof(ShowEditionButtons));
+            OnPropertyChanged(nameof(ShowStickerButtons));
+            OnPropertyChanged(nameof(ShowSealButtons));
         }
 
         [RelayCommand]
@@ -366,8 +238,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private IEnumerable<FilterItem> AllCards =>
             new[]
             {
-                AllJokers, AllTags, AllVouchers, AllTarots, AllPlanets,
-                AllSpectrals, AllBosses, AllWildcards, AllStandardCards,
+                AllJokers, AllVouchers, AllTarots, AllPlanets, AllSpectrals,
+                AllTags, AllBosses, AllWildcards, AllStandardCards,
             }.SelectMany(group => group);
 
         [RelayCommand]
@@ -378,7 +250,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             item.IsFavorite = true;
             Services.FavoritesService.Instance.Add(item.ItemKey);
-            SetCategory(SelectedMainCategory);
+            RefreshShelf();
         }
 
         [RelayCommand]
@@ -389,7 +261,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             item.IsFavorite = false;
             Services.FavoritesService.Instance.Remove(item.ItemKey);
-            SetCategory(SelectedMainCategory);
+            RefreshShelf();
         }
 
         public void SetCategory(string category)
@@ -398,344 +270,83 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             SearchFilter = "";
             SelectedMainCategory = category;
 
-            RebuildGroupedItems();
-
-            // Ensure collections are populated when switching categories
-            if (FilteredJokers.Count == 0)
-            {
-                ApplyFilter();
-            }
+            RefreshShelf();
         }
 
-        private void RebuildGroupedItems()
+        private static readonly string[] CardSuits = ["Hearts", "Spades", "Diamonds", "Clubs"];
+        private static readonly string[] SuitedEnhancements = ["Mult", "Bonus", "Glass", "Gold", "Steel"];
+
+        /// <summary>Show the chosen page, or whatever the search finds on any page.</summary>
+        private void RefreshShelf()
         {
             GroupedItems.Clear();
+
+            var search = SearchFilter.Trim();
+            if (search.Length > 0)
+            {
+                AddGroup(
+                    "SEARCH RESULTS",
+                    AllCards.Where(c =>
+                        c.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                        || c.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
+                );
+                return;
+            }
 
             switch (SelectedMainCategory)
             {
                 case "Favorites":
-                    // Favorite Items — search all collections, not just jokers
-                    var allItemsForFavorites = AllJokers
-                        .Concat(AllTags)
-                        .Concat(AllVouchers)
-                        .Concat(AllTarots)
-                        .Concat(AllPlanets)
-                        .Concat(AllSpectrals)
-                        .Concat(AllBosses)
-                        .Concat(AllWildcards)
-                        .Concat(AllStandardCards);
-                    var favoriteItems = allItemsForFavorites.Where(j => j.IsFavorite == true).ToList();
-                    AddGroup("Favorite Items", favoriteItems);
+                    AddGroup("Favorite Items", AllCards.Where(c => c.IsFavorite));
                     break;
 
                 case "Wildcard":
-                    // Wildcards - "Any" type items for flexible filtering
-                    AddGroup(
-                        "Joker Wildcards",
-                        FilteredWildcards.Where(w => w.Type == "Joker" || w.Type == "SoulJoker")
-                    );
-                    AddGroup(
-                        "Consumable Wildcards",
-                        FilteredWildcards.Where(w =>
-                            w.Type == "Tarot" || w.Type == "Planet" || w.Type == "Spectral"
-                        )
-                    );
+                    AddGroup("Joker Wildcards", AllWildcards.Where(w => w.Type is "Joker" or "SoulJoker"));
+                    AddGroup("Consumable Wildcards", AllWildcards.Where(w => w.Type is not ("Joker" or "SoulJoker")));
                     break;
 
                 case "Joker":
-                    // Add groups: Legendary, Rare, Uncommon, Common
-                    AddGroup("Legendary Jokers", FilteredJokers.Where(j => j.Type == "SoulJoker"));
-                    AddGroup(
-                        "Rare Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Rare")
-                    );
-                    AddGroup(
-                        "Uncommon Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Uncommon")
-                    );
-                    AddGroup(
-                        "Common Jokers",
-                        FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Common")
-                    );
+                    AddGroup("Legendary Jokers", AllJokers.Where(j => j.Type == "SoulJoker"));
+                    foreach (var rarity in new[] { "Rare", "Uncommon", "Common" })
+                        AddGroup($"{rarity} Jokers", AllJokers.Where(j => j.Type == "Joker" && j.Category == rarity));
                     break;
 
                 case "Consumable":
-                    AddGroup("Tarot Cards", FilteredTarots);
-                    AddGroup("Planet Cards", FilteredPlanets);
-                    AddGroup("Spectral Cards", FilteredSpectrals);
+                    AddGroup("Tarot Cards", AllTarots);
+                    AddGroup("Planet Cards", AllPlanets);
+                    AddGroup("Spectral Cards", AllSpectrals);
                     break;
 
                 case "SkipTag":
-                    // Split tags by ante availability
-                    var allAntesTags = new[]
-                    {
-                        "Uncommon Tag",
-                        "Rare Tag",
-                        "Foil Tag",
-                        "Holographic Tag",
-                        "Polychrome Tag",
-                        "Investment Tag",
-                        "Speed Tag",
-                        "Economy Tag",
-                        "D6 Tag",
-                        "Coupon Tag",
-                        "Boss Tag",
-                        "Charm Tag",
-                        "Double Tag",
-                        "Juggle Tag",
-                        "Voucher Tag",
-                    };
-                    var ante2PlusTags = new[]
-                    {
-                        "Negative Tag",
-                        "Standard Tag",
-                        "Meteor Tag",
-                        "Buffoon Tag",
-                        "Handy Tag",
-                        "Garbage Tag",
-                        "Ethereal Tag",
-                        "Top-up Tag",
-                        "Orbital Tag",
-                    };
-
-                    AddGroup(
-                        "Skip Tags - All Antes",
-                        FilteredTags.Where(t => allAntesTags.Contains(t.DisplayName))
-                    );
-                    AddGroup(
-                        "Skip Tags - Ante 2+",
-                        FilteredTags.Where(t => ante2PlusTags.Contains(t.DisplayName))
-                    );
+                    AddGroup("Skip Tags - All Antes", AllTags.Where(t => !FilterCheck.IsLaterTag(t.Name)));
+                    AddGroup("Skip Tags - Ante 2+", AllTags.Where(t => FilterCheck.IsLaterTag(t.Name)));
                     break;
 
                 case "Boss":
-                    // Boss Blinds split into Regular and Finishers
-                    var finisherNames = new[]
-                    {
-                        "amber_acorn",
-                        "cerulean_bell",
-                        "crimson_heart",
-                        "verdant_leaf",
-                        "violet_vessel",
-                    };
-                    AddGroup(
-                        "Regular Boss Blinds",
-                        FilteredBosses.Where(b =>
-                            !finisherNames.Contains(b.Name.ToLowerInvariant())
-                        )
-                    );
-                    AddGroup(
-                        "Finisher Boss Blinds",
-                        FilteredBosses.Where(b => finisherNames.Contains(b.Name.ToLowerInvariant()))
-                    );
+                    AddGroup("Regular Boss Blinds", AllBosses.Where(b => !IsFinisher(b)));
+                    AddGroup("Finisher Boss Blinds", AllBosses.Where(IsFinisher));
                     break;
 
                 case "Voucher":
-                    // Vouchers are already sorted in AllVouchers (and FilteredVouchers) with the correct display order
-                    // Base vouchers appear first, then their upgrades directly below in the grid
-                    AddGroup("Vouchers", FilteredVouchers);
+                    AddGroup("Vouchers", AllVouchers); // in display order: each upgrade under its base
                     break;
 
                 case "StandardCard":
-                    // Standard playing cards organized by suit and enhancement
-                    AddGroup("Hearts", FilteredStandardCards.Where(c => c.Category == "Hearts"));
-                    AddGroup("Spades", FilteredStandardCards.Where(c => c.Category == "Spades"));
-                    AddGroup(
-                        "Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Diamonds")
-                    );
-                    AddGroup("Clubs", FilteredStandardCards.Where(c => c.Category == "Clubs"));
-
-                    // Enhancement cards split by suit
-                    AddGroup(
-                        "Mult Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Hearts")
-                    );
-                    AddGroup(
-                        "Mult Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Spades")
-                    );
-                    AddGroup(
-                        "Mult Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Diamonds")
-                    );
-                    AddGroup(
-                        "Mult Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Mult_Clubs")
-                    );
-
-                    AddGroup(
-                        "Bonus Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Hearts")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Spades")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Diamonds")
-                    );
-                    AddGroup(
-                        "Bonus Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Bonus_Clubs")
-                    );
-
-                    AddGroup(
-                        "Glass Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Hearts")
-                    );
-                    AddGroup(
-                        "Glass Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Spades")
-                    );
-                    AddGroup(
-                        "Glass Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Diamonds")
-                    );
-                    AddGroup(
-                        "Glass Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Glass_Clubs")
-                    );
-
-                    AddGroup(
-                        "Gold Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Hearts")
-                    );
-                    AddGroup(
-                        "Gold Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Spades")
-                    );
-                    AddGroup(
-                        "Gold Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Diamonds")
-                    );
-                    AddGroup(
-                        "Gold Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Gold_Clubs")
-                    );
-
-                    AddGroup(
-                        "Steel Cards - Hearts",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Hearts")
-                    );
-                    AddGroup(
-                        "Steel Cards - Spades",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Spades")
-                    );
-                    AddGroup(
-                        "Steel Cards - Diamonds",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Diamonds")
-                    );
-                    AddGroup(
-                        "Steel Cards - Clubs",
-                        FilteredStandardCards.Where(c => c.Category == "Steel_Clubs")
-                    );
-
-                    AddGroup("Stone Card", FilteredStandardCards.Where(c => c.Category == "Stone"));
+                    foreach (var suit in CardSuits)
+                        AddGroup(suit, AllStandardCards.Where(c => c.Category == suit));
+                    foreach (var enhancement in SuitedEnhancements)
+                        foreach (var suit in CardSuits)
+                            AddGroup($"{enhancement} Cards - {suit}", AllStandardCards.Where(c => c.Category == $"{enhancement}_{suit}"));
+                    AddGroup("Stone Card", AllStandardCards.Where(c => c.Category == "Stone"));
                     break;
             }
         }
 
-        private void AddGroup(string groupName, IEnumerable<FilterItem> items)
-        {
-            var group = new ItemGroup
-            {
-                GroupName = groupName,
-                Items = new ObservableCollection<FilterItem>(items.ToList()),
-            };
-            GroupedItems.Add(group);
-        }
+        private static bool IsFinisher(FilterItem boss) =>
+            Enum.TryParse<MotelyBossBlind>(boss.Name, ignoreCase: true, out var blind)
+            && blind.GetBossType() == MotelyBossBlindType.Finisher;
 
-        private void RefreshFilteredItems()
-        {
-            // CROSS-CATEGORY SEARCH - If searching, search ALL items regardless of category
-            if (!string.IsNullOrEmpty(SearchFilter))
-            {
-                // Clear and rebuild GroupedItems with search results
-                GroupedItems.Clear();
-
-                // Search across ALL categories when filter is active
-                var searchResults = new List<FilterItem>();
-
-                var allCollections = new[]
-                {
-                    AllJokers,
-                    AllVouchers,
-                    AllTarots,
-                    AllPlanets,
-                    AllSpectrals,
-                    AllTags,
-                    AllBosses,
-                };
-
-                foreach (var collection in allCollections)
-                {
-                    foreach (var item in collection)
-                    {
-                        if (
-                            item.Name?.Contains(SearchFilter, StringComparison.OrdinalIgnoreCase)
-                                == true
-                            || item.DisplayName?.Contains(
-                                SearchFilter,
-                                StringComparison.OrdinalIgnoreCase
-                            ) == true
-                        )
-                        {
-                            searchResults.Add(item);
-                        }
-                    }
-                }
-
-                // Display all search results in a single "SEARCH RESULTS" group
-                AddGroup("SEARCH RESULTS", searchResults);
-                return;
-            }
-
-            // CATEGORY-SPECIFIC DISPLAY when no search filter
-            var sourceCollection = SelectedCategory switch
-            {
-                "Favorites" => FilteredJokers.Where(j => j.IsFavorite == true),
-                "Legendary" => FilteredJokers.Where(j => j.Type == "SoulJoker"),
-                "Rare" => FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Rare"),
-                "Uncommon" => FilteredJokers.Where(j =>
-                    j.Type == "Joker" && j.Category == "Uncommon"
-                ),
-                "Common" => FilteredJokers.Where(j => j.Type == "Joker" && j.Category == "Common"),
-                "Voucher" => FilteredVouchers,
-                "Tarot" => FilteredTarots,
-                "Planet" => FilteredPlanets,
-                "Spectral" => FilteredSpectrals,
-                "Tag" => FilteredTags,
-                "Boss" => FilteredBosses,
-                _ => FilteredJokers.Where(j => j.Type == "Joker"),
-            };
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"RefreshFilteredItems: SelectedCategory={SelectedCategory}, sourceCollection count={sourceCollection.Count()}"
-            );
-            foreach (var item in sourceCollection.Take(3))
-            {
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"  - {item.Name}: Type={item.Type}, Category={item.Category}"
-                );
-            }
-
-            FilteredItems.Clear();
-            foreach (var item in sourceCollection)
-            {
-                FilteredItems.Add(item);
-            }
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"FilteredItems populated: {FilteredItems.Count} items"
-            );
-
-            // Also rebuild grouped items after filtering
-            RebuildGroupedItems();
-        }
+        private void AddGroup(string groupName, IEnumerable<FilterItem> items) =>
+            GroupedItems.Add(new ItemGroup { GroupName = groupName, Items = new ObservableCollection<FilterItem>(items) });
 
         #region Commands
 
@@ -811,39 +422,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         #endregion
 
         #region Helper Methods
-
-        private async Task LoadGameDataAsync()
-        {
-            try
-            {
-                // Just call directly - it's fast enough, no need for Task.Run
-                LoadGameData();
-
-                // Apply filter and update loading state on UI thread
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    ApplyFilter();
-                });
-            }
-            catch (Exception ex)
-            {
-                // CRITICAL-002 FIX: Handle exceptions gracefully instead of crashing app
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Failed to load game data: {ex.Message}\n{ex.StackTrace}"
-                );
-
-                // Even on error, clear loading state and show empty state
-                await Dispatcher.UIThread.InvokeAsync(() =>
-                {
-                    // Set empty collections so UI doesn't crash
-                    GroupedItems.Clear();
-                });
-
-                // Don't rethrow - gracefully degrade to empty state
-                // User can still use other features of the modal
-            }
-        }
 
         private void LoadGameData()
         {
@@ -1034,21 +612,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     }
 
                     // Sort by custom display order
-                    DebugLogger.Log("VoucherOrdering", $"Sorting {tempVouchers.Count} vouchers...");
                     var sortedVouchers = tempVouchers
-                        .OrderBy(v =>
-                        {
-                            var index = voucherDisplayOrder.IndexOf(v.Name);
-                            DebugLogger.Log("VoucherOrdering", $"  {v.Name} -> index {index}");
-                            return index == -1 ? int.MaxValue : index;
-                        })
+                        .OrderBy(v => voucherDisplayOrder.IndexOf(v.Name) is var at and >= 0 ? at : int.MaxValue)
                         .ToList();
-
-                    DebugLogger.Log("VoucherOrdering", "Final sorted order:");
-                    for (int i = 0; i < sortedVouchers.Count; i++)
-                    {
-                        DebugLogger.Log("VoucherOrdering", $"  [{i}] {sortedVouchers[i].Name}");
-                    }
 
                     foreach (var voucher in sortedVouchers)
                     {
@@ -1182,7 +748,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 // Load Standard Playing Cards (52 base cards + enhanced variants)
                 try
                 {
-                    var suits = new[] { "Hearts", "Spades", "Diamonds", "Clubs" };
+                    var suits = CardSuits;
                     var ranks = new[]
                     {
                         "2",
@@ -1205,14 +771,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     {
                         foreach (var rank in ranks)
                         {
-                            var displayName =
-                                rank == "Ace" ? $"Ace of {suit}" : $"{rank} of {suit}";
                             var item = new FilterItem
                             {
                                 Name = $"{rank}_{suit}",
                                 Type = "StandardCard",
                                 Category = suit,
-                                DisplayName = displayName,
+                                DisplayName = PlayingCardNames.Describe(rank, suit, null),
                                 Rank = rank,
                                 Suit = suit,
                                 Enhancement = null,
@@ -1223,23 +787,19 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     }
 
                     // Generate enhanced variants (Type B1 and B2) - ALL suits for each enhancement
-                    var enhancements = new[] { "Mult", "Bonus", "Glass", "Gold", "Steel" };
+                    var enhancements = SuitedEnhancements;
                     foreach (var enhancement in enhancements)
                     {
                         foreach (var suit in suits)
                         {
                             foreach (var rank in ranks)
                             {
-                                var displayName = $"{enhancement} {rank}";
-                                if (rank == "Ace")
-                                    displayName = $"{enhancement} Ace";
-
                                 var item = new FilterItem
                                 {
                                     Name = $"{enhancement}_{rank}_{suit}",
                                     Type = "StandardCard",
                                     Category = $"{enhancement}_{suit}", // Category includes both enhancement AND suit
-                                    DisplayName = displayName,
+                                    DisplayName = PlayingCardNames.Describe(rank, suit, enhancement),
                                     Rank = rank,
                                     Suit = suit,
                                     Enhancement = enhancement,
@@ -1286,243 +846,13 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     $"Loaded {AllJokers.Count} jokers, {AllTags.Count} tags, {AllVouchers.Count} vouchers, {AllTarots.Count} tarots, {AllPlanets.Count} planets, {AllSpectrals.Count} spectrals, {AllBosses.Count} bosses, {AllStandardCards.Count} standard cards with images"
                 );
                 ApplyPersistedFavorites();
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"Joker types: {string.Join(", ", AllJokers.Take(5).Select(j => $"{j.Name}:{j.Type}:{j.Category}"))}"
-                );
-                DebugLogger.Log(
-                    "VisualBuilderTab",
-                    $"FilteredJokers after ApplyFilter: {FilteredJokers.Count}"
-                );
             }
             catch (Exception ex)
             {
                 DebugLogger.LogError("VisualBuilderTab", $"Error loading data: {ex.Message}");
-
-                // Fallback to sample data
-                var spriteService = SpriteService.Instance;
-                AllJokers.Add(
-                    new FilterItem
-                    {
-                        Name = "Joker",
-                        Type = "Joker",
-                        ItemImage = spriteService.GetJokerImage("Joker"),
-                    }
-                );
-                AllTags.Add(
-                    new FilterItem
-                    {
-                        Name = "Negative Tag",
-                        Type = "SmallBlindTag",
-                        ItemImage = spriteService.GetTagImage("Negative Tag"),
-                    }
-                );
-                AllVouchers.Add(
-                    new FilterItem
-                    {
-                        Name = "Overstock",
-                        Type = "Voucher",
-                        ItemImage = spriteService.GetVoucherImage("Overstock"),
-                    }
-                );
             }
 
-            // Ensure filtered lists and UI are refreshed after data loads
-            ApplyFilter();
-        }
-
-        private string FormatDisplayName(string name)
-        {
-            // Convert snake_case to Title Case for display
-            if (string.IsNullOrEmpty(name))
-                return name;
-
-            // Replace underscores with spaces and capitalize each word
-            var words = name.Replace('_', ' ').Split(' ');
-            for (int i = 0; i < words.Length; i++)
-            {
-                if (words[i].Length > 0)
-                {
-                    words[i] = char.ToUpper(words[i][0]) + words[i].Substring(1).ToLower();
-                }
-            }
-            return string.Join(" ", words);
-        }
-
-        // Copied from original FiltersModal
-        private List<string> GeneratePlayingCardsList()
-        {
-            var cards = new List<string>();
-            var suits = new[] { "Hearts", "Diamonds", "Clubs", "Spades" };
-            var ranks = new[]
-            {
-                "Ace",
-                "2",
-                "3",
-                "4",
-                "5",
-                "6",
-                "7",
-                "8",
-                "9",
-                "10",
-                "Jack",
-                "Queen",
-                "King",
-            };
-
-            foreach (var suit in suits)
-            {
-                foreach (var rank in ranks)
-                {
-                    cards.Add($"{rank} of {suit}");
-                }
-            }
-
-            return cards;
-        }
-
-        private void ApplyFilter()
-        {
-            // Ensure UI thread safety for all collection modifications
-            if (!Dispatcher.UIThread.CheckAccess())
-            {
-                Dispatcher.UIThread.Post(ApplyFilter);
-                return;
-            }
-
-            FilteredJokers.Clear();
-            FilteredTags.Clear();
-            FilteredVouchers.Clear();
-            FilteredTarots.Clear();
-            FilteredPlanets.Clear();
-            FilteredSpectrals.Clear();
-            FilteredBosses.Clear();
-            FilteredWildcards.Clear();
-            FilteredStandardCards.Clear();
-
-            var filter = SearchFilter.ToLowerInvariant();
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"ApplyFilter called - AllJokers count: {AllJokers.Count}, filter: '{filter}'"
-            );
-
-            foreach (var joker in AllJokers)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || joker.Name.ToLowerInvariant().Contains(filter)
-                    || joker.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredJokers.Add(joker);
-                }
-            }
-
-            DebugLogger.Log(
-                "VisualBuilderTab",
-                $"FilteredJokers after ApplyFilter: {FilteredJokers.Count}"
-            );
-
-            foreach (var tag in AllTags)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || tag.Name.ToLowerInvariant().Contains(filter)
-                    || tag.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredTags.Add(tag);
-                }
-            }
-
-            foreach (var voucher in AllVouchers)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || voucher.Name.ToLowerInvariant().Contains(filter)
-                    || voucher.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredVouchers.Add(voucher);
-                }
-            }
-
-            foreach (var tarot in AllTarots)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || tarot.Name.ToLowerInvariant().Contains(filter)
-                    || tarot.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredTarots.Add(tarot);
-                }
-            }
-
-            foreach (var planet in AllPlanets)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || planet.Name.ToLowerInvariant().Contains(filter)
-                    || planet.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredPlanets.Add(planet);
-                }
-            }
-
-            foreach (var spectral in AllSpectrals)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || spectral.Name.ToLowerInvariant().Contains(filter)
-                    || spectral.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredSpectrals.Add(spectral);
-                }
-            }
-
-            foreach (var boss in AllBosses)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || boss.Name.ToLowerInvariant().Contains(filter)
-                    || boss.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredBosses.Add(boss);
-                }
-            }
-
-            foreach (var wildcard in AllWildcards)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || wildcard.Name.ToLowerInvariant().Contains(filter)
-                    || wildcard.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredWildcards.Add(wildcard);
-                }
-            }
-
-            foreach (var card in AllStandardCards)
-            {
-                if (
-                    string.IsNullOrEmpty(filter)
-                    || card.Name.ToLowerInvariant().Contains(filter)
-                    || card.DisplayName.ToLowerInvariant().Contains(filter)
-                )
-                {
-                    FilteredStandardCards.Add(card);
-                }
-            }
-
-            // Update unified FilteredItems for current category
-            RefreshFilteredItems();
+            RefreshShelf();
         }
 
         /// <summary>Take a card or group out of the box it is in.</summary>
@@ -1567,8 +897,8 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             var token = _autoSaveCts.Token;
 
-            // Schedule auto-save after debounce delay - track task properly
-            _autoSaveTask = ThrottledAutoSaveAsync(token);
+            // It reports its own failures.
+            _ = ThrottledAutoSaveAsync(token);
         }
 
         private async Task ThrottledAutoSaveAsync(CancellationToken cancellationToken)
