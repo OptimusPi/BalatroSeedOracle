@@ -594,8 +594,7 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         public void ApplyMainColor(BalatroShaderBackground? shader, int colorIndex)
         {
-            var color = IndexToSKColor(colorIndex);
-            shader?.SetMainColor(color);
+            shader?.SetMainColor(VisualizerColors.FromIndex(colorIndex));
         }
 
         public void ApplyMainColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
@@ -608,33 +607,12 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         public void ApplyAccentColor(BalatroShaderBackground? shader, int colorIndex)
         {
-            var color = IndexToSKColor(colorIndex);
-            shader?.SetAccentColor(color);
+            shader?.SetAccentColor(VisualizerColors.FromIndex(colorIndex));
         }
 
         public void ApplyAccentColor(BalatroShaderBackground? shader, SkiaSharp.SKColor color)
         {
             shader?.SetAccentColor(color);
-        }
-
-        /// <summary>
-        /// Convert color dropdown index to SKColor
-        /// </summary>
-        private SkiaSharp.SKColor IndexToSKColor(int index)
-        {
-            return index switch
-            {
-                0 => new SkiaSharp.SKColor(255, 76, 64), // Red (Balatro Red)
-                1 => new SkiaSharp.SKColor(255, 165, 0), // Orange
-                2 => new SkiaSharp.SKColor(255, 215, 0), // Yellow (Gold)
-                3 => new SkiaSharp.SKColor(0, 255, 127), // Green (Spring Green)
-                4 => new SkiaSharp.SKColor(0, 147, 255), // Blue (Balatro Blue)
-                5 => new SkiaSharp.SKColor(147, 51, 234), // Purple
-                6 => new SkiaSharp.SKColor(139, 69, 19), // Brown (Saddle Brown)
-                7 => new SkiaSharp.SKColor(255, 255, 255), // White
-                8 => new SkiaSharp.SKColor(30, 43, 45), // None (Dark background)
-                _ => new SkiaSharp.SKColor(255, 76, 64), // Default to Red
-            };
         }
 
         /// <summary>

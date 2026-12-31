@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using BalatroSeedOracle.Extensions;
+using BalatroSeedOracle.Helpers;
+using BalatroSeedOracle.Models;
 using BalatroSeedOracle.Views.Modals;
 using Xunit;
 using BalatroSeedOracle.Services;
@@ -60,7 +63,7 @@ public class AudioVisualizerSettingsTests(HeadlessAvaloniaFixture avalonia)
 
             var combos = view.GetVisualDescendants().OfType<ComboBox>().ToList();
             var sliders = view.GetVisualDescendants().OfType<Slider>().ToList();
-            Assert.Equal([2, 5, 2, 4, 4], combos.Select(c => c.SelectedIndex));
+            Assert.Equal([2, 5, 2, 4, 4], combos.Where(c => c.Name != "PresetPicker").Select(c => c.SelectedIndex));
             Assert.Equal(5, sliders.Count);
             Assert.Equal(2.2, sliders[0].Value, 3);
             Assert.Equal(2, settings.MainColor);
@@ -74,5 +77,57 @@ public class AudioVisualizerSettingsTests(HeadlessAvaloniaFixture avalonia)
             window.Close();
             return 0;
         });
+    }
+
+    [Fact]
+    public void A_preset_brings_back_everything_the_screen_shows()
+    {
+        var dir = Directory.CreateTempSubdirectory("bso-viz").FullName;
+        var before = PresetHelper.PresetDir;
+        PresetHelper.PresetDir = Path.Combine(dir, "presets");
+        try
+        {
+            var service = new UserProfileService(Path.Combine(dir, "userprofile.json"));
+            var vm = new AudioVisualizerSettingsModalViewModel(service);
+            Assert.False(vm.SavePresetCommand.CanExecute(null));
+            (vm.MainColor, vm.AccentColor, vm.TimeSpeed, vm.AudioIntensity) = (1, 5, 2f, 1.5f);
+            (vm.SpinSource, vm.ZoomThumpSource, vm.ColorSaturationSource) = (4, 3, 2);
+            (vm.SpinIntensity, vm.ZoomThumpIntensity, vm.ColorSaturationIntensity) = (10f, 20f, 30f);
+            vm.PresetName = "Goop";
+            vm.SavePresetCommand.Execute(null);
+            Assert.Equal("", vm.ErrorMessage);
+
+            vm.PresetName = "goop";
+            vm.SavePresetCommand.Execute(null);
+            Assert.NotEqual("", vm.ErrorMessage);
+
+            (vm.MainColor, vm.AccentColor, vm.TimeSpeed, vm.AudioIntensity) = (0, 0, 0f, 0f);
+            (vm.SpinSource, vm.ZoomThumpSource, vm.ColorSaturationSource) = (0, 0, 0);
+            (vm.SpinIntensity, vm.ZoomThumpIntensity, vm.ColorSaturationIntensity) = (0f, 0f, 0f);
+
+            // A fresh screen reads the preset back from disk.
+            vm = new AudioVisualizerSettingsModalViewModel(service);
+            vm.SelectedPreset = Assert.Single(vm.Presets);
+            vm.LoadPresetCommand.Execute(null);
+            Assert.Equal((1, 5, 2f, 1.5f), (vm.MainColor, vm.AccentColor, vm.TimeSpeed, vm.AudioIntensity));
+            Assert.Equal((4, 3, 2), (vm.SpinSource, vm.ZoomThumpSource, vm.ColorSaturationSource));
+            Assert.Equal((10f, 20f, 30f), (vm.SpinIntensity, vm.ZoomThumpIntensity, vm.ColorSaturationIntensity));
+
+            vm.DeletePresetCommand.Execute(null);
+            Assert.Empty(PresetHelper.LoadAllPresets());
+        }
+        finally
+        {
+            PresetHelper.PresetDir = before;
+        }
+    }
+
+    [Fact]
+    public void A_preset_uses_the_colors_the_screen_names()
+    {
+        var parameters = new VisualizerPreset { MainColor = 1, AccentColor = VisualizerColors.None }.ToShaderParameters();
+
+        Assert.Equal(new SkiaSharp.SKColor(255, 165, 0), parameters.MainColor); // Orange
+        Assert.Equal(new SkiaSharp.SKColor(30, 43, 45), parameters.AccentColor); // dark background
     }
 }

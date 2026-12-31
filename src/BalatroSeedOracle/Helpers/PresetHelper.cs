@@ -14,7 +14,8 @@ namespace BalatroSeedOracle.Helpers;
 /// </summary>
 public static class PresetHelper
 {
-    private static readonly string PresetDir = "VisualizerPresets";
+    /// <summary>Where presets live, relative to the app's home. Tests point this at a temp dir.</summary>
+    public static string PresetDir { get; set; } = "VisualizerPresets";
 
     public static List<VisualizerPreset> LoadAllPresets()
     {
@@ -89,26 +90,5 @@ public static class PresetHelper
             DebugLogger.LogError(nameof(PresetHelper), $"DeletePreset failed: {ex.Message}");
             return false;
         }
-    }
-
-    public static int ClearAllPresets()
-    {
-        var count = 0;
-        try
-        {
-            if (Directory.Exists(PresetDir))
-            {
-                foreach (var path in Directory.EnumerateFiles(PresetDir, "*.json"))
-                {
-                    File.Delete(path);
-                    count++;
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            DebugLogger.LogError(nameof(PresetHelper), $"ClearAllPresets failed: {ex.Message}");
-        }
-        return count;
     }
 }

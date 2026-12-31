@@ -1,3 +1,4 @@
+using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using SkiaSharp;
 
@@ -38,8 +39,8 @@ namespace BalatroSeedOracle.Extensions
                 SpinTimeSpeed = preset.TimeSpeed * SPIN_TIME_RATIO,
 
                 // Colors (convert from preset color indices)
-                MainColor = GetColorFromIndex(preset.MainColor),
-                AccentColor = GetColorFromIndex(preset.AccentColor),
+                MainColor = VisualizerColors.FromIndex(preset.MainColor),
+                AccentColor = VisualizerColors.FromIndex(preset.AccentColor),
                 BackgroundColor = BALATRO_DARK_TEAL,
 
                 // Effect parameters (affected by AudioIntensity and ParallaxStrength)
@@ -109,32 +110,6 @@ namespace BalatroSeedOracle.Extensions
                 PixelSize = DEFAULT_PIXEL_SIZE,
                 SpinEase = DEFAULT_SPIN_EASE,
                 LoopCount = DEFAULT_LOOP_COUNT,
-            };
-        }
-
-        /// <summary>
-        /// Maps color index to SKColor.
-        /// Index 0-7 = predefined colors, 8 = theme default, null = theme default
-        /// </summary>
-        private static SKColor GetColorFromIndex(int? colorIndex)
-        {
-            if (!colorIndex.HasValue || colorIndex == 8)
-            {
-                return BALATRO_RED; // Theme default
-            }
-
-            // Predefined color palette
-            return colorIndex.Value switch
-            {
-                0 => BALATRO_RED,
-                1 => BALATRO_BLUE,
-                2 => new SKColor(0, 255, 0), // Green
-                3 => new SKColor(255, 215, 0), // Gold
-                4 => new SKColor(255, 105, 180), // Hot Pink
-                5 => new SKColor(138, 43, 226), // Blue Violet
-                6 => new SKColor(255, 140, 0), // Dark Orange
-                7 => new SKColor(0, 255, 255), // Cyan
-                _ => BALATRO_RED, // Default
             };
         }
     }

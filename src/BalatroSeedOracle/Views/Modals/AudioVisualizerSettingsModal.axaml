@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
+             xmlns:models="using:BalatroSeedOracle.Models"
              mc:Ignorable="d" d:DesignWidth="600" d:DesignHeight="400"
              x:Class="BalatroSeedOracle.Views.Modals.AudioVisualizerSettingsModal"
              x:DataType="vm:AudioVisualizerSettingsModalViewModel">
@@ -21,7 +22,7 @@
           <ComboBoxItem Content="Purple"/>
           <ComboBoxItem Content="Brown"/>
           <ComboBoxItem Content="White"/>
-          <ComboBoxItem Content="Theme default"/>
+          <ComboBoxItem Content="None (dark)"/>
         </ComboBox>
       </StackPanel>
       <StackPanel Spacing="4">
@@ -35,7 +36,7 @@
           <ComboBoxItem Content="Purple"/>
           <ComboBoxItem Content="Brown"/>
           <ComboBoxItem Content="White"/>
-          <ComboBoxItem Content="Theme default"/>
+          <ComboBoxItem Content="None (dark)"/>
         </ComboBox>
       </StackPanel>
       <StackPanel Spacing="4">
@@ -102,6 +103,27 @@
           <TextBlock Text="Color saturation strength" FontSize="18"/>
         </DockPanel>
         <Slider Minimum="0" Maximum="100" Value="{Binding ColorSaturationIntensity}" TickFrequency="1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+      <StackPanel Spacing="8">
+        <TextBlock Text="Presets" FontSize="18"/>
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+          <ComboBox Name="PresetPicker" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}"
+                    PlaceholderText="No preset picked" HorizontalAlignment="Stretch" FontSize="18">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="models:VisualizerPreset">
+                <TextBlock Text="{Binding Name}"/>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <Button Grid.Column="1" Content="Load" Command="{Binding LoadPresetCommand}" Classes="btn-blue" FontSize="18"/>
+          <Button Grid.Column="2" Content="Delete" Command="{Binding DeletePresetCommand}" Classes="btn-red" FontSize="18"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+          <TextBox Text="{Binding PresetName}" PlaceholderText="Name for a new preset" FontSize="18"/>
+          <Button Grid.Column="1" Content="Save" Command="{Binding SavePresetCommand}" Classes="btn-blue" FontSize="18"/>
+        </Grid>
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="18"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
       </StackPanel>
     </StackPanel>
   </ScrollViewer>
