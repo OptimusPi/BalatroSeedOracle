@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
@@ -16,10 +17,10 @@ namespace BalatroSeedOracle.Helpers;
 /// </summary>
 public class JamlErrorMarkerService : IBackgroundRenderer
 {
-    private static readonly IPen ErrorPen = new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0x4C, 0x40)), 1.4);
-    private static readonly IPen WarningPen = new Pen(new SolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20)), 1.4);
-    private static readonly IBrush ErrorTint = new SolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x4C, 0x40));
-    private static readonly IBrush WarningTint = new SolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xB0, 0x20));
+    private static readonly IPen ErrorPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xFF, 0x4C, 0x40)), 1.4);
+    private static readonly IPen WarningPen = new ImmutablePen(new ImmutableSolidColorBrush(Color.FromRgb(0xFF, 0xB0, 0x20)), 1.4);
+    private static readonly IBrush ErrorTint = new ImmutableSolidColorBrush(Color.FromArgb(0x30, 0xFF, 0x4C, 0x40));
+    private static readonly IBrush WarningTint = new ImmutableSolidColorBrush(Color.FromArgb(0x26, 0xFF, 0xB0, 0x20));
 
     private readonly TextEditor _editor;
     private IReadOnlyList<JamlDiagnostic> _markers = [];
