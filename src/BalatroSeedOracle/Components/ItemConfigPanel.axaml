@@ -197,15 +197,6 @@
                         </WrapPanel>
                     </StackPanel>
 
-                <!-- NESTED CONDITIONS -->
-                    <StackPanel Spacing="2" Margin="0,4,0,0">
-                        <TextBlock Text="Nested Logic" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>
-                        <StackPanel>
-                            <CheckBox Content="Enable AND Group (all must match)" IsChecked="{Binding EnableAndGroup}" FontSize="18" Margin="0,0,0,1"/>
-                            <CheckBox Content="Enable OR Group (any can match)" IsChecked="{Binding EnableOrGroup}" FontSize="18" Margin="0,0,0,1"/>
-                        </StackPanel>
-                    </StackPanel>
-
                 <!-- SOURCES -->
                     <StackPanel Spacing="2" Margin="0,4,0,0">
                         <TextBlock Text="Sources" FontFamily="{StaticResource BalatroFont}" FontSize="18" Foreground="{StaticResource Gold}"/>

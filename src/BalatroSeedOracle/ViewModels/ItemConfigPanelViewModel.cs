@@ -148,13 +148,6 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         private bool _sourceVoucher = true;
 
-        // Nested logic conditions for YAML and/or groups
-        [ObservableProperty]
-        private bool _enableAndGroup = false;
-
-        [ObservableProperty]
-        private bool _enableOrGroup = false;
-
         public ItemConfigPanelViewModel(
             FilterItem item,
             Action? onApply = null,
@@ -237,10 +230,6 @@ namespace BalatroSeedOracle.ViewModels
                 SourceTag = true;
                 SourceVoucher = true;
             }
-
-            // Load nested logic conditions
-            EnableAndGroup = item.AndConditions is not null && item.AndConditions.Length > 0;
-            EnableOrGroup = item.OrConditions is not null && item.OrConditions.Length > 0;
         }
 
         partial void OnAllAntesSelectedChanged(bool value)
@@ -522,10 +511,6 @@ namespace BalatroSeedOracle.ViewModels
                 stickers.Add("rental");
             _item.Stickers = stickers.Count > 0 ? stickers : null;
 
-            // Save nested logic conditions
-            _item.AndConditions = EnableAndGroup ? new FilterItem[0] : null; // Placeholder for future implementation
-            _item.OrConditions = EnableOrGroup ? new FilterItem[0] : null; // Placeholder for future implementation
-
             _onApply?.Invoke();
             _onClose?.Invoke();
         }
@@ -551,8 +536,6 @@ namespace BalatroSeedOracle.ViewModels
             SourcePack = true;
             SourceTag = true;
             SourceVoucher = true;
-            EnableAndGroup = false;
-            EnableOrGroup = false;
         }
 
         [RelayCommand]

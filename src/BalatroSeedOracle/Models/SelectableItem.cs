@@ -354,10 +354,6 @@ namespace BalatroSeedOracle.Models
         // YAML sources array - according to schema: "shop", "pack", "tag", "voucher"
         public string[]? Sources { get; set; }
 
-        // YAML nested conditions for complex logic
-        public FilterItem[]? AndConditions { get; set; }
-        public FilterItem[]? OrConditions { get; set; }
-
         // Playing card properties
         private string? _rank;
         public string? Rank
