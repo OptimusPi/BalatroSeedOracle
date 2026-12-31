@@ -210,11 +210,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
 
                 window.LoadResults(results, "Test Filter");
 
-                var gridField = typeof(DataGridResultsWindow).GetField(
-                    "_resultsGrid",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                var resultsGrid = (DataGrid)gridField.GetValue(window)!;
+                var resultsGrid = window.FindControl<DataGrid>("ResultsGrid")!;
 
                 Assert.Equal("Search Results - Test Filter", window.Title);
                 Assert.Equal(5, resultsGrid.Columns.Count);
@@ -224,9 +220,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 Assert.Equal("Blueprint", resultsGrid.Columns[3].Header);
                 Assert.Equal("Brainstorm", resultsGrid.Columns[4].Header);
 
-                var items = resultsGrid
-                    .ItemsSource.Cast<BalatroSeedOracle.Windows.DataGridResultItem>()
-                    .ToList();
+                var items = window.Shown;
                 Assert.Equal(2, items.Count);
                 Assert.Equal("SEED_HIGH", items[0].Seed);
                 Assert.Equal(1, items[0].Rank);

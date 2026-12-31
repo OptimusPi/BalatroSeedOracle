@@ -74,6 +74,8 @@ public partial class App : Application
             var mainWindow = new Views.MainWindow(new MainWindowViewModel(profile), mainMenu);
             Register(mainWindow);
             desktop.MainWindow = mainWindow;
+            // Results and analyzer windows need the main one: without it nobody could get back in.
+            desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             mainWindow.Show();
 
             mainMenu.ApplyShaderParameters(ShaderPresetHelper.Load("normal"));

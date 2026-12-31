@@ -3,8 +3,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:models="using:BalatroSeedOracle.Models"
-             xmlns:i="using:Avalonia.Xaml.Interactivity"
-             xmlns:behaviors="using:BalatroSeedOracle.Behaviors"
              xmlns:converters="using:BalatroSeedOracle.Converters"
              mc:Ignorable="d" d:DesignWidth="95" d:DesignHeight="120"
              x:Class="BalatroSeedOracle.Components.FilterItemCard"

@@ -238,24 +238,6 @@ public static class FilterVocabulary
             .OrderBy(p => Naming.Apply(p.Name), StringComparer.Ordinal),
     ];
 
-    private static Type ResolveKind(string kind)
-    {
-        var q = kind.Trim();
-        if (q.Length == 0)
-            throw new ArgumentException("empty vocabulary kind.", nameof(kind));
-
-        if (ValueEnumType(q) is { } fromDisc)
-            return fromDisc;
-
-        foreach (var (type, label) in ValueEnumKinds)
-            if (label.Equals(q, StringComparison.OrdinalIgnoreCase)
-                || type.Name.Equals(q, StringComparison.OrdinalIgnoreCase)
-                || type.Name.Equals($"Motely{q}", StringComparison.OrdinalIgnoreCase))
-                return type;
-
-        throw new ArgumentException($"unknown vocabulary kind '{kind}'.", nameof(kind));
-    }
-
     /// <summary>Friendly label for an enum type: MotelyJokerCommon → "common joker name".</summary>
     private static string KindLabel(Type t) => t.Name switch
     {

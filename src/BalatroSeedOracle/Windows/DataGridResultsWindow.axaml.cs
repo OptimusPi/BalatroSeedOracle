@@ -1,671 +1,232 @@
 using System;
-using BalatroSeedOracle.Json;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Data;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using Avalonia;
+using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
-using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using AvaloniaEdit;
-using AvaloniaEdit.Document;
-using AvaloniaEdit.TextMate;
 using BalatroSeedOracle.Helpers;
+using BalatroSeedOracle.Json;
+using BalatroSeedOracle.Models;
 
 namespace BalatroSeedOracle.Windows
 {
+    /// <summary>A search's results in a window of their own, to sort, find seeds in, copy and export.</summary>
     public partial class DataGridResultsWindow : Window
     {
-        private DataGrid? _resultsGrid;
-        private DataGrid? _queryResultsGrid;
-        private TextBox? _quickSearchBox;
-        private SelectableTextBlock? _statusText;
-        private SelectableTextBlock? _queryStatusText;
-        private Button? _clearSearchButton;
-        private Button? _loadMoreButton;
-        private TextEditor? _sqlEditor;
-        private ComboBox? _exampleQueriesCombo;
-
-        private ObservableCollection<DataGridResultItem> _results = new();
-        private ObservableCollection<DataGridResultItem> _filteredResults = new();
+        /// <summary>The rows as shown: in the order they are sorted by, and only those found.</summary>
+        private DataGridCollectionView _view = new(Array.Empty<ResultRow>());
+        private string[] _labels = [];
+        private int _total;
 
         public DataGridResultsWindow()
         {
             InitializeComponent();
-            WireUpControls();
-            SetupControls();
-            SetupSqlEditor();
-        }
-
-        private void WireUpControls()
-        {
-            // Control references are auto-generated from x:Name attributes
-            _resultsGrid = ResultsGrid;
-            _queryResultsGrid = QueryResultsGrid;
-            _quickSearchBox = QuickSearchBox;
-            _statusText = StatusText;
-            _queryStatusText = QueryStatusText;
-            _clearSearchButton = ClearSearchButton;
-            _loadMoreButton = LoadMoreButton;
-            _sqlEditor = SqlEditor;
-            _exampleQueriesCombo = ExampleQueriesCombo;
-
-            // Add keyboard shortcuts
+            QuickSearchBox.TextChanged += (_, _) => Find(QuickSearchBox.Text);
             KeyDown += OnKeyDown;
         }
 
-        private void SetupControls()
+        /// <summary>The rows on screen, top to bottom.</summary>
+        public IReadOnlyList<ResultRow> Shown => _view.Cast<ResultRow>().ToList();
+
+        private List<ResultRow> Selected
         {
-            if (_resultsGrid != null)
+            get
             {
-                _resultsGrid.ItemsSource = _filteredResults;
-
-                // Add context menu for rows
-                _resultsGrid.ContextMenu = CreateRowContextMenu();
-
-                // Enable sorting
-                _resultsGrid.Sorting += OnDataGridSorting;
-            }
-
-            // Wire up event handlers
-            if (_quickSearchBox != null)
-            {
-                _quickSearchBox.TextChanged += OnQuickSearchTextChanged;
-            }
-
-            if (_clearSearchButton != null)
-            {
-                _clearSearchButton.Click += (s, e) =>
-                {
-                    if (_quickSearchBox != null)
-                        _quickSearchBox.Text = string.Empty;
-                };
-            }
-
-            // Export menu items - direct field access from x:Name
-            if (ExportCsvMenuItem != null)
-                ExportCsvMenuItem.Click += async (s, e) => await ExportToCsvAsync();
-            if (ExportJsonMenuItem != null)
-                ExportJsonMenuItem.Click += async (s, e) => await ExportToJsonAsync();
-            if (ExportWordlistMenuItem != null)
-                ExportWordlistMenuItem.Click += async (s, e) => await ExportToWordlistAsync();
-            if (CopyToClipboardMenuItem != null)
-                CopyToClipboardMenuItem.Click += CopyToClipboard;
-
-            // Other buttons - direct field access from x:Name
-            if (CopyButton != null)
-                CopyButton.Click += CopySelectedRows;
-            if (SelectAllButton != null)
-                SelectAllButton.Click += (s, e) => _resultsGrid?.SelectAll();
-            if (ClearSelectionButton != null)
-                ClearSelectionButton.Click += (s, e) => _resultsGrid?.SelectedItems.Clear();
-
-            // SQL controls - direct field access from x:Name
-            if (RunQueryButton != null)
-                RunQueryButton.Click += (s, e) => RunSqlQuery();
-            if (ClearQueryButton != null)
-                ClearQueryButton.Click += (s, e) => _sqlEditor?.Clear();
-
-            if (_exampleQueriesCombo != null)
-            {
-                _exampleQueriesCombo.SelectionChanged += OnExampleQuerySelected;
+                var picked = ResultsGrid.SelectedItems.Cast<ResultRow>().ToHashSet();
+                return _view.Cast<ResultRow>().Where(picked.Contains).ToList();
             }
         }
 
-        private void SetupSqlEditor()
+        public void LoadResults(IEnumerable<SearchResult> results, string? filterName = null)
         {
-            if (_sqlEditor == null)
-                return;
+            if (!string.IsNullOrWhiteSpace(filterName))
+                Title = $"Search Results - {filterName}";
 
-            // Set default SQL text
-            _sqlEditor.Text =
-                @"-- DuckDB SQL Query Editor
--- Table: results
--- Columns: seed, score, tally_0, tally_1, etc.
+            var sorted = results.OrderByDescending(r => r.TotalScore).ToList();
+            var sample = sorted.FirstOrDefault(r => r.Scores is { Length: > 0 });
+            _labels = UniqueLabels(sample?.Scores?.Length ?? 0, sample?.Labels);
 
-SELECT seed, score 
-FROM results 
-ORDER BY score DESC 
-LIMIT 100;";
+            ResultsGrid.Columns.Clear();
+            AddColumn("Rank", nameof(ResultRow.Rank), new DataGridLength(80));
+            AddColumn("Seed", nameof(ResultRow.Seed), new DataGridLength(140));
+            AddColumn("Total Score", nameof(ResultRow.TotalScore), new DataGridLength(130));
+            // Wide enough for the clause's name, which is the header.
+            for (var i = 0; i < _labels.Length; i++)
+                AddColumn(_labels[i], $"{nameof(ResultRow.TallyScores)}[{i}]", DataGridLength.Auto);
 
-            // Defer syntax highlighting setup to avoid rendering issues
-            Dispatcher.UIThread.Post(
-                () =>
-                {
-                    try
-                    {
-                        if (_sqlEditor != null)
-                        {
-                            _sqlEditor.SyntaxHighlighting =
-                                AvaloniaEdit.Highlighting.HighlightingManager.Instance.GetDefinition(
-                                    "SQL"
-                                );
-                        }
-                    }
-                    catch
-                    {
-                        // Ignore syntax highlighting issues
-                    }
-                },
-                DispatcherPriority.Background
+            _total = sorted.Count;
+            _view = new DataGridCollectionView(
+                sorted.Select((r, i) => new ResultRow(i + 1, r.Seed, r.TotalScore, r.Scores ?? [])).ToList()
             );
+            ResultsGrid.ItemsSource = _view;
+            Find(QuickSearchBox.Text);
         }
 
-        private ContextMenu CreateRowContextMenu()
-        {
-            var menu = new ContextMenu();
-
-            var copySeed = new MenuItem { Header = "Copy Seed" };
-            copySeed.Click += (s, e) => CopySeedFromSelectedRow();
-
-            var copyRow = new MenuItem { Header = "Copy Row (Tab-delimited)" };
-            copyRow.Click += (s, e) => CopySelectedRows(s, e);
-
-            var copyJson = new MenuItem { Header = "Copy Row (JSON)" };
-            copyJson.Click += (s, e) => CopySelectedRowsAsJson();
-
-            var viewAnalyzer = new MenuItem { Header = "View in Analyzer" };
-            viewAnalyzer.Click += ViewInAnalyzer;
-
-            menu.Items.Add(copySeed);
-            menu.Items.Add(copyRow);
-            menu.Items.Add(copyJson);
-            menu.Items.Add(new Separator());
-            menu.Items.Add(viewAnalyzer);
-
-            return menu;
-        }
-
-        private void OnQuickSearchTextChanged(object? sender, TextChangedEventArgs e)
-        {
-            var searchText = _quickSearchBox?.Text?.ToLower() ?? string.Empty;
-
-            if (_clearSearchButton != null)
-                _clearSearchButton.IsEnabled = !string.IsNullOrEmpty(searchText);
-
-            // Filter results
-            _filteredResults.Clear();
-
-            if (string.IsNullOrEmpty(searchText))
-            {
-                foreach (var item in _results)
+        private void AddColumn(string header, string path, DataGridLength width) =>
+            ResultsGrid.Columns.Add(
+                new DataGridTextColumn
                 {
-                    _filteredResults.Add(item);
+                    Header = header,
+                    Binding = new Binding(path),
+                    Width = width,
+                    MinWidth = 80,
                 }
-            }
-            else
-            {
-                foreach (var item in _results)
-                {
-                    if (item.Seed.ToLower().Contains(searchText))
-                    {
-                        _filteredResults.Add(item);
-                    }
-                }
-            }
-
-            UpdateStatus(
-                $"Showing {_filteredResults.Count:N0} of {_results.Count:N0} results"
-                    + (string.IsNullOrEmpty(searchText) ? "" : " (filtered)")
             );
+
+        /// <summary>A name for every score column. Two clauses may share a label; the columns may not.</summary>
+        private static string[] UniqueLabels(int count, string[]? labels)
+        {
+            var names = new List<string>(count);
+            for (var i = 0; i < count; i++)
+            {
+                var label = labels is not null && i < labels.Length && !string.IsNullOrWhiteSpace(labels[i])
+                    ? labels[i]
+                    : $"Tally {i + 1}";
+                var name = label;
+                for (var n = 2; names.Contains(name); n++)
+                    name = $"{label} ({n})";
+                names.Add(name);
+            }
+            return [.. names];
         }
 
-        private void OnDataGridSorting(object? sender, DataGridColumnEventArgs e)
+        private void Find(string? text)
         {
-            // Let the DataGrid handle sorting automatically
+            var wanted = text?.Trim() ?? "";
+            _view.Filter = wanted.Length == 0
+                ? null
+                : row => ((ResultRow)row).Seed.Contains(wanted, StringComparison.OrdinalIgnoreCase);
+            StatusText.Text = wanted.Length == 0
+                ? $"{_total:N0} results"
+                : $"{_view.Count:N0} of {_total:N0} results";
         }
 
-        private void RunSqlQuery()
+        /// <summary>The rows as text with a header line. Commas and quotes in a CSV cell are quoted.</summary>
+        public string ToTable(IEnumerable<ResultRow> rows, char separator)
         {
-            if (_sqlEditor == null || _queryResultsGrid == null)
-                return;
+            string Cell(string text) =>
+                separator == ',' && text.IndexOfAny([',', '"', '\n']) >= 0 ? $"\"{text.Replace("\"", "\"\"")}\"" : text;
 
-            var sql = _sqlEditor.Text;
-            if (string.IsNullOrWhiteSpace(sql))
-                return;
+            var lines = rows.Select(r => string.Join(separator, [$"{r.Rank}", r.Seed, $"{r.TotalScore}", .. r.TallyScores]))
+                .Prepend(string.Join(separator, new[] { "Rank", "Seed", "Total Score" }.Concat(_labels).Select(Cell)));
+            return string.Join(Environment.NewLine, lines) + Environment.NewLine;
+        }
 
+        /// <summary>The rows as JSON: each seed with its score and what every clause added to it.</summary>
+        public string ToJson(IEnumerable<ResultRow> rows) =>
+            JsonSerializer.Serialize(
+                rows.Select(r => new ExportedResult
+                    {
+                        Seed = r.Seed,
+                        Score = r.TotalScore,
+                        Tallies = _labels.Zip(r.TallyScores).ToDictionary(p => p.First, p => p.Second),
+                    })
+                    .ToList(),
+                BsoJsonSerializerContext.Default.ListExportedResult
+            );
+
+        private async void OnExportCsv(object? sender, RoutedEventArgs e) =>
+            await SaveAsync("CSV", "csv", ToTable(Shown, ','));
+
+        private async void OnExportJson(object? sender, RoutedEventArgs e) =>
+            await SaveAsync("JSON", "json", ToJson(Shown));
+
+        private async void OnExportWordList(object? sender, RoutedEventArgs e) =>
+            await SaveAsync("Word list", "txt", string.Concat(Shown.Select(r => r.Seed + Environment.NewLine)));
+
+        private async Task SaveAsync(string kind, string extension, string text)
+        {
             try
             {
-                // SQL Editor feature has been removed - database operations are now handled internally by Motely
-                UpdateQueryStatus(
-                    "SQL Editor is no longer available. Database operations are now handled internally by Motely. Use the Results tab to view search results."
+                var file = await StorageProvider.SaveFilePickerAsync(
+                    new FilePickerSaveOptions
+                    {
+                        Title = "Export results",
+                        DefaultExtension = extension,
+                        SuggestedFileName = "results",
+                        FileTypeChoices = [new FilePickerFileType(kind) { Patterns = [$"*.{extension}"] }],
+                    }
                 );
+                if (file is null)
+                    return;
+
+                await using (var stream = await file.OpenWriteAsync())
+                await using (var writer = new StreamWriter(stream))
+                    await writer.WriteAsync(text);
+                StatusText.Text = $"Saved {file.Name}";
             }
             catch (Exception ex)
             {
-                UpdateQueryStatus($"Error: {ex.Message}");
-                DebugLogger.LogError("DataGridResultsWindow", $"SQL query failed: {ex}");
+                DebugLogger.LogError("DataGridResultsWindow", $"Export failed: {ex}");
+                StatusText.Text = $"Not saved: {ex.Message}";
             }
         }
 
-        private void OnExampleQuerySelected(object? sender, SelectionChangedEventArgs e)
-        {
-            if (_sqlEditor == null || _exampleQueriesCombo == null)
-                return;
+        private async void OnCopySeed(object? sender, RoutedEventArgs e) =>
+            await CopyAsync(string.Join(Environment.NewLine, Selected.Select(r => r.Seed)));
 
-            // Ensure we're on UI thread when updating text
-            if (!Dispatcher.UIThread.CheckAccess())
+        private async void OnCopyRows(object? sender, RoutedEventArgs e) => await CopyAsync(ToTable(Selected, '\t'));
+
+        private async void OnCopyJson(object? sender, RoutedEventArgs e) => await CopyAsync(ToJson(Selected));
+
+        private async Task CopyAsync(string text)
+        {
+            var count = ResultsGrid.SelectedItems.Count;
+            if (count == 0 || Clipboard is null)
             {
-                Dispatcher.UIThread.Post(() => OnExampleQuerySelected(sender, e));
+                StatusText.Text = "Select the rows to copy first";
                 return;
             }
 
-            var selected = _exampleQueriesCombo.SelectedIndex;
-            var query = selected switch
+            try
             {
-                0 => @"-- Top 100 Seeds by Score
-SELECT seed, score 
-FROM results 
-ORDER BY score DESC 
-LIMIT 100;",
-
-                1 => @"-- Statistical Analysis
-SELECT 
-    COUNT(*) as total_seeds,
-    AVG(score) as avg_score,
-    MIN(score) as min_score,
-    MAX(score) as max_score,
-    MEDIAN(score) as median_score
-FROM results;",
-
-                2 => @"-- Seeds with high scores
-SELECT seed, score 
-FROM results
-WHERE score > 50
-ORDER BY score DESC
-LIMIT 100;",
-
-                3 => @"-- Show all columns (first 50 rows)
-SELECT * 
-FROM results
-ORDER BY score DESC
-LIMIT 50;",
-
-                _ => "",
-            };
-
-            if (!string.IsNullOrEmpty(query))
+                await Clipboard.SetTextAsync(text);
+                StatusText.Text = count == 1 ? "Copied 1 row" : $"Copied {count:N0} rows";
+            }
+            catch (Exception ex)
             {
-                try
-                {
-                    _sqlEditor.Text = query;
-                }
-                catch
-                {
-                    // Ignore editor text setting errors
-                }
+                DebugLogger.LogError("DataGridResultsWindow", $"Copy failed: {ex}");
+                StatusText.Text = $"Not copied: {ex.Message}";
             }
         }
 
-        private async Task ExportToCsvAsync()
+        private void OnAnalyze(object? sender, RoutedEventArgs e)
         {
-            var topLevel = GetTopLevel(this);
-            if (topLevel == null)
+            if (ResultsGrid.SelectedItem is not ResultRow row)
+            {
+                StatusText.Text = "Select a seed to analyze first";
+                return;
+            }
+            if (App.GetService<Views.BalatroMainMenu>() is not { } menu)
                 return;
 
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                new FilePickerSaveOptions
-                {
-                    Title = "Export to CSV",
-                    DefaultExtension = "csv",
-                    FileTypeChoices = new[]
-                    {
-                        new FilePickerFileType("CSV Files") { Patterns = new[] { "*.csv" } },
-                    },
-                }
-            );
-
-            if (file == null)
-                return;
-
-            var sb = new StringBuilder();
-            sb.AppendLine("rank,seed,score,tallies");
-            foreach (var item in _filteredResults)
-            {
-                sb.AppendLine(
-                    $"{item.Rank},{item.Seed},{item.TotalScore},{string.Join(",", item.TallyScores)}"
-                );
-            }
-
-            await using var stream = await file.OpenWriteAsync();
-            await using var writer = new StreamWriter(stream);
-            await writer.WriteAsync(sb.ToString());
-            UpdateStatus($"Exported {_filteredResults.Count} rows to CSV");
-        }
-
-        private async Task ExportToJsonAsync()
-        {
-            var topLevel = GetTopLevel(this);
-            if (topLevel == null)
-                return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                new FilePickerSaveOptions
-                {
-                    Title = "Export to JSON",
-                    DefaultExtension = "json",
-                    FileTypeChoices = new[]
-                    {
-                        new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
-                    },
-                }
-            );
-
-            if (file == null)
-                return;
-
-            var json = JsonSerializer.Serialize(
-                _filteredResults.ToList(),
-                BsoJsonSerializerContext.Default.ListDataGridResultItem
-            );
-
-            await using var stream = await file.OpenWriteAsync();
-            await using var writer = new StreamWriter(stream);
-            await writer.WriteAsync(json);
-            UpdateStatus($"Exported {_filteredResults.Count} rows to JSON");
-        }
-
-        private async Task ExportToWordlistAsync()
-        {
-            var topLevel = GetTopLevel(this);
-            if (topLevel == null)
-                return;
-
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                new FilePickerSaveOptions
-                {
-                    Title = "Export to Wordlist",
-                    DefaultExtension = "txt",
-                    SuggestedFileName = "seeds_wordlist",
-                    FileTypeChoices = new[]
-                    {
-                        new FilePickerFileType("Text Files") { Patterns = new[] { "*.txt" } },
-                    },
-                }
-            );
-
-            if (file == null)
-                return;
-
-            await using var stream = await file.OpenWriteAsync();
-            await using var writer = new StreamWriter(stream);
-            foreach (var item in _filteredResults)
-            {
-                await writer.WriteLineAsync(item.Seed);
-            }
-            UpdateStatus($"Exported {_filteredResults.Count} seeds to wordlist");
-        }
-
-        private void CopyToClipboard(object? sender, RoutedEventArgs e)
-        {
-            var sb = new StringBuilder();
-
-            // Headers
-            sb.AppendLine("Rank\tSeed\tTotal Score");
-
-            // Data
-            foreach (var item in _filteredResults)
-            {
-                sb.AppendLine(
-                    $"{item.Rank}\t{item.Seed}\t{item.TotalScore}\t{string.Join("\t", item.TallyScores)}"
-                );
-            }
-
-            Clipboard?.SetTextAsync(sb.ToString());
-            UpdateStatus("Copied to clipboard");
-        }
-
-        private void CopySelectedRows(object? sender, RoutedEventArgs e)
-        {
-            if (_resultsGrid?.SelectedItems == null)
-                return;
-
-            var sb = new StringBuilder();
-            foreach (DataGridResultItem item in _resultsGrid.SelectedItems)
-            {
-                sb.AppendLine(
-                    $"{item.Rank}\t{item.Seed}\t{item.TotalScore}\t{string.Join("\t", item.TallyScores)}"
-                );
-            }
-
-            Clipboard?.SetTextAsync(sb.ToString());
-            UpdateStatus($"Copied {_resultsGrid.SelectedItems.Count} rows");
-        }
-
-        private void CopySelectedRowsAsJson()
-        {
-            if (_resultsGrid?.SelectedItems == null)
-                return;
-
-            var items = _resultsGrid.SelectedItems.Cast<DataGridResultItem>().ToList();
-            var json = JsonSerializer.Serialize(
-                items,
-                BalatroSeedOracle.Json.BsoJsonSerializerContext.Default.ListDataGridResultItem
-            );
-
-            Clipboard?.SetTextAsync(json);
-            UpdateStatus($"Copied {items.Count} rows as JSON");
-        }
-
-        private void CopySeedFromSelectedRow()
-        {
-            if (_resultsGrid?.SelectedItem is DataGridResultItem item)
-            {
-                Clipboard?.SetTextAsync(item.Seed);
-                UpdateStatus($"Copied seed: {item.Seed}");
-            }
-        }
-
-        public void LoadResults(
-            IEnumerable<Models.SearchResult> results,
-            string? filterName = null
-        )
-        {
-            if (!string.IsNullOrWhiteSpace(filterName))
-            {
-                Title = $"Search Results - {filterName}";
-            }
-
-            _results.Clear();
-            _filteredResults.Clear();
-
-            var resultList =
-                results?.OrderByDescending(r => r.TotalScore).ToList()
-                ?? new List<Models.SearchResult>();
-
-            if (_resultsGrid != null)
-            {
-                _resultsGrid.Columns.Clear();
-                _resultsGrid.Columns.Add(
-                    new DataGridTextColumn
-                    {
-                        Header = "Rank",
-                        Binding = new Binding(nameof(DataGridResultItem.Rank)),
-                        Width = new DataGridLength(80),
-                    }
-                );
-                _resultsGrid.Columns.Add(
-                    new DataGridTextColumn
-                    {
-                        Header = "Seed",
-                        Binding = new Binding(nameof(DataGridResultItem.Seed)),
-                        Width = new DataGridLength(140),
-                    }
-                );
-                _resultsGrid.Columns.Add(
-                    new DataGridTextColumn
-                    {
-                        Header = "Total Score",
-                        Binding = new Binding(nameof(DataGridResultItem.TotalScore)),
-                        Width = new DataGridLength(130),
-                    }
-                );
-
-                var sample = resultList.FirstOrDefault(r =>
-                    r.Scores != null && r.Scores.Length > 0
-                );
-                if (sample?.Scores != null)
-                {
-                    for (int i = 0; i < sample.Scores.Length; i++)
-                    {
-                        var header =
-                            sample.Labels != null
-                            && i < sample.Labels.Length
-                            && !string.IsNullOrWhiteSpace(sample.Labels[i])
-                                ? sample.Labels[i]
-                                : $"Tally {i + 1}";
-                        _resultsGrid.Columns.Add(
-                            new DataGridTextColumn
-                            {
-                                Header = header,
-                                Binding = new Binding(
-                                    $"{nameof(DataGridResultItem.TallyScores)}[{i}]"
-                                ),
-                                // Wide enough for the clause's name, which is the header.
-                                Width = DataGridLength.Auto,
-                                MinWidth = 100,
-                            }
-                        );
-                    }
-                }
-            }
-
-            int rank = 1;
-            foreach (var r in resultList)
-            {
-                var item = new DataGridResultItem
-                {
-                    Rank = rank++,
-                    Seed = r.Seed,
-                    TotalScore = r.TotalScore,
-                    TallyScores = r.Scores?.ToList() ?? new List<int>(),
-                };
-                _results.Add(item);
-                _filteredResults.Add(item);
-            }
-
-            UpdateStatus($"Showing {_filteredResults.Count:N0} of {_results.Count:N0} results");
-        }
-
-        private void ViewInAnalyzer(object? sender, RoutedEventArgs e)
-        {
-            if (_resultsGrid?.SelectedItem is DataGridResultItem item)
-            {
-                try
-                {
-                    // Find the main menu and show as modal
-                    var mainMenu =
-                        App.GetService<Views.BalatroMainMenu>()
-                        ?? (TopLevel.GetTopLevel(this) as Views.MainWindow)?.MainMenu;
-
-                    if (mainMenu != null && mainMenu.ViewModel != null)
-                    {
-                        // The grid's sorted view, so Left/Right follow the rows as shown.
-                        var seeds = ((_resultsGrid.CollectionView as System.Collections.IEnumerable) ?? _filteredResults)
-                            .OfType<DataGridResultItem>()
-                            .Select(r => r.Seed)
-                            .ToList();
-                        mainMenu.ShowAnalyzerForSeed(item.Seed, seeds);
-                        DebugLogger.Log(
-                            "DataGridResultsWindow",
-                            $"Opened analyzer modal for seed: {item.Seed}"
-                        );
-                    }
-                    else
-                    {
-                        DebugLogger.LogError(
-                            "DataGridResultsWindow",
-                            "Could not find main menu for modal display"
-                        );
-                    }
-                }
-                catch (Exception ex)
-                {
-                    DebugLogger.LogError(
-                        "DataGridResultsWindow",
-                        $"Error opening analyzer: {ex.Message}"
-                    );
-                }
-            }
+            // The rows as shown, so Left/Right in the analyzer follow them.
+            menu.ShowAnalyzerForSeed(row.Seed, Shown.Select(r => r.Seed).ToList());
+            // The analyzer opens in the main window, which is behind this one.
+            (GetTopLevel(menu) as Window)?.Activate();
         }
 
         private void OnKeyDown(object? sender, KeyEventArgs e)
         {
-            // F5 to run query
-            if (e.Key == Key.F5)
-            {
-                RunSqlQuery();
-                e.Handled = true;
-            }
-            // Ctrl+C to copy
-            else if (e.Key == Key.C && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                CopySelectedRows(null, null!);
-                e.Handled = true;
-            }
-            // Ctrl+A to select all
-            else if (e.Key == Key.A && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                _resultsGrid?.SelectAll();
-                e.Handled = true;
-            }
-            // Ctrl+F to focus search
-            else if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))
-            {
-                _quickSearchBox?.Focus();
-                e.Handled = true;
-            }
-            // F11 for fullscreen
+            if (e.Key == Key.F && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+                QuickSearchBox.Focus();
             else if (e.Key == Key.F11)
-            {
-                WindowState =
-                    WindowState == WindowState.FullScreen
-                        ? WindowState.Normal
-                        : WindowState.FullScreen;
-                e.Handled = true;
-            }
-            // Escape to exit fullscreen
+                WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
             else if (e.Key == Key.Escape && WindowState == WindowState.FullScreen)
-            {
                 WindowState = WindowState.Normal;
-                e.Handled = true;
-            }
-        }
-
-        private void UpdateStatus(string message)
-        {
-            if (_statusText != null)
-            {
-                _statusText.Text = message;
-            }
-        }
-
-        private void UpdateQueryStatus(string message)
-        {
-            if (_queryStatusText != null)
-            {
-                _queryStatusText.Text = message;
-            }
+            else
+                return;
+            e.Handled = true;
         }
     }
 
-    public class DataGridResultItem
-    {
-        public string Seed { get; set; } = string.Empty;
-        public int TotalScore { get; set; }
-        public int Rank { get; set; }
-        public List<int> TallyScores { get; set; } = new();
-    }
+    /// <summary>One line of the results table.</summary>
+    public sealed record ResultRow(int Rank, string Seed, int TotalScore, int[] TallyScores);
 }

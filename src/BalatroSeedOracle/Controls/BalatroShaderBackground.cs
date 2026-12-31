@@ -237,74 +237,12 @@ namespace BalatroSeedOracle.Controls
                 }
             }
 
-            public void SetUniform(string name, float value)
-            {
-                switch (name)
-                {
-                    case "time":
-                        _timeSpeed = value;
-                        break; // NOW a speed multiplier!
-                    case "spin_time":
-                        _spinTimeSpeed = value;
-                        break; // NOW a speed multiplier!
-                    case "contrast":
-                        _contrast = value;
-                        break;
-                    case "spin_amount":
-                        _spinAmount = value;
-                        break;
-                    case "parallax_x":
-                        _parallaxX = value;
-                        break;
-                    case "parallax_y":
-                        _parallaxY = value;
-                        break;
-                    case "zoom_scale":
-                        _zoomScale = value;
-                        break;
-                    case "saturation_amount":
-                        _saturationAmount = value;
-                        break;
-                    case "saturation_amount_2":
-                        _saturationAmount2 = value;
-                        break;
-                    case "pixel_size":
-                        _pixelSize = value;
-                        break;
-                    case "spin_ease":
-                        _spinEase = value;
-                        break;
-                    case "loop_count":
-                        _loopCount = value;
-                        break;
-                    case "psy_blend":
-                        _psyBlend = value;
-                        break;
-                    case "psy_speed":
-                        _psySpeed = value;
-                        break;
-                    case "psy_complexity":
-                        _psyComplexity = value;
-                        break;
-                    case "psy_color_cycle":
-                        _psyColorCycle = value;
-                        break;
-                    case "psy_kaleidoscope":
-                        _psyKaleidoscope = value;
-                        break;
-                    case "psy_fluid_flow":
-                        _psyFluidFlow = value;
-                        break;
-                }
-            }
-
             public void SetColor1(SKColor color) => _color1 = color;
 
             public void SetColor2(SKColor color) => _color2 = color;
 
             public void SetColor3(SKColor color) => _color3 = color;
 
-            // Direct setters (replace string-based SetUniform for performance)
             public void SetTimeSpeed(float value) => _timeSpeed = value;
 
             public void SetSpinTimeSpeed(float value) => _spinTimeSpeed = value;

@@ -37,10 +37,6 @@ namespace BalatroSeedOracle.Json;
 // Music mixer
 [JsonSerializable(typeof(MixerSettings))]
 [JsonSerializable(typeof(TrackSettings))]
-// Daylatro high scores
-[JsonSerializable(typeof(DaylatroHighScore))]
-[JsonSerializable(typeof(DaylatroDailyScores))]
-[JsonSerializable(typeof(List<DaylatroDailyScores>))]
 [JsonSerializable(typeof(Dictionary<string, System.DateTime>))]
 // Sprite metadata (public types)
 [JsonSerializable(typeof(SpritePosition))]
@@ -53,8 +49,6 @@ namespace BalatroSeedOracle.Json;
 [JsonSerializable(typeof(FavoritesData))]
 [JsonSerializable(typeof(JokerSet))]
 [JsonSerializable(typeof(List<JokerSet>))]
-// Shader presets
-[JsonSerializable(typeof(ShaderParametersConfig))]
 // Generic collections used across the app
 [JsonSerializable(typeof(Dictionary<string, int>))]
 [JsonSerializable(typeof(Dictionary<string, float>))]
@@ -65,11 +59,7 @@ namespace BalatroSeedOracle.Json;
 [JsonSerializable(typeof(List<FrequencyBreakpoint>))]
 [JsonSerializable(typeof(List<MelodicBreakpoint>))]
 [JsonSerializable(typeof(List<SavedSearchWidget>))]
-[JsonSerializable(typeof(List<DaylatroHighScore>))]
 [JsonSerializable(typeof(List<string>))]
-// DataGrid export types
-[JsonSerializable(typeof(DataGridResultItem))]
-[JsonSerializable(typeof(List<DataGridResultItem>))]
-// Search result export (DbListExportService)
-[JsonSerializable(typeof(SearchResultExport))]
+// Exported results
+[JsonSerializable(typeof(List<ExportedResult>))]
 public partial class BsoJsonSerializerContext : JsonSerializerContext { }

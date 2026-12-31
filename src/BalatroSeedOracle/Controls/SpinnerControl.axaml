@@ -7,7 +7,6 @@
     
     <UserControl.Resources>
         <converters:ShadowDirectionToMarginConverter x:Key="ShadowMarginConverter"/>
-        <converters:ShadowDirectionToPressedMarginConverter x:Key="ShadowPressedMarginConverter"/>
     </UserControl.Resources>
     
     <UserControl.Styles>

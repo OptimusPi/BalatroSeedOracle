@@ -33,9 +33,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private string _currentFileName = "_UNSAVED_CREATION.yaml";
 
         [ObservableProperty]
-        private string _lastModified = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
-
-        [ObservableProperty]
         private string _statusMessage = "Ready to validate filter";
 
         [ObservableProperty]
@@ -166,7 +163,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             }
 
             CurrentFileName = Path.GetFileName(filePath);
-            LastModified = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
             UpdateStatus($"✓ Filter saved: {CurrentFileName}", false);
             DebugLogger.Log("ValidateFilterTab", $"Filter saved to: {filePath}");
 

@@ -91,12 +91,6 @@ namespace BalatroSeedOracle.ViewModels
         // Callback for EDIT FILTER button (set by View) - takes filter path
         private Action<string?>? _editFilterRequestedAction;
 
-        // Tab content properties (removed direct UserControl instantiation - view handles this via XAML)
-        // These are now just markers; actual content is managed in XAML DataTemplates
-        public object? SettingsTabContent => "Settings";
-        public object? SearchTabContent => "Search";
-        public object? ResultsTabContent => "Results";
-
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(StartSearchCommand))]
         private bool _isSearching = false;

@@ -68,20 +68,6 @@ namespace BalatroSeedOracle.ViewModels
         [NotifyCanExecuteChangedFor(nameof(ToolCommand))]
         private bool _isModalVisible = false;
 
-        /// <summary>
-        /// The currently active modal content (ViewModel-driven)
-        /// </summary>
-        [ObservableProperty]
-        private object? _activeModal;
-
-        partial void OnIsModalVisibleChanged(bool value)
-        {
-            if (!value)
-            {
-                ActiveModal = null;
-            }
-        }
-
         [ObservableProperty]
         private bool _isVibeOutMode = false;
 

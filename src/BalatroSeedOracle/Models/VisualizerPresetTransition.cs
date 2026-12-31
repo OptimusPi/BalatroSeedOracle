@@ -38,11 +38,6 @@ namespace BalatroSeedOracle.Models
         public TimeSpan? Duration { get; set; }
 
         /// <summary>
-        /// Optional: Start time for time-based transition tracking
-        /// </summary>
-        public DateTime? TransitionStartTime { get; set; }
-
-        /// <summary>
         /// Interpolates all shader parameters based on CurrentProgress.
         /// Returns a new ShaderParameters instance with LERP-ed values.
         /// Pure mathematical interpolation - no visual logic.

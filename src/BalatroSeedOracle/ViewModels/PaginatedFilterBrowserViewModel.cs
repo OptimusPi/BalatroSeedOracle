@@ -297,8 +297,6 @@ namespace BalatroSeedOracle.ViewModels
         public FilterItems MustNot { get; set; } = new([]);
 
         public string FilterId => Path.GetFileNameWithoutExtension(FilePath);
-        public string AuthorText => IsBroken ? "⚠ doesn't load" : $"by {Author}";
-        public string DateText => DateCreated.ToString("MMM dd, yyyy");
         public string StatsText =>
             IsBroken ? "⚠ Doesn't load — open it with Edit to fix"
             : $"Must: {MustCount}, Should: {ShouldCount}, Must Not: {MustNotCount}";

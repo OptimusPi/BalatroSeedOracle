@@ -227,9 +227,6 @@ internal static class JamlShorthand
         return Resolve(trimmed, EngineIndex);
     }
 
-    /// <summary>Every engine name <paramref name="name"/> may mean, across the families; null when none.</summary>
-    internal static Entry[]? Lookup(string name) => Find(name, EngineIndex);
-
     /// <summary>What an entry is ("uncommon joker", "boss" …) and the clause keys that take it, most specific first.</summary>
     internal static (string Kind, string[] Keys) Kind(Entry entry)
     {

@@ -3,11 +3,8 @@
              xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
              xmlns:models="using:BalatroSeedOracle.Models"
-             xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:converters="using:BalatroSeedOracle.Converters"
-             xmlns:i="using:Avalonia.Xaml.Interactivity"
-             xmlns:behaviors="using:BalatroSeedOracle.Behaviors"
              x:Class="BalatroSeedOracle.Views.Modals.FilterSelectionModal"
              x:DataType="vm:FilterSelectionModalViewModel">
 

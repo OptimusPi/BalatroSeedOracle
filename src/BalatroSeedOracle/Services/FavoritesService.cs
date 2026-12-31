@@ -97,16 +97,6 @@ public class FavoritesService
         }
     }
 
-    /// <summary>Drop the in-memory state and read the file again on next access.</summary>
-    public void Reload()
-    {
-        lock (_sync)
-        {
-            _loaded = false;
-            EnsureLoaded();
-        }
-    }
-
     private void EnsureLoaded()
     {
         if (_loaded)

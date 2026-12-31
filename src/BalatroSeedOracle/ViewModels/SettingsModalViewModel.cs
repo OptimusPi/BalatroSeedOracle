@@ -1,4 +1,3 @@
-using System;
 using System.Diagnostics;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Services;
@@ -12,21 +11,6 @@ namespace BalatroSeedOracle.ViewModels
     /// </summary>
     public partial class SettingsModalViewModel : ObservableObject
     {
-        #region Events
-
-        public event EventHandler? CloseRequested;
-
-        #endregion
-
-        #region Private Methods
-
-        [RelayCommand]
-        private void Close()
-        {
-            DebugLogger.Log("SettingsModalViewModel", "Close requested");
-            CloseRequested?.Invoke(this, EventArgs.Empty);
-        }
-
         [RelayCommand]
         private void OpenWordLists()
         {
@@ -61,7 +45,5 @@ namespace BalatroSeedOracle.ViewModels
         {
             Process.Start(new ProcessStartInfo(System.IO.Path.GetFullPath(dir)) { UseShellExecute = true });
         }
-
-        #endregion
     }
 }
