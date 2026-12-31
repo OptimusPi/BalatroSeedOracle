@@ -605,67 +605,30 @@ namespace BalatroSeedOracle.Views
             }
         }
 
-        /// <summary>
-        /// Show Avalonia input dialog for filter name (Browser-compatible)
-        /// MIXED: Creates FilterNameInputDialog UserControl, manages modal stack for cancel/restore
-        /// VIEW: UserControl creation and presentation via ShowModalContent
-        /// BUSINESS: Modal stack management, default name generation, dialog result handling
-        /// </summary>
-        private async Task<string?> ShowFilterNameInputDialog(string? defaultName = null)
-        {
-            // Save current modal state to restore if cancelled
-            var previousContent = _activeModalContent;
-            var previousTitle = _mainTitleText?.Text;
+        /// <summary>Ask for a new filter's name, or a copy's; null when cancelled.</summary>
+        private static Task<string?> ShowFilterNameInputDialog(string? copyName = null) =>
+            copyName is null
+                ? ModalHelper.PromptAsync("New filter", RandomFilterNames[Random.Shared.Next(RandomFilterNames.Length)], "Create")
+                : ModalHelper.PromptAsync("Copy filter", copyName, "Copy");
 
-            // Generate default name if not provided
-            string defaultText;
-            if (!string.IsNullOrEmpty(defaultName))
-            {
-                defaultText = defaultName;
-            }
-            else
-            {
-                var randomNames = new[]
-                {
-                    "Epic Filter",
-                    "Lucky Find",
-                    "Mega Search",
-                    "Sweet Combo",
-                    "Power Play",
-                    "Golden Run",
-                    "Chaos Filter",
-                    "Master Build",
-                    "Pro Strat",
-                    "Wildcard Hunt",
-                    "Dream Seed",
-                    "Perfect Setup",
-                    "Boss Crusher",
-                    "Money Maker",
-                    "Victory Path",
-                };
-                defaultText = randomNames[new Random().Next(randomNames.Length)];
-            }
-
-            var dialog = new FilterNameInputDialog(
-                defaultName == null ? "Create New Filter" : "Copy Filter",
-                defaultName == null ? "CREATE" : "COPY",
-                defaultText
-            );
-
-            // Show it
-            ShowModalContent(dialog, defaultName == null ? "Create Filter" : "Copy Filter");
-
-            // Wait for user input
-            var result = await dialog.GetResultAsync();
-
-            // If cancelled, restore previous modal
-            if (result == null && previousContent != null)
-            {
-                ShowModalContent(previousContent, previousTitle, keepBackdrop: true);
-            }
-
-            return result;
-        }
+        private static readonly string[] RandomFilterNames =
+        [
+            "Epic Filter",
+            "Lucky Find",
+            "Mega Search",
+            "Sweet Combo",
+            "Power Play",
+            "Golden Run",
+            "Chaos Filter",
+            "Master Build",
+            "Pro Strat",
+            "Wildcard Hunt",
+            "Dream Seed",
+            "Perfect Setup",
+            "Boss Crusher",
+            "Money Maker",
+            "Victory Path",
+        ];
 
         /// <summary>Starts an empty filter under this name, by the profile's author; its id, or null.</summary>
         private static string? CreateNewFilterWithName(string filterName)

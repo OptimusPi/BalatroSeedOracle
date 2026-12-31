@@ -38,7 +38,18 @@ namespace BalatroSeedOracle.Views.Modals
                 return;
             }
 
-            var clipboardText = await topLevel.Clipboard.TryGetTextAsync();
+            string? clipboardText;
+            try
+            {
+                clipboardText = await topLevel.Clipboard.TryGetTextAsync();
+            }
+            catch (System.Exception ex)
+            {
+                // Another program can be holding the clipboard.
+                vm.ReportStatus($"Couldn't read the clipboard: {ex.Message}");
+                return;
+            }
+
             if (!string.IsNullOrEmpty(clipboardText))
             {
                 vm.PasteText(clipboardText);

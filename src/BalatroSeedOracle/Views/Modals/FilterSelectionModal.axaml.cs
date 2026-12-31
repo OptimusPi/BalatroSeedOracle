@@ -14,8 +14,6 @@ using BalatroSeedOracle.Controls;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Services;
 using BalatroSeedOracle.ViewModels;
-using MsBox.Avalonia;
-using MsBox.Avalonia.Enums;
 
 namespace BalatroSeedOracle.Views.Modals
 {
@@ -159,317 +157,14 @@ namespace BalatroSeedOracle.Views.Modals
 
         private async void OnDeleteConfirmationRequested(object? sender, string filterName)
         {
-            try
-            {
-                // Get the parent window
-                var parentWindow = TopLevel.GetTopLevel(this) as Window;
-
-                if (parentWindow == null)
-                {
-                    DebugLogger.LogError(
-                        "FilterSelectionModal",
-                        "FilterSelectionModal must be shown from a Window context."
-                    );
-                    return;
-                }
-
-                // Create styled confirmation dialog
-                var dialog = new Window
-                {
-                    Width = 450,
-                    SizeToContent = SizeToContent.Height,
-                    CanResize = false,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    WindowDecorations = WindowDecorations.None,
-                    Background = Brushes.Transparent,
-                    TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
-                };
-
-                bool? result = null;
-
-                var yesButton = new Button
-                {
-                    Content = "Yes",
-                    Classes = { "btn-red" },
-                    MinWidth = 120,
-                    Height = 45,
-                };
-
-                var noButton = new Button
-                {
-                    Content = "No",
-                    Classes = { "btn-blue" },
-                    MinWidth = 120,
-                    Height = 45,
-                };
-
-                yesButton.Click += (s, ev) =>
-                {
-                    result = true;
-                    dialog.Close();
-                };
-
-                noButton.Click += (s, ev) =>
-                {
-                    result = false;
-                    dialog.Close();
-                };
-
-                // Main container
-                var mainBorder = new Border
-                {
-                    Background = this.FindResource("DarkBorder") as Avalonia.Media.IBrush,
-                    BorderBrush = this.FindResource("LightGrey") as Avalonia.Media.IBrush,
-                    BorderThickness = new Thickness(3),
-                    CornerRadius = new CornerRadius(16),
-                };
-
-                var mainGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-
-                // Title bar
-                var titleBar = new Border
-                {
-                    [Grid.RowProperty] = 0,
-                    Background = this.FindResource("ModalGrey") as Avalonia.Media.IBrush,
-                    CornerRadius = new CornerRadius(14, 14, 0, 0),
-                    Padding = new Thickness(20, 12),
-                };
-
-                titleBar.Child = new TextBlock
-                {
-                    Text = "Delete Filter?",
-                    FontSize = 18,
-                    Foreground = this.FindResource("White") as Avalonia.Media.IBrush,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                };
-
-                mainGrid.Children.Add(titleBar);
-
-                // Content area
-                var contentBorder = new Border
-                {
-                    [Grid.RowProperty] = 1,
-                    Background = this.FindResource("DarkBackground") as Avalonia.Media.IBrush,
-                    Padding = new Thickness(24),
-                };
-
-                var contentStack = new StackPanel { Spacing = 12 };
-
-                // Warning message with icon
-                var warningPanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    Spacing = 12,
-                    MaxWidth = 380, // Constrain width to prevent overflow
-                };
-
-                var warningIcon = new TextBlock
-                {
-                    Text = "⚠",
-                    FontSize = 36,
-                    Foreground = new Avalonia.Media.SolidColorBrush(Color.Parse("#FF6B6B")),
-                    VerticalAlignment = VerticalAlignment.Top,
-                    Margin = new Thickness(0, 0, 0, 0),
-                };
-
-                var messageText = new TextBlock
-                {
-                    Text = $"Are you sure you want to delete '{filterName}'?",
-                    FontSize = 18,
-                    Foreground = this.FindResource("White") as Avalonia.Media.IBrush,
-                    TextWrapping = TextWrapping.Wrap,
-                    MaxWidth = 320, // Leave room for icon
-                };
-
-                warningPanel.Children.Add(warningIcon);
-                warningPanel.Children.Add(messageText);
-                contentStack.Children.Add(warningPanel);
-
-                contentStack.Children.Add(
-                    new TextBlock
-                    {
-                        Text = "This cannot be undone.",
-                        FontSize = 18,
-                        Foreground = this.FindResource("LightGrey") as Avalonia.Media.IBrush,
-                        FontStyle = FontStyle.Italic,
-                    }
-                );
-
-                contentBorder.Child = contentStack;
-                mainGrid.Children.Add(contentBorder);
-
-                // Button area
-                var buttonBorder = new Border
-                {
-                    [Grid.RowProperty] = 2,
-                    Background = this.FindResource("DarkBackground") as Avalonia.Media.IBrush,
-                    CornerRadius = new CornerRadius(0, 0, 14, 14),
-                    Padding = new Thickness(20, 12, 20, 20),
-                };
-
-                var buttonPanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Spacing = 12,
-                };
-                buttonPanel.Children.Add(yesButton);
-                buttonPanel.Children.Add(noButton);
-
-                buttonBorder.Child = buttonPanel;
-                mainGrid.Children.Add(buttonBorder);
-
-                mainBorder.Child = mainGrid;
-                dialog.Content = mainBorder;
-
-                await dialog.ShowDialog(parentWindow);
-
-                if (result == true && ViewModel != null)
-                {
-                    ViewModel.ConfirmDelete();
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "FilterSelectionModal",
-                    $"OnDeleteConfirmationRequested: {ex.Message}"
-                );
-            }
+            if (await ModalHelper.ShowConfirmationAsync("Delete filter?", $"Delete '{filterName}'? This can't be undone.", "Delete"))
+                ViewModel?.ConfirmDelete();
         }
 
         private async void OnRenameRequested(object? sender, string currentName)
         {
-            try
-            {
-                var parentWindow = TopLevel.GetTopLevel(this) as Window;
-                if (parentWindow == null)
-                {
-                    DebugLogger.LogError(
-                        "FilterSelectionModal",
-                        "FilterSelectionModal must be shown from a Window context."
-                    );
-                    return;
-                }
-
-                var dialog = new Window
-                {
-                    Width = 450,
-                    SizeToContent = SizeToContent.Height,
-                    CanResize = false,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    WindowDecorations = WindowDecorations.None,
-                    Background = Brushes.Transparent,
-                    TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent },
-                };
-
-                bool confirmed = false;
-
-                var input = new TextBox
-                {
-                    Text = currentName,
-                    FontSize = 18,
-                    PlaceholderText = "New filter name",
-                };
-
-                var okButton = new Button
-                {
-                    Content = "Rename",
-                    Classes = { "btn-blue" },
-                    MinWidth = 120,
-                    Height = 45,
-                };
-
-                var cancelButton = new Button
-                {
-                    Content = "Cancel",
-                    Classes = { "btn-red" },
-                    MinWidth = 120,
-                    Height = 45,
-                };
-
-                okButton.Click += (s, ev) =>
-                {
-                    confirmed = true;
-                    dialog.Close();
-                };
-                cancelButton.Click += (s, ev) =>
-                {
-                    confirmed = false;
-                    dialog.Close();
-                };
-
-                var mainBorder = new Border
-                {
-                    Background = this.FindResource("DarkBorder") as Avalonia.Media.IBrush,
-                    BorderBrush = this.FindResource("LightGrey") as Avalonia.Media.IBrush,
-                    BorderThickness = new Thickness(3),
-                    CornerRadius = new CornerRadius(16),
-                };
-
-                var mainGrid = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto") };
-
-                var titleBar = new Border
-                {
-                    [Grid.RowProperty] = 0,
-                    Background = this.FindResource("ModalGrey") as Avalonia.Media.IBrush,
-                    CornerRadius = new CornerRadius(14, 14, 0, 0),
-                    Padding = new Thickness(20, 12),
-                };
-                titleBar.Child = new TextBlock
-                {
-                    Text = "Rename Filter",
-                    FontSize = 18,
-                    Foreground = this.FindResource("White") as Avalonia.Media.IBrush,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                };
-                mainGrid.Children.Add(titleBar);
-
-                var contentBorder = new Border
-                {
-                    [Grid.RowProperty] = 1,
-                    Background = this.FindResource("DarkBackground") as Avalonia.Media.IBrush,
-                    Padding = new Thickness(24),
-                };
-                contentBorder.Child = new StackPanel
-                {
-                    Spacing = 12,
-                    Children = { input },
-                };
-                mainGrid.Children.Add(contentBorder);
-
-                var buttonBorder = new Border
-                {
-                    [Grid.RowProperty] = 2,
-                    Background = this.FindResource("DarkBackground") as Avalonia.Media.IBrush,
-                    CornerRadius = new CornerRadius(0, 0, 14, 14),
-                    Padding = new Thickness(20, 12, 20, 20),
-                };
-                var buttonPanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Spacing = 12,
-                };
-                buttonPanel.Children.Add(okButton);
-                buttonPanel.Children.Add(cancelButton);
-                buttonBorder.Child = buttonPanel;
-                mainGrid.Children.Add(buttonBorder);
-
-                mainBorder.Child = mainGrid;
-                dialog.Content = mainBorder;
-
-                await dialog.ShowDialog(parentWindow);
-
-                if (confirmed && ViewModel != null)
-                {
-                    ViewModel.ConfirmRename(input.Text ?? string.Empty);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("FilterSelectionModal", $"OnRenameRequested: {ex.Message}");
-            }
+            if (await ModalHelper.PromptAsync("Rename filter", currentName, "Rename") is { } name)
+                ViewModel?.ConfirmRename(name);
         }
 
         private void OnViewModelPropertyChanged(
@@ -512,42 +207,6 @@ namespace BalatroSeedOracle.Views.Modals
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
-        /// <summary>
-        /// Shows the modal as a dialog and returns the result
-        /// </summary>
-        /// <param name="parent">Parent window</param>
-        /// <returns>True if confirmed, false if cancelled</returns>
-        public async System.Threading.Tasks.Task<bool> ShowDialog(Window parent)
-        {
-            var tcs = new System.Threading.Tasks.TaskCompletionSource<bool>();
-
-            // Add to parent window
-            if (parent.Content is Panel panel)
-            {
-                panel.Children.Add(this);
-
-                void OnClose(object? s, EventArgs e)
-                {
-                    panel.Children.Remove(this);
-                    CloseRequested -= OnClose;
-                    tcs.SetResult(true);
-                }
-
-                CloseRequested += OnClose;
-            }
-            else
-            {
-                DebugLogger.LogError(
-                    "FilterSelectionModal",
-                    "Parent window content is not a Panel"
-                );
-                tcs.SetResult(false);
-            }
-
-            return await tcs.Task;
-        }
-
-        // view-only: OK — StorageProvider file picker requires TopLevel (view plumbing)
         private async void OnBrowseFilterClick(
             object? sender,
             Avalonia.Interactivity.RoutedEventArgs e
@@ -562,18 +221,6 @@ namespace BalatroSeedOracle.Views.Modals
                         "FilterSelectionModal",
                         "TopLevel not found for file picker"
                     );
-                    return;
-                }
-
-                // Check if StorageProvider supports file operations (important for browser)
-                if (!topLevel.StorageProvider.CanOpen)
-                {
-                    await MessageBoxManager
-                        .GetMessageBoxStandard(
-                            "Not Supported",
-                            "File opening is not supported in this environment."
-                        )
-                        .ShowAsync();
                     return;
                 }
 
@@ -619,18 +266,14 @@ namespace BalatroSeedOracle.Views.Modals
                 DebugLogger.LogError("FilterSelectionModal", $"Stack trace: {ex.StackTrace}");
 
                 // Show error message to user
-                await MessageBoxManager
-                    .GetMessageBoxStandard("Error", $"Failed to open file picker: {ex.Message}")
-                    .ShowAsync();
+                await ModalHelper.ShowMessageAsync("Error", $"Failed to open file picker: {ex.Message}");
             }
         }
 
         private static async System.Threading.Tasks.Task ShowImportError(string message)
         {
             DebugLogger.LogError("FilterSelectionModal", message);
-            await MessageBoxManager
-                .GetMessageBoxStandard("Import Error", message)
-                .ShowAsync();
+            await ModalHelper.ShowMessageAsync("Import Error", message);
         }
 
         private async System.Threading.Tasks.Task ImportFilterFile(IStorageFile file)
@@ -674,9 +317,7 @@ namespace BalatroSeedOracle.Views.Modals
                 );
                 DebugLogger.LogError("FilterSelectionModal", $"Stack trace: {ex.StackTrace}");
 
-                await MessageBoxManager
-                    .GetMessageBoxStandard("Import Error", $"Failed to import filter: {ex.Message}")
-                    .ShowAsync();
+                await ModalHelper.ShowMessageAsync("Import Error", $"Failed to import filter: {ex.Message}");
             }
         }
     }

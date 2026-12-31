@@ -74,7 +74,7 @@ namespace BalatroSeedOracle.ViewModels
                 failures.Prepend(successCount == 1 ? "Imported 1 filter." : $"Imported {successCount} filters.")
             );
 
-            await ModalHelper.ShowSuccessAsync("IMPORT COMPLETE", message);
+            await ModalHelper.ShowMessageAsync(successCount > 0 ? "Import complete" : "Nothing imported", message);
         }
 
         [RelayCommand]
@@ -135,37 +135,49 @@ namespace BalatroSeedOracle.ViewModels
         {
             var confirmed = await ModalHelper.ShowConfirmationAsync(
                 "⚠️ CONFIRM NUKE ⚠️",
-                "This will DELETE ALL:\n\n• All filter files in YAMLFilters/\n• All search results in SearchResults/\n\nThis action CANNOT be undone!"
+                "This will DELETE ALL:\n\n• All filter files in YAMLFilters/\n• All search results in SearchResults/\n\nThis action CANNOT be undone!",
+                "Nuke it"
             );
 
             if (!confirmed)
                 return;
 
-            int deletedFilters = 0;
-            int deletedResults = 0;
+            var kept = new List<string>();
+            var deletedFilters = DeleteFiles(FilterFiles.Dir, FilterFiles.IsFilterFile, kept);
+            var deletedResults = DeleteFiles("SearchResults", _ => true, kept);
 
-            var filtersDir = Services.FilterFiles.Dir;
-            if (Directory.Exists(filtersDir))
-            {
-                foreach (var file in Directory.GetFiles(filtersDir).Where(Services.FilterFiles.IsFilterFile))
-                {
-                    File.Delete(file);
-                    deletedFilters++;
-                }
-            }
-
-            if (Directory.Exists("SearchResults"))
-            {
-                deletedResults = Directory.GetFiles("SearchResults", "*.*", SearchOption.AllDirectories).Length;
-                Directory.Delete("SearchResults", true);
-            }
-
-            await ModalHelper.ShowSuccessAsync(
-                "💥 NUKE COMPLETE 💥",
-                $"Deleted:\n{deletedFilters} filter files\n{deletedResults} search result files\n\npifreak loves you!"
-            );
+            var message = $"Deleted:\n{deletedFilters} filter files\n{deletedResults} search result files\n\n";
+            if (kept.Count > 0)
+                message += $"Couldn't delete (still in use?):\n{string.Join("\n", kept)}\n\n";
+            await ModalHelper.ShowMessageAsync("💥 NUKE COMPLETE 💥", message + "pifreak loves you!");
 
             DebugLogger.Log("ToolsModalViewModel", $"Nuked {deletedFilters} filters and {deletedResults} results");
+        }
+
+        /// <summary>
+        /// Deletes the matching files and returns how many. Those that can't be, such as the results
+        /// of a search still running, are left and named in <paramref name="kept"/>.
+        /// </summary>
+        public static int DeleteFiles(string directory, Func<string, bool> matches, List<string> kept)
+        {
+            if (!Directory.Exists(directory))
+                return 0;
+
+            var deleted = 0;
+            foreach (var file in Directory.GetFiles(directory).Where(matches))
+            {
+                try
+                {
+                    File.Delete(file);
+                    deleted++;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    DebugLogger.LogError("ToolsModalViewModel", $"Could not delete {file}: {ex.Message}");
+                    kept.Add(Path.GetFileName(file));
+                }
+            }
+            return deleted;
         }
     }
 }

@@ -1395,125 +1395,18 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         // No pagination - categories are now directly clickable in left nav
 
-        private async void OnStartOverClick(
-            object? sender,
-            Avalonia.Interactivity.RoutedEventArgs e
-        )
+        private async void OnStartOverClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
-            try
-            {
-                // Get Balatro color resources from App.axaml
-                var darkBg =
-                    Application.Current?.FindResource("DarkBackground")
-                    as Avalonia.Media.SolidColorBrush;
-                var modalGrey =
-                    Application.Current?.FindResource("ModalGrey")
-                    as Avalonia.Media.SolidColorBrush;
-                var red =
-                    Application.Current?.FindResource("Red") as Avalonia.Media.SolidColorBrush;
-                var white =
-                    Application.Current?.FindResource("White") as Avalonia.Media.SolidColorBrush;
+            if (DataContext is not ViewModels.FilterTabs.VisualBuilderTabViewModel vm)
+                return;
+            if (!await Helpers.ModalHelper.ShowConfirmationAsync("Start over?", "Clear everything in this filter and start fresh?", "Start over"))
+                return;
 
-                // Show confirmation dialog with Balatro-style colors
-                var dialog = new Window
-                {
-                    Width = 400,
-                    Height = 200,
-                    CanResize = false,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner,
-                    Background =
-                        darkBg ?? new Avalonia.Media.SolidColorBrush(Color.FromRgb(45, 54, 59)),
-                    Title = "Start Over?",
-                    TransparencyLevelHint = new[] { WindowTransparencyLevel.None },
-                    WindowDecorations = WindowDecorations.Full,
-                };
-
-                var panel = new StackPanel { Margin = new Avalonia.Thickness(20), Spacing = 20 };
-
-                var label = new TextBlock
-                {
-                    Text = "Clear everything and start over with a fresh filter?\nAre you sure?",
-                    FontSize = 18,
-                    Foreground = white,
-                    TextWrapping = TextWrapping.Wrap,
-                    TextAlignment = TextAlignment.Center,
-                };
-
-                var buttonPanel = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    Spacing = 15,
-                };
-
-                var cancelButton = new Button
-                {
-                    Content = "Cancel",
-                    Width = 120,
-                    Height = 45,
-                    FontSize = 18,
-                    Background = modalGrey,
-                    Foreground = white,
-                    HorizontalContentAlignment = HorizontalAlignment.Center,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                };
-
-                var confirmButton = new Button
-                {
-                    Content = "YES, START OVER",
-                    Width = 180,
-                    Height = 45,
-                    FontSize = 18,
-                    Background = red,
-                    Foreground = white,
-                    HorizontalContentAlignment = HorizontalAlignment.Center,
-                    VerticalContentAlignment = VerticalAlignment.Center,
-                };
-
-                cancelButton.Click += (s, ev) => dialog.Close();
-                confirmButton.Click += (s, ev) =>
-                {
-                    var vm = DataContext as ViewModels.FilterTabs.VisualBuilderTabViewModel;
-                    if (vm != null)
-                    {
-                        // Clear Must/Should/MustNot and the operator tray, keeping the
-                        // parent filter's collections and ItemConfigs in sync
-                        vm.ClearAllCommand.Execute(null);
-
-                        // Reset search filter
-                        vm.SearchFilter = "";
-
-                        // Reset to first category (Joker)
-                        vm.SetCategory("Joker");
-                    }
-                    dialog.Close();
-                };
-
-                buttonPanel.Children.Add(cancelButton);
-                buttonPanel.Children.Add(confirmButton);
-
-                panel.Children.Add(label);
-                panel.Children.Add(buttonPanel);
-
-                dialog.Content = panel;
-
-                var owner = Application.Current?.ApplicationLifetime
-                    is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop
-                    ? desktop.MainWindow
-                    : null;
-
-                if (owner != null)
-                {
-                    await dialog.ShowDialog(owner);
-                }
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "VisualBuilderTab",
-                    $"Error in OnStartOverClick: {ex.Message}"
-                );
-            }
+            // Clears Must/Should/MustNot and the operator tray, keeping the
+            // parent filter's collections and ItemConfigs in sync.
+            vm.ClearAllCommand.Execute(null);
+            vm.SearchFilter = "";
+            vm.SetCategory("Joker");
         }
 
         // NOTE: No hand-written InitializeComponent() override here. A parameterless
