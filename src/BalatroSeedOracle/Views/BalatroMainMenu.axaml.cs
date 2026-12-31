@@ -883,6 +883,9 @@ namespace BalatroSeedOracle.Views
             var userProfileService = App.GetService<UserProfileService>()
                 ?? throw new InvalidOperationException("UserProfileService not registered");
             var viewModel = new ViewModels.AudioVisualizerSettingsModalViewModel(userProfileService);
+            viewModel.MainColorChangedEvent += (_, index) => ViewModel.ApplyMainColor(_shaderBackground, index);
+            viewModel.AccentColorChangedEvent += (_, index) => ViewModel.ApplyAccentColor(_shaderBackground, index);
+            viewModel.TimeSpeedChangedEvent += (_, speed) => ViewModel.ApplyTimeSpeed(_shaderBackground, speed);
             var audioVisualizerSettingsModal = new Modals.AudioVisualizerSettingsModal();
             audioVisualizerSettingsModal.DataContext = viewModel;
             var modal = new StandardModal("AUDIO VISUALIZER");

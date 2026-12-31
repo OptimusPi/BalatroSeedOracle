@@ -14,6 +14,7 @@ namespace BalatroSeedOracle.ViewModels
     public partial class AudioVisualizerSettingsModalViewModel : ObservableObject
     {
         private readonly UserProfileService _userProfileService;
+        private bool _loadingSettings;
         private System.Timers.Timer? _settingsSaveDebounce;
         private const int SettingsSaveDebounceMs = 250;
 
@@ -212,8 +213,17 @@ namespace BalatroSeedOracle.ViewModels
             _userProfileService = userProfileService
                 ?? throw new ArgumentNullException(nameof(userProfileService));
 
-            // Load settings from profile
-            LoadSettings();
+            // Load settings from profile. Assigning a property saves every property, so saving
+            // stays off until all are loaded; otherwise opening the screen resets the profile.
+            _loadingSettings = true;
+            try
+            {
+                LoadSettings();
+            }
+            finally
+            {
+                _loadingSettings = false;
+            }
 
             // Load existing presets
             LoadPresetsFromDisk();
@@ -559,6 +569,9 @@ namespace BalatroSeedOracle.ViewModels
 
         private void SaveSettings()
         {
+            if (_loadingSettings)
+                return;
+
             var profile = _userProfileService.GetProfile();
             var vibeSettings = profile.VisualizerSettings;
 
@@ -621,6 +634,9 @@ namespace BalatroSeedOracle.ViewModels
 
         private void SaveTheme()
         {
+            if (_loadingSettings)
+                return;
+
             var profile = _userProfileService.GetProfile();
             profile.VisualizerSettings.ThemeIndex = ThemeIndex;
             _userProfileService.SaveProfile();

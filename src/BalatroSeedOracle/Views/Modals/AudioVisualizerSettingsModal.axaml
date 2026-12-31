@@ -7,25 +7,102 @@
              x:Class="BalatroSeedOracle.Views.Modals.AudioVisualizerSettingsModal"
              x:DataType="vm:AudioVisualizerSettingsModalViewModel">
              
-  <Design.DataContext>
-    <vm:AudioVisualizerSettingsModalViewModel/>
-  </Design.DataContext>
 
-  <StackPanel Spacing="20" Margin="20">
-    <TextBlock Text="Audio Visualizer Settings" 
-               FontSize="18" 
-               FontWeight="Normal"
-               HorizontalAlignment="Center"/>
-    
-    <TextBlock Text="Audio visualizer settings are not available in this build." 
-               FontSize="18"
-               HorizontalAlignment="Center"
-               TextWrapping="Wrap"/>
-               
-    <Button Content="Back"
-            Classes="back-button"
-            Command="{Binding CloseCommand}"
-            HorizontalAlignment="Center"
-            Width="120"/>
-  </StackPanel>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="14" Margin="20" MaxWidth="560">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Main color" FontSize="18"/>
+        <ComboBox SelectedIndex="{Binding MainColor}" HorizontalAlignment="Stretch" FontSize="18">
+          <ComboBoxItem Content="Red"/>
+          <ComboBoxItem Content="Orange"/>
+          <ComboBoxItem Content="Yellow"/>
+          <ComboBoxItem Content="Green"/>
+          <ComboBoxItem Content="Blue"/>
+          <ComboBoxItem Content="Purple"/>
+          <ComboBoxItem Content="Brown"/>
+          <ComboBoxItem Content="White"/>
+          <ComboBoxItem Content="Theme default"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Accent color" FontSize="18"/>
+        <ComboBox SelectedIndex="{Binding AccentColor}" HorizontalAlignment="Stretch" FontSize="18">
+          <ComboBoxItem Content="Red"/>
+          <ComboBoxItem Content="Orange"/>
+          <ComboBoxItem Content="Yellow"/>
+          <ComboBoxItem Content="Green"/>
+          <ComboBoxItem Content="Blue"/>
+          <ComboBoxItem Content="Purple"/>
+          <ComboBoxItem Content="Brown"/>
+          <ComboBoxItem Content="White"/>
+          <ComboBoxItem Content="Theme default"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding TimeSpeedNumeric}" FontSize="18"/>
+          <TextBlock Text="Animation speed" FontSize="18"/>
+        </DockPanel>
+        <Slider Minimum="0" Maximum="3" Value="{Binding TimeSpeed}" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding AudioIntensityNumeric}" FontSize="18"/>
+          <TextBlock Text="Music intensity" FontSize="18"/>
+        </DockPanel>
+        <Slider Minimum="0" Maximum="2" Value="{Binding AudioIntensity}" TickFrequency="0.1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Spin follows" FontSize="18"/>
+        <ComboBox SelectedIndex="{Binding SpinSource}" HorizontalAlignment="Stretch" FontSize="18">
+          <ComboBoxItem Content="None"/>
+          <ComboBoxItem Content="Drums"/>
+          <ComboBoxItem Content="Bass"/>
+          <ComboBoxItem Content="Chords"/>
+          <ComboBoxItem Content="Melody"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding SpinIntensity, StringFormat='{}{0:F0}%'}" FontSize="18"/>
+          <TextBlock Text="Spin strength" FontSize="18"/>
+        </DockPanel>
+        <Slider Minimum="0" Maximum="100" Value="{Binding SpinIntensity}" TickFrequency="1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Zoom follows" FontSize="18"/>
+        <ComboBox SelectedIndex="{Binding ZoomThumpSource}" HorizontalAlignment="Stretch" FontSize="18">
+          <ComboBoxItem Content="None"/>
+          <ComboBoxItem Content="Drums"/>
+          <ComboBoxItem Content="Bass"/>
+          <ComboBoxItem Content="Chords"/>
+          <ComboBoxItem Content="Melody"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding ZoomThumpIntensity, StringFormat='{}{0:F0}%'}" FontSize="18"/>
+          <TextBlock Text="Zoom strength" FontSize="18"/>
+        </DockPanel>
+        <Slider Minimum="0" Maximum="100" Value="{Binding ZoomThumpIntensity}" TickFrequency="1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <TextBlock Text="Color saturation follows" FontSize="18"/>
+        <ComboBox SelectedIndex="{Binding ColorSaturationSource}" HorizontalAlignment="Stretch" FontSize="18">
+          <ComboBoxItem Content="None"/>
+          <ComboBoxItem Content="Drums"/>
+          <ComboBoxItem Content="Bass"/>
+          <ComboBoxItem Content="Chords"/>
+          <ComboBoxItem Content="Melody"/>
+        </ComboBox>
+      </StackPanel>
+      <StackPanel Spacing="4">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right" Text="{Binding ColorSaturationIntensity, StringFormat='{}{0:F0}%'}" FontSize="18"/>
+          <TextBlock Text="Color saturation strength" FontSize="18"/>
+        </DockPanel>
+        <Slider Minimum="0" Maximum="100" Value="{Binding ColorSaturationIntensity}" TickFrequency="1" IsSnapToTickEnabled="True"/>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>
