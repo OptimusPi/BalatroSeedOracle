@@ -216,8 +216,12 @@ namespace BalatroSeedOracle.Windows
 
             // The rows as shown, so Left/Right in the analyzer follow them.
             menu.ShowAnalyzerForSeed(row.Seed, SearchedWith, Shown.Select(r => r.Seed).ToList());
-            // The analyzer opens in the main window, which is behind this one.
-            (GetTopLevel(menu) as Window)?.Activate();
+            // The analyzer opens in the main window, which is behind this one or minimized.
+            if (GetTopLevel(menu) is not Window main)
+                return;
+            if (main.WindowState == WindowState.Minimized)
+                main.WindowState = WindowState.Normal;
+            main.Activate();
         }
 
         private void OnKeyDown(object? sender, KeyEventArgs e)

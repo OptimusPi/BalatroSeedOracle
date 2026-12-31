@@ -129,6 +129,34 @@ public sealed class ClosingTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void AnalyzeInTheResultsWindow_BringsBackAMinimizedApp() =>
+        InApp("must:\n  - joker: Blueprint\n", (window, _, _, _) =>
+        {
+            var services = (Dictionary<Type, object>)typeof(App)
+                .GetField("_services", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+            var results = new DataGridResultsWindow();
+            services[typeof(BalatroMainMenu)] = window.MainMenu!;
+            try
+            {
+                results.LoadResults([new SearchResult { Seed = "ALEEB" }]);
+                results.Show();
+                Pump(5);
+                results.FindControl<DataGrid>("ResultsGrid")!.SelectedIndex = 0;
+                window.WindowState = WindowState.Minimized;
+                typeof(DataGridResultsWindow).GetMethod("OnAnalyze", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .Invoke(results, [null, new RoutedEventArgs()]);
+                Pump(5);
+                Assert.Equal(WindowState.Normal, window.WindowState);
+                Assert.Single(window.GetVisualDescendants().OfType<Views.Modals.AnalyzeModal>());
+            }
+            finally
+            {
+                services.Remove(typeof(BalatroMainMenu));
+                results.Close();
+            }
+        });
+
+    [Fact]
     public void AFilterFileDroppedOnTheImportBox_IsImported() =>
         InApp("must:\n  - joker: Blueprint\n", (window, path, _, _) =>
         {
