@@ -51,7 +51,7 @@
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                         <Button Content="Format"
-                                ToolTip.Tip="Auto-format JAML"
+                                ToolTip.Tip="Write it out in the standard layout, without comments. Ctrl+Z takes it back."
                                 Command="{Binding FormatYAMLCommand}"
                                 Height="24"
                                 Padding="8,4"

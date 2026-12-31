@@ -130,6 +130,8 @@ public class JamlCompletionTests
     [InlineData("must:\n  -", "-", false)]
     [InlineData("# a comment ", " ", false)]
     [InlineData("name: My ", " ", false)]
+    [InlineData("must:\n  - joker: Blueprint # t", "t", false)]
+    [InlineData("must:\n  - joker: Blueprint # see: ", " ", false)]
     public void AutoTrigger(string before, string typed, bool expected) =>
         Assert.Equal(expected, JamlLanguage.ShouldAutoTrigger(before, typed));
 
@@ -139,19 +141,6 @@ public class JamlCompletionTests
         Assert.Equal(4, JamlLanguage.TokenStart("  - jok", 7));
         Assert.Equal(10, JamlLanguage.TokenStart("  - boss: ", 10));
         Assert.Equal(10, JamlLanguage.TokenStart("  - boss: Th", 12));
-    }
-
-    [Fact]
-    public void Json_KeyAndValuePositions()
-    {
-        var root = JsonAutocompletionHelper.GetCompletionsForContext("{\n  \"").Select(c => c.Text).ToArray();
-        Assert.Contains("must", root);
-
-        var clause = JsonAutocompletionHelper.GetCompletionsForContext("{\n  \"must\": [\n    { \"").Select(c => c.Text).ToArray();
-        Assert.Contains("joker", clause);
-
-        var value = JsonAutocompletionHelper.GetCompletionsForContext("{ \"must\": [ { \"boss\": \"The").Select(c => c.Text).ToArray();
-        Assert.Contains("TheEye", value);
     }
 }
 

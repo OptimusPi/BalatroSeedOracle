@@ -1,41 +1,15 @@
 using Avalonia.Media;
 using BalatroSeedOracle.Constants;
+using BalatroSeedOracle.Helpers;
 
 namespace BalatroSeedOracle.ViewModels.FilterTabs
 {
-    /// <summary>
-    /// Represents a validation error or warning in the YAML editor
-    /// </summary>
-    public class ValidationErrorItem
+    /// <summary>One line of the code tab's "Errors &amp; Warnings" list.</summary>
+    public sealed record ValidationErrorItem(int LineNumber, int Column, string Message, JamlDiagnosticSeverity Severity)
     {
-        public int LineNumber { get; set; }
-        public int Column { get; set; }
-        public string Message { get; set; } = "";
-        public ErrorSeverity Severity { get; set; }
-
-        public string SeverityIcon =>
-            Severity switch
-            {
-                ErrorSeverity.Error => "✗",
-                ErrorSeverity.Warning => "⚠",
-                ErrorSeverity.Info => "ℹ",
-                _ => "•",
-            };
+        public string SeverityIcon => Severity == JamlDiagnosticSeverity.Error ? "✗" : "⚠";
 
         public IBrush SeverityColor =>
-            Severity switch
-            {
-                ErrorSeverity.Error => UIColors.StatusBad,
-                ErrorSeverity.Warning => UIColors.StatusWarn,
-                ErrorSeverity.Info => Brushes.Blue,
-                _ => UIColors.StatusIdle,
-            };
-
-        public enum ErrorSeverity
-        {
-            Error,
-            Warning,
-            Info,
-        }
+            Severity == JamlDiagnosticSeverity.Error ? UIColors.StatusBad : UIColors.StatusWarn;
     }
 }

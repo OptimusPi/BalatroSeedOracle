@@ -1,469 +1,167 @@
 using System;
-using System.Linq;
-using System.Text.RegularExpressions;
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
-using Avalonia.Markup.Xaml;
-using AvaloniaEdit;
+using Avalonia.Interactivity;
 using AvaloniaEdit.CodeCompletion;
-using AvaloniaEdit.Document;
 using AvaloniaEdit.Folding;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.ViewModels.FilterTabs;
 
 namespace BalatroSeedOracle.Components.FilterTabs
 {
-    /// <summary>
-    /// YAML Editor Tab for filter editing.
-    /// YAML (Joker Ante Markup Language) is a YAML-based format for Balatro filters.
-    /// Uses direct x:Name field access (no FindControl anti-pattern).
-    /// </summary>
+    /// <summary>The filter's code: highlighting, folding, completion, snippets, hover help and error underlines.</summary>
     public partial class YAMLEditorTab : UserControl
     {
-        private FoldingManager? _foldingManager;
+        private readonly FoldingManager _foldings;
         private readonly JamlFoldingStrategy _foldingStrategy = new();
-        private JamlErrorMarkerService? _errorMarkerService;
-        private JamlHoverTooltipService? _hoverTooltipService;
-        private JamlCodeSnippetService? _snippetService;
+        private readonly JamlCodeSnippetService _snippets;
         private CompletionWindow? _completionWindow;
 
-        // Tracked separately from ViewModel/DataContext so a reassignment unsubscribes the
-        // actual previous ViewModel instead of leaking a subscription to it.
-        private JamlEditorTabViewModel? _subscribedViewModel;
+        /// <summary>The model listened to: the DataContext while this is on screen, otherwise none.</summary>
+        private JamlEditorTabViewModel? _followed;
 
         public JamlEditorTabViewModel? ViewModel => DataContext as JamlEditorTabViewModel;
 
         public YAMLEditorTab()
         {
             InitializeComponent();
-            SetupEditor();
-        }
-
-        private void SetupEditor()
-        {
-            // Direct x:Name field access - no FindControl!
-            // Load custom dark mode syntax highlighting (YAML uses YAML syntax)
-            LoadCustomYAMLSyntaxHighlighting();
-
-            // Install code folding
-            InstallCodeFolding();
-
-            // When ViewModel changes, update editor
-            DataContextChanged += (s, e) =>
-            {
-                if (_subscribedViewModel != null)
-                {
-                    _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-                    _subscribedViewModel.JumpToError -= OnJumpToError;
-                    _subscribedViewModel = null;
-                }
-
-                if (ViewModel != null)
-                {
-                    YAMLEditor.Text = ViewModel.YamlContent;
-
-                    // Subscribe to ViewModel property changes
-                    ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-
-                    // Subscribe to jump to error event
-                    ViewModel.JumpToError += OnJumpToError;
-
-                    _subscribedViewModel = ViewModel;
-                }
-            };
-
-            // When editor text changes, update ViewModel
-            YAMLEditor.TextChanged += (s, e) =>
-            {
-                if (ViewModel != null)
-                {
-                    ViewModel.YamlContent = YAMLEditor.Text ?? "";
-
-                    // Update code folding when document changes
-                    UpdateCodeFolding();
-                }
-            };
-
-            // Install autocomplete
-            InstallAutocomplete();
-
-            // Install editor enhancements
-            InstallEditorEnhancements();
-        }
-
-        private void InstallEditorEnhancements()
-        {
-            if (YAMLEditor?.TextArea == null)
-                return;
-
-            // Configure editor options
             YAMLEditor.Options.IndentationSize = 2;
             YAMLEditor.Options.ConvertTabsToSpaces = true;
-            // Note: HighlightCurrentLine and EnableBracketMatching may not be available in this version of AvaloniaEdit
-            // These features are handled by the TextArea.TextView rendering
+            // Built in code from the engine's clause keys; there is no highlighting file to ship.
+            YAMLEditor.SyntaxHighlighting = JamlHighlighting.Definition;
 
-            // Install error marker service
-            _errorMarkerService = new JamlErrorMarkerService(YAMLEditor);
-            YAMLEditor.TextArea.TextView.BackgroundRenderers.Add(_errorMarkerService);
+            _foldings = FoldingManager.Install(YAMLEditor.TextArea);
+            _snippets = new JamlCodeSnippetService(YAMLEditor);
+            YAMLEditor.TextArea.TextView.BackgroundRenderers.Add(new JamlErrorMarkerService(YAMLEditor));
+            new JamlHoverTooltipService(YAMLEditor).Install();
 
-            // Install hover tooltips
-            _hoverTooltipService = new JamlHoverTooltipService(YAMLEditor);
-            _hoverTooltipService.Install();
-
-            // Install code snippets
-            _snippetService = new JamlCodeSnippetService(YAMLEditor);
-
-            // Handle Tab for snippet expansion
-            YAMLEditor.TextArea.KeyDown += (s, e) =>
+            YAMLEditor.TextChanged += (_, _) =>
             {
-                if (e.Key == Key.Tab && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-                {
-                    if (_snippetService?.TryExpandSnippet() == true)
-                    {
-                        e.Handled = true;
-                    }
-                }
+                if (ViewModel is { } model)
+                    model.YamlContent = YAMLEditor.Text;
+                _foldingStrategy.UpdateFoldings(_foldings, YAMLEditor.Document);
             };
-
-            // Handle Ctrl+Click for go-to-definition
-            YAMLEditor.TextArea.TextView.PointerPressed += OnMouseDown;
-
-            // Subscribe to text changes for validation
-            YAMLEditor.TextChanged += OnEditorTextChanged;
-        }
-
-        private void OnMouseDown(object? sender, Avalonia.Input.PointerPressedEventArgs e)
-        {
-            if (YAMLEditor?.TextArea?.Caret == null || YAMLEditor.Document == null)
-                return;
-
-            var point = e.GetCurrentPoint(YAMLEditor);
-            if (
-                point.Properties.IsLeftButtonPressed && e.KeyModifiers.HasFlag(KeyModifiers.Control)
-            )
-            {
-                // Use caret position instead of mouse position for simplicity
-                var offset = YAMLEditor.CaretOffset;
-                GoToDefinition(offset);
-            }
-        }
-
-        private void GoToDefinition(int offset)
-        {
-            if (YAMLEditor?.Document == null)
-                return;
-
-            var line = YAMLEditor.Document.GetLineByOffset(offset);
-            var lineText = YAMLEditor.Document.GetText(line.Offset, line.Length);
-            var column = offset - line.Offset;
-
-            // Check if we're on an anchor reference (*anchor_name)
-            var anchorMatch = Regex.Match(
-                lineText.Substring(
-                    Math.Max(0, column - 20),
-                    Math.Min(20, lineText.Length - Math.Max(0, column - 20))
-                ),
-                @"\*(\w+)"
-            );
-
-            if (anchorMatch.Success)
-            {
-                var anchorName = anchorMatch.Groups[1].Value;
-                FindAnchorDefinition(anchorName);
-            }
-        }
-
-        private void FindAnchorDefinition(string anchorName)
-        {
-            if (YAMLEditor?.Document == null)
-                return;
-
-            var text = YAMLEditor.Document.Text;
-            var pattern = $@"(\w+)\s*:\s*&{Regex.Escape(anchorName)}\s+";
-            var match = Regex.Match(text, pattern, RegexOptions.Multiline);
-
-            if (match.Success)
-            {
-                var lineNumber = YAMLEditor.Document.GetLineByOffset(match.Index).LineNumber;
-                var line = YAMLEditor.Document.GetLineByNumber(lineNumber);
-                YAMLEditor.CaretOffset = line.Offset;
-                YAMLEditor.TextArea.Caret.BringCaretToView();
-            }
-        }
-
-        private void OnEditorTextChanged(object? sender, EventArgs e)
-        {
-            // Validate and mark errors
-            if (YAMLEditor?.Document != null && ViewModel != null)
-            {
-                ValidateAndMarkErrors();
-            }
-        }
-
-        private void ValidateAndMarkErrors()
-        {
-            if (_errorMarkerService is null || YAMLEditor?.Document is null || ViewModel is null)
-                return;
-
-            _errorMarkerService.ClearErrors();
-
-            var yamlContent = YAMLEditor.Document.Text;
-            if (string.IsNullOrWhiteSpace(yamlContent))
-                return;
-
-            // YAML validation via the engine's own loader (one grammar, no YAML)
-            if (!JamlConfigLoader.TryLoad(yamlContent, out _, out var error) && error is not null)
-            {
-                var lineMatch = Regex.Match(error, @"line (\d+)");
-                var lineNumber =
-                    lineMatch.Success && int.TryParse(lineMatch.Groups[1].Value, out var parsed)
-                        ? parsed
-                        : 1;
-                _errorMarkerService.AddError(
-                    lineNumber,
-                    0,
-                    50,
-                    error,
-                    JamlErrorMarkerService.ErrorSeverity.Error
-                );
-            }
-            else
-            {
-                // Check for undefined anchor references
-                CheckAnchorReferences(yamlContent);
-            }
-
-            _errorMarkerService.UpdateErrors();
-        }
-
-        private void CheckAnchorReferences(string yamlContent)
-        {
-            if (_errorMarkerService is null || YAMLEditor?.Document is null)
-                return;
-
-            // Find all anchor references
-            var referenceMatches = Regex.Matches(yamlContent, @"\*(\w+)");
-            var definedAnchors = new System.Collections.Generic.HashSet<string>();
-
-            // Find all anchor definitions
-            var definitionMatches = Regex.Matches(yamlContent, @"&(\w+)");
-            foreach (Match match in definitionMatches)
-            {
-                definedAnchors.Add(match.Groups[1].Value);
-            }
-
-            // Check references
-            foreach (Match match in referenceMatches)
-            {
-                var anchorName = match.Groups[1].Value;
-                if (!definedAnchors.Contains(anchorName))
-                {
-                    var lineNumber = YAMLEditor.Document.GetLineByOffset(match.Index).LineNumber;
-                    var column =
-                        match.Index - YAMLEditor.Document.GetLineByNumber(lineNumber).Offset;
-                    _errorMarkerService.AddError(
-                        lineNumber,
-                        column,
-                        column + anchorName.Length + 1,
-                        $"Anchor '{anchorName}' is not defined",
-                        JamlErrorMarkerService.ErrorSeverity.Warning
-                    );
-                }
-            }
-        }
-
-        private void InstallAutocomplete()
-        {
-            if (YAMLEditor?.TextArea == null)
-                return;
-
-            // Handle Ctrl+Space for autocomplete
-            YAMLEditor.TextArea.KeyDown += OnKeyDown;
-
-            // Handle text input for auto-trigger
+            // On the way down: the editor indents with Tab itself, and marks the key as handled.
+            YAMLEditor.TextArea.AddHandler(KeyDownEvent, OnEditorKeyDown, RoutingStrategies.Tunnel);
             YAMLEditor.TextArea.TextEntered += OnTextEntered;
         }
 
-        private void OnKeyDown(object? sender, KeyEventArgs e)
+        protected override void OnDataContextChanged(EventArgs e)
         {
-            // Ctrl+Space triggers autocomplete
-            if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+            base.OnDataContextChanged(e);
+            Follow(ViewModel);
+        }
+
+        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            base.OnAttachedToVisualTree(e);
+            Follow(ViewModel);
+        }
+
+        protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+        {
+            Follow(null);
+            base.OnDetachedFromVisualTree(e);
+        }
+
+        private void Follow(JamlEditorTabViewModel? model)
+        {
+            if (_followed == model)
+                return;
+            if (_followed is not null)
             {
-                ShowYAMLCompletions();
+                _followed.PropertyChanged -= OnModelChanged;
+                _followed.JumpToError -= OnJumpToError;
+                _followed.Formatted -= OnFormatted;
+            }
+            _followed = model;
+            if (model is null)
+                return;
+            ShowText(model.YamlContent);
+            model.PropertyChanged += OnModelChanged;
+            model.JumpToError += OnJumpToError;
+            model.Formatted += OnFormatted;
+        }
+
+        private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(JamlEditorTabViewModel.YamlContent) && ViewModel is { } model)
+                ShowText(model.YamlContent);
+        }
+
+        /// <summary>Shows a filter's text. Undo starts afresh, so it never brings back another filter.</summary>
+        private void ShowText(string text)
+        {
+            if (YAMLEditor.Text != text)
+                YAMLEditor.Text = text;
+        }
+
+        /// <summary>The same filter laid out anew: one edit, which Ctrl+Z takes back.</summary>
+        private void OnFormatted(string text)
+        {
+            var caret = YAMLEditor.CaretOffset;
+            YAMLEditor.Document.Text = text;
+            YAMLEditor.CaretOffset = Math.Min(caret, text.Length);
+        }
+
+        private void OnJumpToError(int lineNumber, int column)
+        {
+            var document = YAMLEditor.Document;
+            var line = document.GetLineByNumber(Math.Clamp(lineNumber, 1, document.LineCount));
+            YAMLEditor.CaretOffset = line.Offset + Math.Clamp(column, 0, line.Length);
+            YAMLEditor.TextArea.Caret.BringCaretToView();
+            YAMLEditor.TextArea.Focus();
+        }
+
+        private void OnEditorKeyDown(object? sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
+            {
+                ShowCompletions();
                 e.Handled = true;
+            }
+            // With the completion list open Tab picks from it; with text selected it indents.
+            else if (e.Key == Key.Tab && e.KeyModifiers == KeyModifiers.None
+                && _completionWindow is null && YAMLEditor.TextArea.Selection.IsEmpty)
+            {
+                e.Handled = _snippets.TryExpandSnippet();
             }
         }
 
         private void OnTextEntered(object? sender, TextInputEventArgs e)
         {
-            if (YAMLEditor?.TextArea == null)
+            // After "- ", "key: ", "[" and ", ", and on the first letter of a word.
+            if (_completionWindow is null
+                && JamlLanguage.ShouldAutoTrigger(YAMLEditor.Document.GetText(0, YAMLEditor.CaretOffset), e.Text ?? ""))
+                ShowCompletions();
+        }
+
+        private void ShowCompletions()
+        {
+            var caret = YAMLEditor.CaretOffset;
+            var before = YAMLEditor.Document.GetText(0, caret);
+            var completions = JamlAutocompletionHelper.GetCompletionsForContext(before);
+            if (completions.Count == 0)
                 return;
 
-            // Open completion after "- " / "key: " / "[" / ", ", and on the first letter of a word
-            if (_completionWindow is null)
+            _completionWindow?.Close();
+            var window = new CompletionWindow(YAMLEditor.TextArea)
             {
-                var offset = YAMLEditor.CaretOffset;
-                var before = YAMLEditor.Document.GetText(0, offset);
-                if (JamlLanguage.ShouldAutoTrigger(before, e.Text ?? ""))
-                    ShowYAMLCompletions();
-            }
-        }
-
-        private void ShowYAMLCompletions()
-        {
-            if (YAMLEditor?.TextArea == null)
-                return;
-
-            // Get text before cursor for context-aware completions
-            var offset = YAMLEditor.CaretOffset;
-            var textBeforeCursor = YAMLEditor.Text.Substring(
-                0,
-                Math.Min(offset, YAMLEditor.Text.Length)
-            );
-
-            // Get SMART context-aware completions
-            var smartCompletions = JamlAutocompletionHelper.GetCompletionsForContext(
-                textBeforeCursor
-            );
-
-            if (smartCompletions.Count == 0)
-                return; // No completions available
-
-            var completionWindow = new CompletionWindow(YAMLEditor.TextArea);
-
-            // The completion replaces the identifier being typed (not a list "-" or a key's ":")
-            var wordStart = JamlLanguage.TokenStart(textBeforeCursor, offset);
-            completionWindow.StartOffset = wordStart;
-            completionWindow.EndOffset = offset;
-
-            var data = completionWindow.CompletionList.CompletionData;
-
-            // Add all smart completions
-            foreach (var completion in smartCompletions)
+                // What a pick replaces: the word being typed, not a list's "-" or a key's ":".
+                StartOffset = JamlLanguage.TokenStart(before, caret),
+                EndOffset = caret,
+            };
+            foreach (var completion in completions)
+                window.CompletionList.CompletionData.Add(completion);
+            window.Closed += (_, _) =>
             {
-                data.Add(completion);
-            }
-
-            _completionWindow = completionWindow;
-            completionWindow.Closed += (o, args) => _completionWindow = null;
-            completionWindow.Show();
-        }
-
-        private void LoadCustomYAMLSyntaxHighlighting()
-        {
-            if (YAMLEditor == null)
-                return;
-
-            // Built in code from the engine's clause keys; there is no highlighting file to ship.
-            YAMLEditor.SyntaxHighlighting = JamlHighlighting.Definition;
-        }
-
-        private void InstallCodeFolding()
-        {
-            if (YAMLEditor?.TextArea == null)
-                return;
-
-            try
-            {
-                // Install folding manager
-                _foldingManager = FoldingManager.Install(YAMLEditor.TextArea);
-
-                // Initial folding update
-                UpdateCodeFolding();
-
-                DebugLogger.Log("YAMLEditorTab", "Code folding installed successfully");
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "YAMLEditorTab",
-                    $"Failed to install code folding: {ex.Message}"
-                );
-            }
-        }
-
-        private void UpdateCodeFolding()
-        {
-            if (_foldingManager == null || YAMLEditor?.Document == null)
-                return;
-
-            try
-            {
-                // Update foldings using brace folding strategy (handles [] for YAML arrays)
-                _foldingStrategy.UpdateFoldings(_foldingManager, YAMLEditor.Document);
-            }
-            catch (Exception ex)
-            {
-                // Silently ignore folding errors to avoid disrupting editing
-                DebugLogger.LogError("YAMLEditorTab", $"Error updating foldings: {ex.Message}");
-            }
-        }
-
-        protected override void OnAttachedToVisualTree(
-            Avalonia.VisualTreeAttachmentEventArgs e
-        )
-        {
-            base.OnAttachedToVisualTree(e);
-            if (_subscribedViewModel == null && ViewModel != null)
-            {
-                if (YAMLEditor != null && YAMLEditor.Text != ViewModel.YamlContent)
-                {
-                    YAMLEditor.Text = ViewModel.YamlContent;
-                }
-                ViewModel.PropertyChanged += OnViewModelPropertyChanged;
-                ViewModel.JumpToError += OnJumpToError;
-                _subscribedViewModel = ViewModel;
-            }
-        }
-
-        protected override void OnDetachedFromVisualTree(
-            Avalonia.VisualTreeAttachmentEventArgs e
-        )
-        {
-            if (_subscribedViewModel != null)
-            {
-                _subscribedViewModel.PropertyChanged -= OnViewModelPropertyChanged;
-                _subscribedViewModel.JumpToError -= OnJumpToError;
-                _subscribedViewModel = null;
-            }
-            base.OnDetachedFromVisualTree(e);
-        }
-
-        private void OnViewModelPropertyChanged(
-            object? sender,
-            System.ComponentModel.PropertyChangedEventArgs e
-        )
-        {
-            if (
-                e.PropertyName == nameof(JamlEditorTabViewModel.YamlContent)
-                && YAMLEditor != null
-                && ViewModel != null
-            )
-            {
-                // Only update if different to avoid infinite loop
-                if (YAMLEditor.Text != ViewModel.YamlContent)
-                {
-                    YAMLEditor.Text = ViewModel.YamlContent;
-                }
-            }
-        }
-
-        private void OnJumpToError(int lineNumber, int column)
-        {
-            if (YAMLEditor?.Document == null)
-                return;
-
-            try
-            {
-                var line = YAMLEditor.Document.GetLineByNumber(lineNumber);
-                var offset = line.Offset + Math.Min(column, line.Length);
-                YAMLEditor.CaretOffset = offset;
-                YAMLEditor.TextArea.Caret.BringCaretToView();
-            }
-            catch
-            {
-                // Silently ignore if line doesn't exist
-            }
+                if (_completionWindow == window)
+                    _completionWindow = null;
+            };
+            _completionWindow = window;
+            window.Show();
         }
     }
 }

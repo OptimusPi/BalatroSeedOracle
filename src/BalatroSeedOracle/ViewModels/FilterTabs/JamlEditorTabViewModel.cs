@@ -51,6 +51,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         public event System.Action<int, int>? JumpToError;
 
+        /// <summary>The text laid out anew by "Format", for the editor to put in as an edit that can be undone.</summary>
+        public event System.Action<string>? Formatted;
+
         /// <summary>
         /// Public method to trigger jump to error (for use from outside the class)
         /// </summary>
@@ -97,187 +100,43 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private void ValidateAndPreview()
         {
             ValidationErrors.Clear();
-            HasErrors = false;
-            ErrorCount = 0;
+            HasError = false;
+            ErrorMessage = "";
 
             if (string.IsNullOrWhiteSpace(YamlContent))
             {
                 ValidationStatus = "Empty";
                 ValidationStatusColor = UIColors.StatusIdle;
-                ErrorMessage = "";
-                HasError = false;
                 PreviewItems.Clear();
-                return;
             }
-
-            try
+            else
             {
+                // The same check that underlines the text.
+                foreach (var found in JamlLanguage.Diagnose(YamlContent))
+                    ValidationErrors.Add(new(found.Line, found.StartColumn, found.Message, found.Severity));
+
                 if (!JamlConfigLoader.TryLoad(YamlContent, out var config, out var loadError) || config is null)
                 {
-                    var lineNumber = ExtractLineNumber(loadError ?? "Unknown error");
-                    ValidationErrors.Add(
-                        new ValidationErrorItem
-                        {
-                            LineNumber = lineNumber,
-                            Column = 0,
-                            Message = loadError ?? "Invalid JAML syntax",
-                            Severity = ValidationErrorItem.ErrorSeverity.Error,
-                        }
-                    );
-
                     ValidationStatus = "✗ Invalid JAML syntax";
                     ValidationStatusColor = UIColors.StatusBad;
                     ErrorMessage = loadError ?? "Invalid JAML syntax";
                     HasError = true;
-                    HasErrors = true;
-                    ErrorCount = ValidationErrors.Count;
-                    return;
-                }
-
-                // Additional validation checks
-                ValidateSchema(config);
-                ValidateAnchors(YamlContent);
-
-                if (ValidationErrors.Count == 0)
-                {
-                    ValidationStatus = "✓ JAML is valid";
-                    ValidationStatusColor = UIColors.StatusGood;
-                    ErrorMessage = "";
-                    HasError = false;
                 }
                 else
                 {
-                    ValidationStatus = $"✗ {ValidationErrors.Count} issue(s) found";
-                    ValidationStatusColor = UIColors.StatusWarn;
-                    HasError = true;
-                    HasErrors = true;
-                    ErrorCount = ValidationErrors.Count;
-                }
-
-                // Update preview items
-                UpdatePreview(config);
-            }
-            catch (Exception ex)
-            {
-                ValidationErrors.Add(
-                    new ValidationErrorItem
+                    ValidationStatus = ValidationErrors.Count switch
                     {
-                        LineNumber = 1,
-                        Column = 0,
-                        Message = ex.Message,
-                        Severity = ValidationErrorItem.ErrorSeverity.Error,
-                    }
-                );
-
-                ValidationStatus = "✗ Error";
-                ValidationStatusColor = UIColors.StatusBad;
-                ErrorMessage = ex.Message;
-                HasError = true;
-                HasErrors = true;
-                ErrorCount = ValidationErrors.Count;
-            }
-        }
-
-        private int ExtractLineNumber(string message)
-        {
-            var match = System.Text.RegularExpressions.Regex.Match(message, @"line (\d+)");
-            if (match.Success && int.TryParse(match.Groups[1].Value, out var line))
-                return line;
-            return 1;
-        }
-
-        private void ValidateSchema(JamlConfig config)
-        {
-            var deckName = config.Deck.ToString();
-            if (!Enum.IsDefined(typeof(Motely.Enums.MotelyDeck), config.Deck))
-            {
-                ValidationErrors.Add(
-                    new ValidationErrorItem
-                    {
-                        LineNumber = 1,
-                        Column = 0,
-                        Message = $"Invalid deck: {deckName}",
-                        Severity = ValidationErrorItem.ErrorSeverity.Warning,
-                    }
-                );
-            }
-
-            var stakeName = config.Stake.ToString();
-            if (!Enum.IsDefined(typeof(Motely.Enums.MotelyStake), config.Stake))
-            {
-                ValidationErrors.Add(
-                    new ValidationErrorItem
-                    {
-                        LineNumber = 1,
-                        Column = 0,
-                        Message = $"Invalid stake: {stakeName}",
-                        Severity = ValidationErrorItem.ErrorSeverity.Warning,
-                    }
-                );
-            }
-        }
-
-        private void ValidateAnchors(string yamlContent)
-        {
-            // Find all anchor references
-            var referenceMatches = System.Text.RegularExpressions.Regex.Matches(
-                yamlContent,
-                @"\*(\w+)"
-            );
-            var definedAnchors = new System.Collections.Generic.HashSet<string>();
-
-            // Find all anchor definitions
-            var definitionMatches = System.Text.RegularExpressions.Regex.Matches(
-                yamlContent,
-                @"&(\w+)"
-            );
-            foreach (System.Text.RegularExpressions.Match match in definitionMatches)
-            {
-                definedAnchors.Add(match.Groups[1].Value);
-            }
-
-            // Check references
-            foreach (System.Text.RegularExpressions.Match match in referenceMatches)
-            {
-                var anchorName = match.Groups[1].Value;
-                if (!definedAnchors.Contains(anchorName))
-                {
-                    var lineNumber = GetLineNumberFromOffset(yamlContent, match.Index);
-                    ValidationErrors.Add(
-                        new ValidationErrorItem
-                        {
-                            LineNumber = lineNumber,
-                            Column = match.Index - GetLineStartOffset(yamlContent, lineNumber),
-                            Message = $"Anchor '{anchorName}' is referenced but not defined",
-                            Severity = ValidationErrorItem.ErrorSeverity.Warning,
-                        }
-                    );
+                        0 => "✓ JAML is valid",
+                        1 => "1 warning",
+                        var count => $"{count} warnings",
+                    };
+                    ValidationStatusColor = ValidationErrors.Count == 0 ? UIColors.StatusGood : UIColors.StatusWarn;
+                    UpdatePreview(config);
                 }
             }
-        }
 
-        private int GetLineNumberFromOffset(string text, int offset)
-        {
-            var lineNumber = 1;
-            for (int i = 0; i < offset && i < text.Length; i++)
-            {
-                if (text[i] == '\n')
-                    lineNumber++;
-            }
-            return lineNumber;
-        }
-
-        private int GetLineStartOffset(string text, int lineNumber)
-        {
-            var currentLine = 1;
-            for (int i = 0; i < text.Length; i++)
-            {
-                if (currentLine == lineNumber)
-                    return i;
-                if (text[i] == '\n')
-                    currentLine++;
-            }
-            return 0;
+            ErrorCount = ValidationErrors.Count;
+            HasErrors = ErrorCount > 0;
         }
 
         private void UpdatePreview(JamlConfig config)
@@ -329,9 +188,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         public JamlEditorTabViewModel(FiltersModalViewModel? parentViewModel = null)
         {
             _parentViewModel = parentViewModel;
-
-            // Set default YAML content
-            YamlContent = GetDefaultYamlContent();
 
             // Listen for filter name changes from parent to update display
             if (_parentViewModel is not null)
@@ -417,7 +273,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             {
                 if (JamlConfigLoader.TryLoad(YamlContent, out var config, out _) && config is not null)
                 {
-                    YamlContent = JamlConfigText.ToJaml(config);
+                    var text = JamlConfigText.ToJaml(config);
+                    Formatted?.Invoke(text);
+                    YamlContent = text;
                     ValidationStatus = "✓ Formatted";
                     ValidationStatusColor = Brushes.LightGreen;
                 }
@@ -508,26 +366,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     $"Error generating YAML: {ex.Message}\n{ex.StackTrace}"
                 );
             }
-        }
-
-        #endregion
-
-        #region Helper Methods
-
-        private string GetDefaultYamlContent()
-        {
-            return JamlConfigText.ToJaml(new JamlConfig
-            {
-                Id = Guid.NewGuid().ToString("N"),
-                Name = "New Filter",
-                Description = "Created with visual filter builder",
-                Author = "pifreak",
-                Deck = Motely.Enums.MotelyDeck.Red,
-                Stake = Motely.Enums.MotelyStake.White,
-                Must = [],
-                Should = [],
-                MustNot = [],
-            });
         }
 
         #endregion

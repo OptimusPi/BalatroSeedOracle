@@ -61,6 +61,8 @@ public static class JamlLanguage
         var lines = SplitLines(textBeforeCursor ?? "");
         var lineIndex = lines.Length - 1;
         var prefix = lines[lineIndex];
+        if (InComment(prefix))
+            return [];
 
         var indent = CountIndent(prefix);
         var body = prefix.TrimStart();
@@ -104,7 +106,7 @@ public static class JamlLanguage
         if (string.IsNullOrEmpty(typed) || string.IsNullOrEmpty(textBeforeCursor))
             return false;
         var line = SplitLines(textBeforeCursor)[^1];
-        if (line.TrimStart().StartsWith('#'))
+        if (InComment(line))
             return false;
 
         if (typed == " ")
@@ -370,13 +372,12 @@ public static class JamlLanguage
         try
         {
             _ = MotelySearchBuilder.CreatePlan(config);
+            return [.. FilterCheck.Warnings(config).Select(w => PlaceWarning(w, lines))];
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
             return [OnFirstContentLine(lines, ex.Message, JamlDiagnosticSeverity.Error)];
         }
-
-        return [.. FilterCheck.Warnings(config).Select(w => PlaceWarning(w, lines))];
     }
 
     private static JamlDiagnostic LoadError(Exception ex, string[] lines)
@@ -597,6 +598,23 @@ public static class JamlLanguage
     /// </summary>
     private static int Level(string line) =>
         CountIndent(line) * 2 + (line.TrimStart().StartsWith('-') ? 1 : 0);
+
+    /// <summary>Whether the end of <paramref name="line"/> is in a comment: after a <c>#</c> that starts a word, outside quotes.</summary>
+    private static bool InComment(string line)
+    {
+        var quote = '\0';
+        for (var i = 0; i < line.Length; i++)
+        {
+            var startsWord = i == 0 || line[i - 1] is ' ' or '[' or ',';
+            if (quote != '\0')
+                quote = line[i] == quote ? '\0' : quote;
+            else if (startsWord && line[i] is '"' or '\'')
+                quote = line[i];
+            else if (startsWord && line[i] == '#')
+                return true;
+        }
+        return false;
+    }
 
     private static bool IsBlankOrComment(string line)
     {
