@@ -572,20 +572,12 @@ LIMIT 50;",
 
                     if (mainMenu != null && mainMenu.ViewModel != null)
                     {
-                        var analyzeVm = mainMenu.ViewModel.CreateAnalyzeModalViewModel();
-                        var analyzeModal = new Views.Modals.AnalyzeModal(analyzeVm);
                         // The grid's sorted view, so Left/Right follow the rows as shown.
                         var seeds = ((_resultsGrid.CollectionView as System.Collections.IEnumerable) ?? _filteredResults)
                             .OfType<DataGridResultItem>()
                             .Select(r => r.Seed)
                             .ToList();
-                        analyzeModal.SetSeedsAndAnalyze(item.Seed, seeds);
-
-                        var modal = new Views.Modals.StandardModal("ANALYZE");
-                        modal.SetContent(analyzeModal);
-                        modal.BackClicked += (s, ev) => mainMenu.HideModalContent();
-
-                        mainMenu.ShowModalContent(modal, "SEED ANALYZER");
+                        mainMenu.ShowAnalyzerForSeed(item.Seed, seeds);
                         DebugLogger.Log(
                             "DataGridResultsWindow",
                             $"Opened analyzer modal for seed: {item.Seed}"

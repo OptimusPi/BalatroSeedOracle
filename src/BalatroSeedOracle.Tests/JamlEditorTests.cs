@@ -398,7 +398,8 @@ public class JamlConfigTextTests
     private static string ShippedYamlFiltersDir()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "YamlFilters")))
+        // A run's own data folder has the same name on Windows, so it has to hold filters.
+        while (dir is not null && !(Path.Combine(dir.FullName, "YamlFilters") is var d && Directory.Exists(d) && Directory.EnumerateFiles(d, "*.yaml").Any()))
             dir = dir.Parent;
         Assert.NotNull(dir);
         return Path.Combine(dir!.FullName, "YamlFilters");

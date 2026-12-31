@@ -77,6 +77,19 @@ public sealed class SeedLakeSink : IDisposable
         return Path.Combine("SearchResults", $"{safe}.csv");
     }
 
+    /// <summary>The lake's non-empty lines, oldest first. A running search may still be writing to it.</summary>
+    public static IEnumerable<string> ReadLines(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } raw)
+        {
+            var line = raw.Trim();
+            if (line.Length > 0)
+                yield return line;
+        }
+    }
+
     /// <summary>
     /// Parse a lake line (<c>SEED</c> or <c>SEED,SCORE[,TALLY0...]</c>).
     /// </summary>

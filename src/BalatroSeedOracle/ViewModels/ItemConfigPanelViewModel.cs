@@ -516,29 +516,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void Reset()
-        {
-            Label = null;
-            Score = 1;
-            MinCount = 1;
-            Edition = "None";
-            Seal = "None";
-            Enhancement = "None";
-            Rank = null;
-            Suit = null;
-            IsEternal = false;
-            IsPerishable = false;
-            IsRental = false;
-            AllAntesSelected = true;
-            AllShopSlotsSelected = true;
-            AllPackPositionsSelected = true;
-            SourceShop = true;
-            SourcePack = true;
-            SourceTag = true;
-            SourceVoucher = true;
-        }
-
-        [RelayCommand]
         private void Close()
         {
             _onClose?.Invoke();

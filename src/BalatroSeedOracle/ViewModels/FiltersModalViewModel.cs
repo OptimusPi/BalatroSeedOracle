@@ -50,7 +50,6 @@ namespace BalatroSeedOracle.ViewModels
 
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(HasLoadedFilter))]
-        [NotifyCanExecuteChangedFor(nameof(DeleteFilterCommand))]
         private string? _currentFilterPath;
 
         [ObservableProperty]
@@ -477,38 +476,6 @@ namespace BalatroSeedOracle.ViewModels
                 FilterName = LoadedConfig.Name;
             }
             FilterNameEditMode = false;
-        }
-
-        [RelayCommand(CanExecute = nameof(HasLoadedFilter))]
-        private void DeleteFilter()
-        {
-            if (!string.IsNullOrEmpty(CurrentFilterPath))
-            {
-                var deletedPath = CurrentFilterPath;
-                FilterFiles.Delete(deletedPath);
-                CreateNewFilter();
-                BsoLogger.Log("FiltersModalViewModel", $"Deleted filter: {deletedPath}");
-            }
-        }
-
-        [RelayCommand]
-        private void RefreshFromConfig()
-        {
-            try
-            {
-                if (LoadedConfig is not null)
-                {
-                    LoadConfigIntoState(LoadedConfig);
-                    BsoLogger.Log("FiltersModalViewModel", "Refreshed from config");
-                }
-            }
-            catch (Exception ex)
-            {
-                BsoLogger.LogError(
-                    "FiltersModalViewModel",
-                    $"Error refreshing from config: {ex.Message}"
-                );
-            }
         }
 
         private void PopulateFilterTabs(JamlConfig config)

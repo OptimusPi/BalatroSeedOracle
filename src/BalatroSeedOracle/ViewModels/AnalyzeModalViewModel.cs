@@ -436,18 +436,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void SwitchToSettingsTab()
-        {
-            ActiveTab = AnalyzeModalTab.Settings;
-        }
-
-        [RelayCommand]
-        private void SwitchToAnalyzerTab()
-        {
-            ActiveTab = AnalyzeModalTab.Analyzer;
-        }
-
-        [RelayCommand]
         private void PopOutAnalyzer()
         {
             try

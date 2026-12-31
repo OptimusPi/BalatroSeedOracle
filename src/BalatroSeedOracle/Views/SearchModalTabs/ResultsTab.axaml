@@ -92,7 +92,7 @@
                 </Grid.ColumnDefinitions>
                 
                 <TextBlock Grid.Column="0"
-                           Text="{Binding ResultsCount, StringFormat='Results: {0} seeds found'}"
+                           Text="{Binding FoundCount, StringFormat='Results: {0:N0} seeds found'}"
                            FontFamily="{StaticResource BalatroFont}"
                            FontSize="18"
                            Foreground="{StaticResource Gold}"

@@ -74,10 +74,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
         [ObservableProperty]
         private string _selectedCountText = "";
 
-        // Column visibility
-        [ObservableProperty]
-        private Dictionary<string, bool> _columnVisibility = new();
-
         // TreeDataGrid source - MVVM binding for the grid
         private FlatTreeDataGridSource<SearchResult>? _gridSource;
         private string[]? _currentLabels;
@@ -92,14 +88,11 @@ namespace BalatroSeedOracle.ViewModels.Controls
         public IReadOnlyList<string> TallyLabels => _currentLabels ?? [];
 
         // Commands
-        public IAsyncRelayCommand<string> CopySeedCommand { get; }
         public IRelayCommand ExportAllCommand { get; }
         public IRelayCommand PopOutCommand { get; }
-        public IRelayCommand<SearchResult> AnalyzeCommand { get; }
+        public IRelayCommand AnalyzeSelectedCommand { get; }
         public IRelayCommand CopySelectedCommand { get; }
-        public IRelayCommand ExportSelectedCommand { get; }
         public IRelayCommand ClearFilterCommand { get; }
-        public IRelayCommand ToggleColumnMenuCommand { get; }
 
         // Read-only view of all results (for tally column initialization)
         public IReadOnlyList<SearchResult> AllResults
@@ -115,34 +108,16 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
         // Events (some are subscribed externally via code-behind)
         public event EventHandler? PopOutRequested;
-        public event EventHandler<IEnumerable<SearchResult>>? ExportAllRequested;
-#pragma warning disable CS0067 // Events are subscribed externally through code-behind
-        public event EventHandler<SearchResult>? SeedCopied;
-        public event EventHandler<SearchResult>? SearchSimilarRequested;
-        public event EventHandler<SearchResult>? AddToFavoritesRequested;
-        public event EventHandler<SearchResult>? ExportSeedRequested;
-#pragma warning restore CS0067
+        public event EventHandler? ExportAllRequested;
         public event EventHandler<SearchResult>? AnalyzeRequested;
 
         public SortableResultsGridViewModel()
         {
-            CopySeedCommand = new AsyncRelayCommand<string>(CopySeedAsync);
-            ExportAllCommand = new RelayCommand(ExportAll);
+            ExportAllCommand = new RelayCommand(() => ExportAllRequested?.Invoke(this, EventArgs.Empty));
             PopOutCommand = new RelayCommand(() => PopOutRequested?.Invoke(this, EventArgs.Empty));
-            AnalyzeCommand = new RelayCommand<SearchResult>(result =>
-            {
-                if (result is not null)
-                    AnalyzeRequested?.Invoke(this, result);
-            });
+            AnalyzeSelectedCommand = new RelayCommand(() => Analyze(SelectedItems.FirstOrDefault()), () => HasSelection);
             CopySelectedCommand = new RelayCommand(CopySelected, () => HasSelection);
-            ExportSelectedCommand = new RelayCommand(ExportSelected, () => HasSelection);
             ClearFilterCommand = new RelayCommand(() => QuickFilterText = "", () => HasFilter);
-            ToggleColumnMenuCommand = new RelayCommand(ToggleColumnMenu);
-
-            // Initialize column visibility (all visible by default)
-            ColumnVisibility["Seed"] = true;
-            ColumnVisibility["Score"] = true;
-            ColumnVisibility["Actions"] = true;
 
             // Listen to selection changes
             SelectedItems.CollectionChanged += (s, e) => UpdateSelectionStats();
@@ -489,7 +464,14 @@ namespace BalatroSeedOracle.ViewModels.Controls
             HasSelection = SelectedItems.Count > 0;
             SelectedCountText = HasSelection ? $"({SelectedItems.Count} selected)" : "";
             CopySelectedCommand.NotifyCanExecuteChanged();
-            ExportSelectedCommand.NotifyCanExecuteChanged();
+            AnalyzeSelectedCommand.NotifyCanExecuteChanged();
+        }
+
+        /// <summary>Open a result in the seed analyzer.</summary>
+        public void Analyze(SearchResult? result)
+        {
+            if (result is not null)
+                AnalyzeRequested?.Invoke(this, result);
         }
 
         private void CopySelected()
@@ -499,25 +481,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
             var seeds = string.Join("\n", SelectedItems.Select(r => r.Seed));
             CopyToClipboardRequested?.Invoke(this, seeds);
-        }
-
-        private void ExportSelected()
-        {
-            if (SelectedItems.Count > 0)
-            {
-                ExportAllRequested?.Invoke(this, SelectedItems);
-            }
-        }
-
-        private void ToggleColumnMenu()
-        {
-            // Column visibility menu - implemented via button in UI
-            // Users can reorder/resize columns directly in DataGrid
-            // Full column visibility toggle can be added later if needed
-            DebugLogger.Log(
-                "SortableResultsGridVM",
-                "Column menu toggle - column reordering/resizing available in DataGrid"
-            );
         }
 
         private void UpdateStatsText()
@@ -542,35 +505,6 @@ namespace BalatroSeedOracle.ViewModels.Controls
 
             StatsText =
                 $"Best: {highestScore} • Avg: {averageScore:F1} • Count: {TotalResultCount}{showingText}";
-        }
-
-        private async Task CopySeedAsync(string? seed)
-        {
-            if (string.IsNullOrWhiteSpace(seed))
-            {
-                await Task.CompletedTask;
-                return;
-            }
-
-            try
-            {
-                CopyToClipboardRequested?.Invoke(this, seed);
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError("SortableResultsGridVM", $"Copy failed: {ex.Message}");
-            }
-            await Task.CompletedTask;
-        }
-
-        private void ExportAll()
-        {
-            List<SearchResult> allResults;
-            lock (_lock)
-            {
-                allResults = _backingResults.ToList();
-            }
-            ExportAllRequested?.Invoke(this, allResults);
         }
 
         public IEnumerable<SearchResult> GetAllResults()

@@ -53,11 +53,11 @@ namespace BalatroSeedOracle.Views.SearchModalTabs
             }
         }
 
-        private async void OnExportAllRequested(object? sender, IEnumerable<SearchResult> results)
+        private async void OnExportAllRequested(object? sender, EventArgs e)
         {
             if (DataContext is SearchModalViewModel vm)
             {
-                await vm.ExportSearchResultsAsync(TopLevel.GetTopLevel(this), results);
+                await vm.ExportSearchResultsAsync(TopLevel.GetTopLevel(this));
             }
         }
 

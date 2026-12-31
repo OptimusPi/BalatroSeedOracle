@@ -169,7 +169,6 @@ namespace BalatroSeedOracle.ViewModels
         /// <summary>
         /// Raised when volume popup visibility should change
         /// </summary>
-        public event EventHandler<bool>? OnVolumePopupToggle;
 
         /// <summary>
         /// Raised when author edit mode is activated (for focus request)
@@ -257,12 +256,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void Settings()
-        {
-            // Settings now opens SettingsModal via ModalRequested event
-        }
-
-        [RelayCommand]
         private void AnimationToggle()
         {
             IsAnimating = !IsAnimating;
@@ -272,7 +265,6 @@ namespace BalatroSeedOracle.ViewModels
         private void MusicToggle()
         {
             IsVolumePopupOpen = !IsVolumePopupOpen;
-            OnVolumePopupToggle?.Invoke(this, IsVolumePopupOpen);
         }
 
         [RelayCommand]
@@ -329,23 +321,6 @@ namespace BalatroSeedOracle.ViewModels
             // Restore original value
             AuthorName = _userProfileService.GetAuthorName();
             AuthorEditMode = false;
-        }
-
-        [RelayCommand]
-        private void BuyBalatro()
-        {
-            try
-            {
-                var url = "https://playbalatro.com/";
-                Process.Start(new ProcessStartInfo { FileName = url, UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                DebugLogger.LogError(
-                    "BalatroMainMenuViewModel",
-                    $"Error opening Balatro website: {ex.Message}"
-                );
-            }
         }
 
         #endregion

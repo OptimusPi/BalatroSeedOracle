@@ -37,7 +37,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
     private static SearchModalViewModel NewSearchViewModel()
     {
         var profile = new UserProfileService();
-        return new SearchModalViewModel(profile, () => new AnalyzeModalViewModel(SpriteService.Instance, profile));
+        return new SearchModalViewModel(profile);
     }
 
     /// <summary>A handful of results waits 300 ms before it shows; this shows it now.</summary>
@@ -140,6 +140,89 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
             }
             return 0;
         });
+    }
+
+    [Fact]
+    public void ASelectedResult_OpensInTheAnalyzer()
+    {
+        var grid = new SortableResultsGridViewModel();
+        string? analyzed = null;
+        grid.AnalyzeRequested += (_, result) => analyzed = result.Seed;
+
+        Assert.False(grid.AnalyzeSelectedCommand.CanExecute(null));
+        grid.SelectedItems.Add(Found("PIROCKS", 2, 2, 0));
+        Assert.True(grid.AnalyzeSelectedCommand.CanExecute(null));
+        grid.AnalyzeSelectedCommand.Execute(null);
+        Assert.Equal("PIROCKS", analyzed);
+    }
+
+    [Fact]
+    public void TheAnalyzer_GoesBackToTheResultsItWasOpenedFrom()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var profile = new UserProfileService();
+            var menu = new BalatroSeedOracle.Views.BalatroMainMenu(
+                new BalatroMainMenuViewModel(
+                    profile,
+                    new SearchModalViewModel(profile),
+                    new FiltersModalViewModel(),
+                    () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
+                )
+            );
+            var results = new StandardModal("SEARCH");
+            menu.ShowModalContent(results, "SEARCH");
+            menu.ShowAnalyzerForSeed("ALEEB", ["ALEEB", "PIROCKS"]);
+
+            var shown = menu.FindControl<ContentControl>("ModalContentWrapper")!;
+            var analyzer = Assert.IsType<StandardModal>(shown.Content);
+            Assert.IsType<AnalyzeModal>(analyzer.GetContent());
+
+            analyzer
+                .FindControl<Button>("BackButton")!
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            Assert.Same(results, shown.Content);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public void AnExport_NamesEachTally_AndHasEverySeedFound_NotJustTheOnesShown()
+    {
+        avalonia.Run(() =>
+        {
+            LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+            var id = "bso-test-" + Guid.NewGuid().ToString("N");
+            var lake = SeedLakeSink.SeedFilePath(null, id);
+            Directory.CreateDirectory(Path.GetDirectoryName(lake)!);
+            File.WriteAllLines(lake, Enumerable.Range(0, 6000).Select(i => $"SEED{i:D4},{i},1,2"));
+            try
+            {
+                var vm = NewSearchViewModel();
+                vm.SearchResults.Add(Found("SEED5999", 5999, 1, 2));
+                Assert.Single(vm.ResultsToExport()); // nothing more was found than is shown
+
+                typeof(SearchModalViewModel)
+                    .GetField("_currentSearchId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .SetValue(vm, id);
+                vm.ReconnectFromLake();
+                Assert.Equal(5000, vm.SearchResults.Count);
+                Assert.Equal(6000, vm.ResultsToExport().Count);
+            }
+            finally
+            {
+                File.Delete(lake);
+            }
+            return 0;
+        });
+
+        var lines = SearchModalViewModel
+            .ResultsAsText([Found("ALEEB", 7, 3, 4), new SearchResult { Seed = "BARE" }], Labels)
+            .Split(Environment.NewLine);
+        Assert.Equal("Seed\tScore\tPerkeo\tBlueprint", lines[0]);
+        Assert.Equal("ALEEB\t7\t3\t4", lines[1]);
+        Assert.Equal("BARE\t0\t\t", lines[2]);
     }
 
     [Fact]

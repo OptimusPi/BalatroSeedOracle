@@ -22,7 +22,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
         [ObservableProperty]
         [NotifyCanExecuteChangedFor(nameof(SaveCurrentFilterCommand))]
-        [NotifyCanExecuteChangedFor(nameof(SaveAsCommand))]
         [NotifyCanExecuteChangedFor(nameof(ExportFilterCommand))]
         private string _filterName = "";
 
@@ -176,12 +175,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             return true;
         }
 
-        [RelayCommand(CanExecute = nameof(CanSave))]
-        private void SaveAs()
-        {
-            TrySaveCurrentFilter();
-        }
-
         [RelayCommand]
         private void FinishAndClose()
         {
@@ -257,7 +250,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 return;
             }
 
-            var exportFileName = $"{config.Name}_{DateTime.Now:yyyyMMdd_HHmmss}.yaml";
+            var exportFileName = $"{config.Name}.yaml";
 
             var topLevel = TopLevelHelper.GetTopLevel();
             if (topLevel?.StorageProvider is null || !topLevel.StorageProvider.CanSave)
@@ -280,14 +273,18 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
 
             if (file is null)
             {
-                UpdateStatus("Export cancelled", true);
                 return;
             }
 
-            await using (var stream = await file.OpenWriteAsync())
+            try
             {
-                var bytes = Encoding.UTF8.GetBytes(yaml);
-                await stream.WriteAsync(bytes, 0, bytes.Length);
+                await using var stream = await file.OpenWriteAsync();
+                await stream.WriteAsync(Encoding.UTF8.GetBytes(yaml));
+            }
+            catch (Exception ex)
+            {
+                UpdateStatus($"✗ Not exported: {ex.Message}", true);
+                return;
             }
 
             UpdateStatus($"✅ Exported: {file.Name}", false);

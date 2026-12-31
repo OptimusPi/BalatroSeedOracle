@@ -58,7 +58,7 @@ public partial class App : Application
             profile,
             () => new ViewModels.FilterTabs.ValidateFilterTabViewModel(filtersVM)
         );
-        var searchVM = new SearchModalViewModel(profile, analyzeFactory);
+        var searchVM = new SearchModalViewModel(profile);
         var menuVM = new BalatroMainMenuViewModel(profile, searchVM, filtersVM, analyzeFactory);
         var mainMenu = new Views.BalatroMainMenu(menuVM);
         Register(filtersVM);

@@ -35,7 +35,6 @@ namespace BalatroSeedOracle.ViewModels
             BalatroSeedOracle.Helpers.IModalBackNavigable
     {
         private readonly UserProfileService _userProfileService;
-        private readonly Func<AnalyzeModalViewModel> _analyzeModalFactory;
 
         private Motely.IMotelySearch? _search;
         private System.Threading.CancellationTokenSource? _searchCts;
@@ -308,24 +307,11 @@ namespace BalatroSeedOracle.ViewModels
         // Button color class - Blue when stopped, Yellow-Orange when running
         public string CookButtonClass => IsSearching ? "btn-warning" : "btn-blue";
 
-        // Results filtering
-        [ObservableProperty]
-        private string _resultsFilterText = string.Empty;
-
-        [ObservableProperty]
-        private ObservableCollection<SearchResult> _filteredResults = new();
-
-        public SearchModalViewModel(
-            UserProfileService userProfileService,
-            Func<AnalyzeModalViewModel> analyzeModalFactory
-        )
+        public SearchModalViewModel(UserProfileService userProfileService)
         {
             _userProfileService = userProfileService;
-            _analyzeModalFactory =
-                analyzeModalFactory ?? throw new ArgumentNullException(nameof(analyzeModalFactory));
 
             SearchResults = new ObservableCollection<Models.SearchResult>();
-            ConsoleOutput = new ObservableCollection<Models.ConsoleMessage>();
 
             // Set default values
             ThreadCount = Environment.ProcessorCount / 2;
@@ -338,9 +324,6 @@ namespace BalatroSeedOracle.ViewModels
             UpdateControlVisibility();
         }
 
-        /// <summary>Creates an AnalyzeModalViewModel via DI factory (no ServiceHelper). Used by ResultsTab to show analyze modal.</summary>
-        public AnalyzeModalViewModel CreateAnalyzeModalViewModel() => _analyzeModalFactory();
-
         /// <summary>
         /// Open the analyze modal pre-loaded with the given seed. Called from ResultsTab grid event.
         /// </summary>
@@ -352,17 +335,7 @@ namespace BalatroSeedOracle.ViewModels
                 return;
             }
 
-            var analyzeVm = CreateAnalyzeModalViewModel();
-            var analyzeModal = new AnalyzeModal(analyzeVm);
-            if (seeds is { Count: > 1 })
-                analyzeModal.SetSeedsAndAnalyze(seed, seeds);
-            else
-                analyzeModal.SetSeedAndAnalyze(seed);
-
-            var modal = new StandardModal("ANALYZE");
-            modal.SetContent(analyzeModal);
-            modal.BackClicked += (s, ev) => MainMenu.HideModalContent();
-            MainMenu.ShowModalContent(modal, "SEED ANALYZER");
+            MainMenu.ShowAnalyzerForSeed(seed, seeds);
         }
 
         /// <summary>
@@ -376,46 +349,88 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         /// <summary>
-        /// Export the supplied search results as tab-separated seed/score text to a
-        /// user-picked file. Pure business logic kept out of code-behind.
+        /// Save every seed this search has found, with its score and one column per scored clause,
+        /// to a file the user picks.
         /// </summary>
-        public async Task ExportSearchResultsAsync(
-            TopLevel? topLevel,
-            IEnumerable<Models.SearchResult>? results
-        )
+        public async Task ExportSearchResultsAsync(TopLevel? topLevel)
         {
-            if (topLevel == null || results == null || !results.Any())
+            var rows = ResultsToExport();
+            if (topLevel is null || rows.Count == 0)
             {
-                BsoLogger.Log("SearchModalViewModel", "Nothing to export");
+                AddConsoleMessage("Nothing to export yet.");
                 return;
             }
 
-            var file = await topLevel.StorageProvider.SaveFilePickerAsync(
-                new Avalonia.Platform.Storage.FilePickerSaveOptions
+            try
+            {
+                var file = await topLevel.StorageProvider.SaveFilePickerAsync(
+                    new Avalonia.Platform.Storage.FilePickerSaveOptions
+                    {
+                        Title = "Export Search Results",
+                        DefaultExtension = "txt",
+                        SuggestedFileName = $"search_results_{DateTime.Now:yyyyMMdd_HHmmss}.txt",
+                    }
+                );
+                if (file is null)
+                    return;
+
+                await using var stream = await file.OpenWriteAsync();
+                await using var writer = new StreamWriter(stream);
+                await writer.WriteAsync(ResultsAsText(rows, _tallyLabels));
+                AddConsoleMessage($"Exported {rows.Count:N0} seeds to {file.Name}");
+            }
+            catch (Exception ex)
+            {
+                AddConsoleMessage($"Export failed: {ex.Message}");
+                BsoLogger.LogError("SearchModalViewModel", $"Export failed: {ex.Message}");
+            }
+        }
+
+        /// <summary>
+        /// The results on show, or everything in the seed lake when the search has found more than
+        /// the live grid keeps.
+        /// </summary>
+        public IReadOnlyList<Models.SearchResult> ResultsToExport()
+        {
+            var shown = SearchResults.ToList();
+            if (Math.Max(FoundCount, LastKnownResultCount) <= shown.Count || string.IsNullOrWhiteSpace(_currentSearchId))
+                return shown;
+
+            _resultSink?.Flush();
+            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _currentSearchId);
+            if (!File.Exists(lakePath))
+                return shown;
+
+            try
+            {
+                var all = new List<Models.SearchResult>();
+                foreach (var line in Services.SeedLakeSink.ReadLines(lakePath))
                 {
-                    Title = "Export Search Results",
-                    DefaultExtension = "txt",
-                    SuggestedFileName = $"search_results_{DateTime.Now:yyyyMMdd_HHmmss}.txt",
+                    if (Services.SeedLakeSink.TryParseLine(line, out var seed, out var score, out var scores))
+                        all.Add(new Models.SearchResult { Seed = seed, TotalScore = score, Scores = scores });
                 }
-            );
-
-            if (file == null)
-            {
-                BsoLogger.Log("SearchModalViewModel", "Export cancelled by user");
-                return;
+                return all.Count > shown.Count ? all : shown;
             }
+            catch (IOException ex)
+            {
+                BsoLogger.LogError("SearchModalViewModel", $"Failed to read '{lakePath}': {ex.Message}");
+                return shown;
+            }
+        }
 
+        /// <summary>Tab-separated: Seed, Score, then a column per tally label.</summary>
+        public static string ResultsAsText(IEnumerable<Models.SearchResult> results, IReadOnlyList<string> tallyLabels)
+        {
             var sb = new StringBuilder();
-            sb.AppendLine("Seed\tScore");
+            sb.AppendLine(string.Join('\t', new[] { "Seed", "Score" }.Concat(tallyLabels)));
             foreach (var result in results)
             {
-                sb.AppendLine($"{result.Seed}\t{result.TotalScore}");
+                sb.Append(result.Seed).Append('\t').Append(result.TotalScore);
+                for (int i = 0; i < tallyLabels.Count; i++)
+                    sb.Append('\t').Append(i < result.Scores?.Length ? result.Scores[i].ToString() : "");
+                sb.AppendLine();
             }
-
-            await using var stream = await file.OpenWriteAsync();
-            await using var writer = new StreamWriter(stream);
-            await writer.WriteAsync(sb.ToString());
-            BsoLogger.Log("SearchModalViewModel", $"Exported results to {file.Path.LocalPath}");
+            return sb.ToString();
         }
 
         public void DetachTabViews()
@@ -470,7 +485,6 @@ namespace BalatroSeedOracle.ViewModels
         partial void OnIsSearchingChanged(bool value)
         {
             StopSearchCommand.NotifyCanExecuteChanged();
-            PauseSearchCommand.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CookButtonText));
             OnPropertyChanged(nameof(CookButtonClass));
         }
@@ -504,11 +518,6 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
-        partial void OnResultsFilterTextChanged(string value)
-        {
-            FilterResults();
-        }
-
         #region Properties
 
         private Views.SearchModalTabs.SearchTab? _searchTab;
@@ -535,21 +544,17 @@ namespace BalatroSeedOracle.ViewModels
 
         public ObservableCollection<TabItemViewModel> TabItems { get; } = new();
         public ObservableCollection<Models.SearchResult> SearchResults { get; }
-        public ObservableCollection<Models.ConsoleMessage> ConsoleOutput { get; }
 
         #endregion
 
         #region Events
 
-        public event EventHandler<string>? CreateShortcutRequested;
         public event EventHandler? CloseRequested;
-        public event EventHandler? MaximizeToggleRequested;
         public event EventHandler<(
             string searchId,
             string? configPath,
             string filterName
         )>? MinimizeToDesktopRequested;
-        public event EventHandler<string>? CopyToClipboardRequested;
 
         /// <summary>
         /// Raised by ResultsTab pop-out: the View constructs and shows the DataGridResultsWindow
@@ -781,16 +786,16 @@ namespace BalatroSeedOracle.ViewModels
 
             if (stopped)
             {
-                AddConsoleMessage($"Search stopped. Found {SearchResults.Count} results.");
-                PanelText = $"Search stopped: {SearchResults.Count} seeds";
+                AddConsoleMessage($"Search stopped. Found {FoundCount:N0} results.");
+                PanelText = $"Search stopped: {FoundCount:N0} seeds";
             }
             else
             {
                 // A finished search has nothing to resume — drop the saved state so
                 // the desktop icon doesn't reappear on next launch.
                 _userProfileService.ClearSearchState();
-                AddConsoleMessage($"Search completed. Found {SearchResults.Count} results.");
-                PanelText = $"Search complete: {SearchResults.Count} seeds";
+                AddConsoleMessage($"Search completed. Found {FoundCount:N0} results.");
+                PanelText = $"Search complete: {FoundCount:N0} seeds";
             }
 
             ActiveSearchTransition = null;
@@ -883,9 +888,10 @@ namespace BalatroSeedOracle.ViewModels
         private void ClearResults()
         {
             SearchResults.Clear();
-            ConsoleOutput.Clear();
             LastKnownResultCount = 0;
             LatestProgress = null;
+            OnPropertyChanged(nameof(ResultsCount));
+            OnPropertyChanged(nameof(FoundCount));
             PanelText = "Tip: Results appear below. Use Export to save seeds.";
             BsoLogger.Log("SearchModalViewModel", "Results cleared");
         }
@@ -923,18 +929,7 @@ namespace BalatroSeedOracle.ViewModels
 
             try
             {
-                // The sink may still hold the file open for writing, so share it both ways.
-                var lines = new List<string>();
-                using (var stream = new FileStream(lakePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var reader = new StreamReader(stream))
-                {
-                    while (reader.ReadLine() is { } raw)
-                    {
-                        var line = raw.Trim();
-                        if (line.Length > 0)
-                            lines.Add(line);
-                    }
-                }
+                var lines = Services.SeedLakeSink.ReadLines(lakePath).ToList();
                 var total = lines.Count;
                 LastKnownResultCount = total;
 
@@ -966,15 +961,6 @@ namespace BalatroSeedOracle.ViewModels
                 );
                 return null;
             }
-        }
-
-        [RelayCommand]
-        private Task LoadFilterAsync()
-        {
-            // This would typically show a file dialog
-            AddConsoleMessage("Filter loading functionality needs UI implementation");
-            BsoLogger.Log("SearchModalViewModel", "Load filter requested");
-            return Task.CompletedTask;
         }
 
         partial void OnSelectedDeckIndexChanged(int value)
@@ -1052,15 +1038,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void CreateShortcut(string? searchId)
-        {
-            if (!string.IsNullOrEmpty(searchId))
-            {
-                CreateShortcutRequested?.Invoke(this, searchId);
-            }
-        }
-
-        [RelayCommand]
         private void EditFilter()
         {
             _editFilterRequestedAction?.Invoke(CurrentFilterPath);
@@ -1071,31 +1048,6 @@ namespace BalatroSeedOracle.ViewModels
         {
             BsoLogger.Log("SearchModalViewModel", "Closing modal");
             CloseRequested?.Invoke(this, EventArgs.Empty);
-        }
-
-        [RelayCommand]
-        private void Maximize()
-        {
-            // Request maximize toggle - the View will handle finding the window
-            MaximizeToggleRequested?.Invoke(this, EventArgs.Empty);
-        }
-
-        [RelayCommand]
-        private void SelectTab(object? parameter)
-        {
-            if (parameter is int tabIndex)
-            {
-                SelectedTabIndex = tabIndex;
-                UpdateTabVisibility(tabIndex);
-            }
-            else if (
-                parameter is string tabIndexStr
-                && int.TryParse(tabIndexStr, out int parsedIndex)
-            )
-            {
-                SelectedTabIndex = parsedIndex;
-                UpdateTabVisibility(parsedIndex);
-            }
         }
 
         /// <summary>
@@ -1174,12 +1126,6 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
-        private void EnterVibeOutMode()
-        {
-            // Feature removed
-        }
-
-        [RelayCommand]
         private async Task ToggleSearchAsync()
         {
             if (IsSearching)
@@ -1189,92 +1135,6 @@ namespace BalatroSeedOracle.ViewModels
             else
             {
                 await StartSearchAsync();
-            }
-        }
-
-        [RelayCommand]
-        private void ClearConsole()
-        {
-            _consoleLines.Clear();
-            ConsoleText = ConsoleHeader;
-            ConsoleOutput.Clear();
-            BsoLogger.Log("SearchModalViewModel", "Console cleared");
-        }
-
-        [RelayCommand]
-        private void RefreshResults()
-        {
-            FilterResults();
-            BsoLogger.Log("SearchModalViewModel", "Results refreshed");
-        }
-
-        [RelayCommand]
-        private void SortBySeed()
-        {
-            var sorted = FilteredResults.OrderBy(r => r.Seed).ToList();
-            FilteredResults.Clear();
-            foreach (var result in sorted)
-            {
-                FilteredResults.Add(result);
-            }
-            BsoLogger.Log("SearchModalViewModel", "Results sorted by seed");
-        }
-
-        [RelayCommand]
-        private void SortByScore()
-        {
-            var sorted = FilteredResults.OrderByDescending(r => r.TotalScore).ToList();
-            FilteredResults.Clear();
-            foreach (var result in sorted)
-            {
-                FilteredResults.Add(result);
-            }
-            BsoLogger.Log("SearchModalViewModel", "Results sorted by score");
-        }
-
-        [RelayCommand]
-        private async Task CopySeedsAsync()
-        {
-            var seeds = string.Join("\n", FilteredResults.Select(r => r.Seed));
-            if (!string.IsNullOrEmpty(seeds) && MainMenu is not null)
-            {
-                var clipboard = TopLevel.GetTopLevel(MainMenu)?.Clipboard;
-                if (clipboard is not null)
-                {
-                    await clipboard.SetTextAsync(seeds);
-                    AddConsoleMessage($"Copied {FilteredResults.Count} seeds to clipboard");
-                    BsoLogger.Log(
-                        "SearchModalViewModel",
-                        $"Copied {FilteredResults.Count} seeds to clipboard"
-                    );
-                }
-            }
-        }
-
-        private void FilterResults()
-        {
-            FilteredResults.Clear();
-
-            if (string.IsNullOrWhiteSpace(ResultsFilterText))
-            {
-                // No filter - show all results
-                foreach (var result in SearchResults)
-                {
-                    FilteredResults.Add(result);
-                }
-            }
-            else
-            {
-                // Filter by seed name
-                var filter = ResultsFilterText.ToLowerInvariant();
-                foreach (
-                    var result in SearchResults.Where(r =>
-                        r.Seed.ToLowerInvariant().Contains(filter)
-                    )
-                )
-                {
-                    FilteredResults.Add(result);
-                }
             }
         }
 
@@ -1315,7 +1175,7 @@ namespace BalatroSeedOracle.ViewModels
             }
 
             AddSeedFoundMessage(seed, score);
-            PanelText = $"Found {SearchResults.Count} seeds so far...";
+            PanelText = $"Found {FoundCount:N0} seeds so far...";
             OnPropertyChanged(nameof(ResultsCount));
             OnPropertyChanged(nameof(FoundCount));
         }
@@ -1357,49 +1217,18 @@ namespace BalatroSeedOracle.ViewModels
             var timestamp = DateTime.Now.ToString("HH:mm:ss");
             var formattedMessage = $"[{timestamp}] {message}";
 
-            var consoleMessage = new Models.ConsoleMessage
-            {
-                Text = formattedMessage,
-                CopyableText = null, // No copy button for regular messages
-            };
-            ConsoleOutput.Add(consoleMessage);
-
             AppendConsoleLine(formattedMessage);
-
-            // Keep console output manageable
-            while (ConsoleOutput.Count > 1000)
-            {
-                ConsoleOutput.RemoveAt(0);
-            }
         }
 
         /// <summary>
-        /// Adds a seed found message to the console with a copy button
+        /// Adds a seed found message to the console 
         /// </summary>
         private void AddSeedFoundMessage(string seed, int score)
         {
             var timestamp = DateTime.Now.ToString("HH:mm:ss");
             var formattedMessage = $"[{timestamp}] Found seed: {seed} (Score: {score})";
 
-            var consoleMessage = new Models.ConsoleMessage
-            {
-                Text = formattedMessage,
-                CopyableText = seed, // Copy button will copy just the seed name
-                CopyCommand = new RelayCommand(() =>
-                {
-                    // Copy seed to clipboard - will be handled by the View
-                    CopyToClipboardRequested?.Invoke(this, seed);
-                }),
-            };
-            ConsoleOutput.Add(consoleMessage);
-
             AppendConsoleLine(formattedMessage);
-
-            // Keep console output manageable
-            while (ConsoleOutput.Count > 1000)
-            {
-                ConsoleOutput.RemoveAt(0);
-            }
         }
 
         #endregion
@@ -1413,36 +1242,6 @@ namespace BalatroSeedOracle.ViewModels
             _resultSink?.Dispose();
             _resultSink = null;
         }
-
-        [RelayCommand(CanExecute = nameof(CanPauseSearch))]
-        private void PauseSearch()
-        {
-            // Engine has no pause — same as stop (resume state saved when Continue is on).
-            StopSearch();
-        }
-
-        private bool CanPauseSearch() => IsSearching;
-
-        [RelayCommand(CanExecute = nameof(CanExportResults))]
-        private async Task ExportResults()
-        {
-            if (SearchResults.Count == 0)
-                return;
-
-            var sb = new StringBuilder();
-            sb.AppendLine("Seed\tScore");
-            foreach (var result in SearchResults)
-                sb.AppendLine($"{result.Seed}\t{result.TotalScore}");
-
-            var filePath = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
-                $"search_results_{DateTime.Now:yyyyMMdd_HHmmss}.txt"
-            );
-            await File.WriteAllTextAsync(filePath, sb.ToString());
-            AddConsoleMessage($"Results exported to: {filePath}");
-        }
-
-        private bool CanExportResults() => SearchResults.Count > 0;
 
         /// <summary>
         /// Load configuration from file path. Only .yaml files are filters.

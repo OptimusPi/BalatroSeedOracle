@@ -604,7 +604,9 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
     public void SavingANewFilter_NeverReplacesAnotherOfTheSameName_AndSavesToOneFile()
     {
         var name = "Same name " + Guid.NewGuid().ToString("N");
-        Directory.CreateDirectory(Services.FilterFiles.Dir);
+        var dir = Services.FilterFiles.Dir;
+        var madeDir = !Directory.Exists(dir);
+        Directory.CreateDirectory(dir);
         var other = Path.Combine(Services.FilterFiles.Dir, name + ".yaml");
         File.WriteAllText(other, "name: someone else's\n");
         try
@@ -631,8 +633,10 @@ public class BuilderRoundTripTests(HeadlessAvaloniaFixture avalonia, ITestOutput
         }
         finally
         {
-            foreach (var file in Directory.GetFiles(Services.FilterFiles.Dir, name + "*"))
+            foreach (var file in Directory.GetFiles(dir, name + "*", SearchOption.AllDirectories))
                 File.Delete(file);
+            if (madeDir)
+                Directory.Delete(dir, recursive: true);
         }
     }
 

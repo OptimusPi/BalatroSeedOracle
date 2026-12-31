@@ -96,12 +96,10 @@ namespace BalatroSeedOracle.Views.Modals
 
             ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested -= OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
 
             ViewModel.CloseRequested += OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested += OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested += OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested += OnShowDataGridResultsRequested;
         }
 
@@ -112,18 +110,12 @@ namespace BalatroSeedOracle.Views.Modals
 
             ViewModel.CloseRequested -= OnViewModelCloseRequested;
             ViewModel.MinimizeToDesktopRequested -= OnMinimizeToDesktopRequested;
-            ViewModel.CopyToClipboardRequested -= OnCopyToClipboardRequested;
             ViewModel.ShowDataGridResultsRequested -= OnShowDataGridResultsRequested;
         }
 
         private void OnViewModelCloseRequested(object? sender, EventArgs e)
         {
             CloseRequested?.Invoke(this, e);
-        }
-
-        private async void OnCopyToClipboardRequested(object? sender, string text)
-        {
-            await CopyToClipboardAsync(text);
         }
 
         private void OnShowDataGridResultsRequested(

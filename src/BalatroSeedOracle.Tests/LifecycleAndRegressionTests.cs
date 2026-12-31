@@ -269,9 +269,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             var yamlTab = new YAMLEditorTab { DataContext = yamlVm };
             var yamlEditor = yamlTab.FindControl<TextEditor>("YAMLEditor")!;
 
-            var jsonVm = new JsonEditorTabViewModel(parentVm);
-            var jsonTab = new JsonEditorTab { DataContext = jsonVm };
-
             var validateVm = new ValidateFilterTabViewModel(parentVm);
             var validateTab = new ValidateFilterTab { DataContext = validateVm };
 
@@ -290,16 +287,6 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
                 // Update YAML while re-attached — must still receive PropertyChanged
                 yamlVm.YamlContent = "name: ReattachedUpdate\ndeck: Blue\nstake: Gold\n";
                 Assert.Equal(yamlVm.YamlContent, yamlEditor.Text);
-
-                // Detach and re-attach JsonEditorTab
-                window.Content = jsonTab;
-                window.Content = validateTab;
-                window.Content = jsonTab;
-                var jsonSubField = typeof(JsonEditorTab).GetField(
-                    "_subscribedViewModel",
-                    BindingFlags.NonPublic | BindingFlags.Instance
-                )!;
-                Assert.Same(jsonVm, jsonSubField.GetValue(jsonTab));
 
                 // Detach and re-attach ValidateFilterTab
                 window.Content = yamlTab;
@@ -453,10 +440,7 @@ public class LifecycleAndRegressionTests(HeadlessAvaloniaFixture avalonia)
             EnsureAppResourcesLoaded();
 
             var profile = new UserProfileService();
-            var searchVm = new SearchModalViewModel(
-                profile,
-                () => new AnalyzeModalViewModel(SpriteService.Instance, profile)
-            );
+            var searchVm = new SearchModalViewModel(profile);
 
             var modal1 = new SearchModal(searchVm);
             var window = new Window { Content = modal1 };

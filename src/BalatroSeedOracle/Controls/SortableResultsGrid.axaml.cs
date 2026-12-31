@@ -6,9 +6,12 @@ using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.VisualTree;
 using BalatroSeedOracle.Helpers;
 using BalatroSeedOracle.Models;
 using BalatroSeedOracle.ViewModels.Controls;
@@ -35,13 +38,7 @@ public partial class SortableResultsGrid : UserControl
     public SortableResultsGridViewModel ViewModel { get; }
 
     // Events forwarded from ViewModel
-    public event EventHandler<SearchResult>? AddToFavoritesRequested
-    {
-        add => ViewModel.AddToFavoritesRequested += value;
-        remove => ViewModel.AddToFavoritesRequested -= value;
-    }
-
-    public event EventHandler<IEnumerable<SearchResult>>? ExportAllRequested
+    public event EventHandler? ExportAllRequested
     {
         add => ViewModel.ExportAllRequested += value;
         remove => ViewModel.ExportAllRequested -= value;
@@ -147,6 +144,24 @@ public partial class SortableResultsGrid : UserControl
                     ViewModel.SelectedItems.Add(result);
             }
         };
+        grid.DoubleTapped += (_, e) =>
+        {
+            // A row, not a header or the empty space below the rows.
+            if ((e.Source as Visual)?.FindAncestorOfType<DataGridRow>(includeSelf: true)?.DataContext is SearchResult result)
+                ViewModel.Analyze(result);
+        };
+        // The cells are templates, so the grid's own copy has no text to take.
+        grid.AddHandler(
+            KeyDownEvent,
+            (_, e) =>
+            {
+                if (e.Key != Key.C || !e.KeyModifiers.HasFlag(KeyModifiers.Control) || !ViewModel.HasSelection)
+                    return;
+                ViewModel.CopySelectedCommand.Execute(null);
+                e.Handled = true;
+            },
+            RoutingStrategies.Tunnel
+        );
         ViewModel.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(SortableResultsGridViewModel.TallyLabels))

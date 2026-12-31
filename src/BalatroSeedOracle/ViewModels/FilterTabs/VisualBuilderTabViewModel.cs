@@ -2751,49 +2751,12 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         }
 
         /// <summary>
-        /// Transitions to Default state - normal view with all sections visible
-        /// </summary>
-        [RelayCommand]
-        public void EnterDefaultState()
-        {
-            CurrentEditingState = EditingState.Default;
-            IsDragging = false;
-        }
-
-        /// <summary>
         /// Transitions to DragActive state - user is dragging an item
         /// </summary>
         public void EnterDragActiveState()
         {
             CurrentEditingState = EditingState.DragActive;
             IsDragging = true;
-        }
-
-        /// <summary>
-        /// Transitions to ClauseEdit state - expand OR/AND clause to full column
-        /// </summary>
-        [RelayCommand]
-        public void EnterClauseEditState()
-        {
-            CurrentEditingState = EditingState.ClauseEdit;
-        }
-
-        /// <summary>
-        /// Transitions to ScoreEdit state - expand score list to full column
-        /// </summary>
-        [RelayCommand]
-        public void EnterScoreEditState()
-        {
-            CurrentEditingState = EditingState.ScoreEdit;
-        }
-
-        /// <summary>
-        /// Exits any editing state and returns to Default
-        /// </summary>
-        [RelayCommand]
-        public void ExitEditingState()
-        {
-            CurrentEditingState = EditingState.Default;
         }
 
         #endregion
@@ -2910,25 +2873,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 "VisualBuilderTab",
                 $"Rental sticker: {StickerRental} - applied to all items"
             );
-        }
-
-        /// <summary>
-        /// Toggles the Debuffed state (inverted filter logic) on all items in the shelf.
-        /// When enabled, items dropped into MUST zone will have IsInvertedFilter=true (MUST-NOT logic).
-        /// </summary>
-        [RelayCommand]
-        public void ToggleDebuffed()
-        {
-            // Toggle debuffed state on all items in shelf
-            foreach (var group in GroupedItems)
-            {
-                foreach (var item in group.Items)
-                {
-                    item.IsDebuffed = !item.IsDebuffed; // Toggle red X overlay
-                }
-            }
-
-            DebugLogger.Log("VisualBuilderTab", $"Toggled Debuffed state on all shelf items");
         }
 
         /// <summary>

@@ -52,8 +52,8 @@
 
                 <!-- Action Buttons -->
                 <StackPanel Spacing="10" Margin="0,5,0,0">
-                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto" Margin="0">
-                        <!-- Row 0: Copy and Save side-by-side -->
+                    <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto,Auto,Auto" Margin="0">
+                        <!-- Row 0: Copy and Export side-by-side -->
                         <Button Grid.Row="0" Grid.Column="0"
                                 Content="Copy JAML"
                                 Command="{Binding CopyJsonCommand}"
@@ -64,17 +64,27 @@
                                 Margin="0,0,4,8"/>
 
                         <Button Grid.Row="0" Grid.Column="1"
+                                Content="Export to File"
+                                Command="{Binding ExportFilterCommand}"
+                                Classes="btn-blue"
+                                Foreground="{StaticResource White}"
+                                Height="36"
+                                FontSize="13"
+                                Margin="4,0,0,8"/>
+
+                        <!-- Row 1: Save (Full Width) -->
+                        <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
                                 Content="Save Filter"
                                 Command="{Binding SaveCurrentFilterCommand}"
                                 Classes="btn-green"
                                 Foreground="{StaticResource White}"
                                 Height="36"
                                 FontSize="13"
-                                Margin="4,0,0,8"
+                                Margin="0,0,0,8"
                                 IsEnabled="{Binding FilterName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-                        <!-- Row 1: Go to Search (Full Width) -->
-                        <Button Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2"
+                        <!-- Row 2: Go to Search (Full Width) -->
+                        <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
                                 Content="Go to Search"
                                 Command="{Binding GoToSearchCommand}"
                                 Classes="btn-orange"
@@ -85,8 +95,8 @@
                                 Margin="0,0,0,8"
                                 IsEnabled="{Binding FilterName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-                        <!-- Row 2: Finish & Close (Full Width) -->
-                        <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2"
+                        <!-- Row 3: Finish & Close (Full Width) -->
+                        <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
                                 Content="FINISH &amp; CLOSE"
                                 Command="{Binding FinishAndCloseCommand}"
                                 Classes="btn-red"

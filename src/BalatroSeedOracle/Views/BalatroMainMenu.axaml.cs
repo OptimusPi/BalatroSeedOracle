@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -39,6 +40,7 @@ namespace BalatroSeedOracle.Views
 
         private Grid? _mainContent;
         private UserControl? _activeModalContent;
+        private string? _activeModalTitle;
         private TextBlock? _mainTitleText;
         private Popup? _volumePopup;
 
@@ -401,9 +403,6 @@ namespace BalatroSeedOracle.Views
                     );
                 }
 
-                searchContent.ViewModel.CreateShortcutRequested -= OnSearchCreateShortcutRequested;
-                searchContent.ViewModel.CreateShortcutRequested += OnSearchCreateShortcutRequested;
-
                 var modal = new StandardModal("🎰 SEED SEARCH");
                 modal.SetContent(searchContent);
                 modal.BackClicked += (s, e) =>
@@ -447,15 +446,6 @@ namespace BalatroSeedOracle.Views
                     "BalatroMainMenu",
                     $"Failed to show search modal with filter: {ex.Message}"
                 );
-            }
-        }
-
-        private void OnSearchCreateShortcutRequested(object? sender, string cfgPath)
-        {
-            var modalSearchId = ViewModel?.SearchModalViewModel?.CurrentSearchId;
-            if (!string.IsNullOrEmpty(modalSearchId))
-            {
-                ShowSearchDesktopIcon(modalSearchId, cfgPath);
             }
         }
 
@@ -1085,6 +1075,7 @@ namespace BalatroSeedOracle.Views
 
             // Store active content reference
             _activeModalContent = content;
+            _activeModalTitle = title;
 
             // Set initial states BEFORE making visible or adding content
             // Backdrop appears INSTANTLY (no fade) - Balatro style
@@ -1155,6 +1146,36 @@ namespace BalatroSeedOracle.Views
                 },
                 DispatcherPriority.Render
             );
+        }
+
+        /// <summary>
+        /// Open the analyzer on a seed, over whatever is showing; Back returns there.
+        /// </summary>
+        /// <param name="seeds">The list the seed came from, in on-screen order, for Left/Right paging.</param>
+        public void ShowAnalyzerForSeed(string seed, IReadOnlyList<string>? seeds = null)
+        {
+            var analyzeModal = new Modals.AnalyzeModal(ViewModel.CreateAnalyzeModalViewModel());
+            if (seeds is { Count: > 1 })
+                analyzeModal.SetSeedsAndAnalyze(seed, seeds);
+            else
+                analyzeModal.SetSeedAndAnalyze(seed);
+
+            var (behind, behindTitle) = (_activeModalContent, _activeModalTitle);
+            var modal = new StandardModal("ANALYZE");
+            modal.SetContent(analyzeModal);
+            modal.BackClicked += (_, _) =>
+            {
+                if (behind is null)
+                {
+                    HideModalContent();
+                    return;
+                }
+                ShowModalContent(behind, behindTitle, keepBackdrop: true);
+                // A running search went off screen behind the analyzer: catch its grid up.
+                if (FindSearchModalIn(behind)?.ViewModel is { IsMinimized: true } search)
+                    search.ReconnectFromLake();
+            };
+            ShowModalContent(modal, "SEED ANALYZER");
         }
 
         /// <summary>
