@@ -21,7 +21,7 @@ namespace BalatroSeedOracle.Services;
 /// </para>
 /// <para>
 /// Seeds are deduplicated on write: the existing file is indexed when the sink opens, so
-/// re-running the same filter (same id, same lake) never appends a seed twice. Search
+/// re-running the same search (same id, same lake) never appends a seed twice. Search
 /// worker threads call <see cref="OnScored"/>/<see cref="OnSeed"/> concurrently, so all
 /// writes are serialized behind a lock.
 /// </para>

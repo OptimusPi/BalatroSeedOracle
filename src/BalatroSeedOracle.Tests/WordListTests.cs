@@ -105,7 +105,8 @@ public sealed class WordListTests(HeadlessAvaloniaFixture avalonia) : IDisposabl
             vm?.Dispose();
             profile.ClearSearchState();
             File.Delete(list);
-            File.Delete(SeedLakeSink.SeedFilePath(null, name));
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
         }
     }
 }

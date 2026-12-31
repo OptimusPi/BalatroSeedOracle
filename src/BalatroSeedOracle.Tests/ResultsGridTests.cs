@@ -242,7 +242,7 @@ public class ResultsGridTests(HeadlessAvaloniaFixture avalonia)
                 Assert.Single(vm.ResultsToExport()); // nothing more was found than is shown
 
                 typeof(SearchModalViewModel)
-                    .GetField("_currentSearchId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+                    .GetField("_lakeId", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
                     .SetValue(vm, id);
                 vm.ReconnectFromLake();
                 Assert.Equal(5000, vm.SearchResults.Count);

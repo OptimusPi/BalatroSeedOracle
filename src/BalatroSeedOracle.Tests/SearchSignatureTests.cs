@@ -1,0 +1,123 @@
+using BalatroSeedOracle.Models;
+using BalatroSeedOracle.Services;
+using BalatroSeedOracle.ViewModels;
+using Motely;
+using Motely.Enums;
+using Motely.Filters;
+using Xunit;
+
+namespace BalatroSeedOracle.Tests;
+
+/// <summary>Results and progress belong to one search, not to every filter that shares a name.</summary>
+[Collection(HeadlessAvaloniaCollection.Name)]
+public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
+{
+    private static JamlConfig Filter(string name, string joker, string antes = "[1, 2]") =>
+        JamlConfig.FromJaml($"name: {name}\ndeck: Red\nstake: White\nshould:\n  - joker: {joker}\n    antes: {antes}\n");
+
+    private static string Sign(JamlConfig c, MotelyDeck deck = MotelyDeck.Red, MotelyStake stake = MotelyStake.White, int? cutoff = null) =>
+        SearchSignature.Of(c, deck, stake, cutoff);
+
+    [Fact]
+    public void ASignature_ChangesWithWhatIsSearched_AndNotWithTheName()
+    {
+        var first = Sign(Filter("One", "Blueprint"));
+
+        Assert.Equal(first, Sign(Filter("Two", "Blueprint")));
+        Assert.NotEqual(first, Sign(Filter("One", "Brainstorm")));
+        Assert.NotEqual(first, Sign(Filter("One", "Blueprint", "[1, 2, 3]")));
+        Assert.NotEqual(first, Sign(Filter("One", "Blueprint"), deck: MotelyDeck.Ghost));
+        Assert.NotEqual(first, Sign(Filter("One", "Blueprint"), stake: MotelyStake.Gold));
+        Assert.NotEqual(first, Sign(Filter("One", "Blueprint"), cutoff: 3));
+    }
+
+    [Fact]
+    public void AnEditedFilter_DoesNotShowTheSeedsItsOlderVersionFound()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                var vm = new SearchModalViewModel(new UserProfileService());
+
+                Assert.Equal(["ALEEB"], Search("ALEEB", "[1, 2, 3, 4, 5, 6, 7, 8]"));
+                Assert.Equal(["ALEEB", "PIROCKS"], Search("PIROCKS", "[1, 2, 3, 4, 5, 6, 7, 8]")); // the same search: they add up
+                Assert.Equal(["PIROCKS"], Search("PIROCKS", "[1, 2, 3, 4, 5, 6, 7]"));
+
+                vm.Dispose();
+                return 0;
+
+                IEnumerable<string> Search(string seed, string antes)
+                {
+                    File.WriteAllText(path, $"name: {name}\ndeck: Red\nstake: White\nshould:\n  - joker: Any\n    antes: {antes}\n");
+                    var loading = vm.LoadFilterAsync(path);
+                    Pump(() => loading.IsCompleted);
+                    vm.SelectedSearchMode = SearchMode.SingleSeed;
+                    vm.SeedInput = seed;
+                    vm.StartSearchCommand.Execute(null);
+                    Pump(() => !vm.IsSearching);
+                    Assert.False(vm.IsSearching, vm.ConsoleText);
+                    vm.ReconnectFromLake();
+                    return vm.SearchResults.Select(r => r.Seed).Order().ToList();
+                }
+            });
+        }
+        finally
+        {
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+    }
+
+    [Fact]
+    public void SavedProgress_IsOnlyContinuedByTheSameSearch()
+    {
+        var name = "bso-test-" + Guid.NewGuid().ToString("N");
+        var path = Path.Combine(TestDataRoot.NewDir(), "filter.yaml");
+        var text = $"name: {name}\ndeck: Red\nstake: White\nmust:\n  - legendaryJoker: Perkeo\n    antes: [1]\n";
+        File.WriteAllText(path, text);
+        var signature = Sign(JamlConfig.FromJaml(text));
+        var profile = new UserProfileService();
+        try
+        {
+            Assert.Contains("Resuming from batch 42", ConsoleAfterStart(signature));
+            Assert.Contains("Starting fresh", ConsoleAfterStart("0ld0ld00"));
+            Assert.Contains("Starting fresh", ConsoleAfterStart(null)); // saved before signatures were
+        }
+        finally
+        {
+            profile.ClearSearchState();
+            foreach (var lake in Directory.GetFiles("SearchResults", name + "*"))
+                File.Delete(lake);
+        }
+
+        string ConsoleAfterStart(string? saved) =>
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                var vm = new SearchModalViewModel(profile);
+                var loading = vm.LoadFilterAsync(path);
+                Pump(() => loading.IsCompleted);
+                profile.SaveSearchState(new SearchResumeState { ConfigPath = path, Signature = saved, LastCompletedBatch = 42 });
+                vm.SelectedSearchMode = SearchMode.AllSeeds;
+                vm.ContinueFromLast = true;
+                vm.StartSearchCommand.Execute(null);
+                var console = vm.ConsoleText;
+                vm.StopSearchCommand.Execute(null);
+                vm.Dispose();
+                return console;
+            });
+    }
+
+    private static void Pump(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(25);
+        }
+    }
+}

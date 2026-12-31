@@ -43,6 +43,12 @@ namespace BalatroSeedOracle.ViewModels
         private SearchMode _runningMode;
         private string _currentSearchId = string.Empty;
 
+        /// <summary>What the search looks for (see <see cref="Services.SearchSignature"/>).</summary>
+        private string _searchSignature = string.Empty;
+
+        /// <summary>The seed lake of the search: its id and its signature.</summary>
+        private string _lakeId = string.Empty;
+
         // The search owns its own seed lake (Seeds/<filter>.txt). Matches always land on disk
         // (deduped). The UI list is only fed while the modal is on screen — when
         // minimized we stop posting to the UI entirely so the search never floods
@@ -388,11 +394,11 @@ namespace BalatroSeedOracle.ViewModels
         public IReadOnlyList<Models.SearchResult> ResultsToExport()
         {
             var shown = SearchResults.ToList();
-            if (Math.Max(FoundCount, LastKnownResultCount) <= shown.Count || string.IsNullOrWhiteSpace(_currentSearchId))
+            if (Math.Max(FoundCount, LastKnownResultCount) <= shown.Count || string.IsNullOrWhiteSpace(_lakeId))
                 return shown;
 
             _resultSink?.Flush();
-            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _currentSearchId);
+            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _lakeId);
             if (!File.Exists(lakePath))
                 return shown;
 
@@ -619,6 +625,10 @@ namespace BalatroSeedOracle.ViewModels
             {
                 settings = settings.WithDeck(deck);
             }
+            else
+            {
+                deck = LoadedConfig.Deck;
+            }
 
             if (
                 !string.IsNullOrEmpty(StakeSelection)
@@ -628,6 +638,12 @@ namespace BalatroSeedOracle.ViewModels
             {
                 settings = settings.WithStake(stake);
             }
+            else
+            {
+                stake = LoadedConfig.Stake;
+            }
+
+            _searchSignature = Services.SearchSignature.Of(LoadedConfig, deck, stake, engineCutoff);
 
             var threads = SelectedSearchMode switch
             {
@@ -658,6 +674,8 @@ namespace BalatroSeedOracle.ViewModels
                             CurrentFilterPath,
                             StringComparison.OrdinalIgnoreCase
                         )
+                        // Batches an earlier version of the filter passed over may match this one.
+                        && state.Signature == _searchSignature
                     )
                     {
                         settings = settings.WithStartBatchIndex((long)state.LastCompletedBatch);
@@ -665,7 +683,7 @@ namespace BalatroSeedOracle.ViewModels
                     }
                     else
                     {
-                        AddConsoleMessage("No saved progress for this filter — starting fresh.");
+                        AddConsoleMessage("No saved progress for this filter, deck, stake and score. Starting fresh.");
                     }
                 }
                 else
@@ -736,10 +754,12 @@ namespace BalatroSeedOracle.ViewModels
                     ?? "search"
             );
 
-            // Open the per-filter seed lake. This is the source of truth: every
+            // Open the search's seed lake. This is the source of truth: every
             // match hits disk (deduped) regardless of whether the UI is visible.
+            // An edited filter, or another deck, stake or cutoff, has a lake of its own.
+            _lakeId = $"{_currentSearchId}-{_searchSignature}";
             _resultSink?.Dispose();
-            _resultSink = new Services.SeedLakeSink(null, _currentSearchId);
+            _resultSink = new Services.SeedLakeSink(null, _lakeId);
 
             _searchCts = new CancellationTokenSource();
             _search = settings.Start(_searchCts.Token);
@@ -949,12 +969,12 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         private int? FillLiveGridFromLake()
         {
-            if (string.IsNullOrWhiteSpace(_currentSearchId))
+            if (string.IsNullOrWhiteSpace(_lakeId))
                 return null;
 
             // Make sure everything found so far is on disk, then read it back.
             _resultSink?.Flush();
-            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _currentSearchId);
+            var lakePath = Services.SeedLakeSink.SeedFilePath(null, _lakeId);
             if (!File.Exists(lakePath))
                 return null;
 
@@ -1415,6 +1435,7 @@ namespace BalatroSeedOracle.ViewModels
                 new Models.SearchResumeState
                 {
                     ConfigPath = CurrentFilterPath,
+                    Signature = _searchSignature,
                     LastCompletedBatch = (ulong)Math.Max(0, resumeBatch),
                     EndBatch = ulong.MaxValue,
                     BatchSize = 3,

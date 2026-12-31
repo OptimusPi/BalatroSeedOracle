@@ -153,6 +153,11 @@ namespace BalatroSeedOracle.Models
         public string? ConfigPath { get; set; }
 
         /// <summary>
+        /// What the search looked for; progress only holds for the same search
+        /// </summary>
+        public string? Signature { get; set; }
+
+        /// <summary>
         /// The last completed batch index
         /// </summary>
         public ulong LastCompletedBatch { get; set; }
