@@ -63,11 +63,11 @@ public static class JamlConfigText
         return JamlConfigLoader.ToYaml(root.ToJsonString());
     }
 
-    private static JsonArray ClauseArray(IEnumerable<IMotelyClause> clauses) =>
+    private static JsonArray ClauseArray(IEnumerable<MotelyClause> clauses) =>
         new(clauses.Select(clause => (JsonNode)ClauseNode(clause)).ToArray());
 
     /// <summary>One clause item in the engine's shape (see the class remarks).</summary>
-    private static JsonObject ClauseNode(IMotelyClause clause)
+    private static JsonObject ClauseNode(MotelyClause clause)
     {
         var type = clause.GetType();
         var key = ClauseKeyFor(type)
@@ -162,7 +162,7 @@ public static class JamlConfigText
     private static JsonNode WalkValue(object value) =>
         value switch
         {
-            IMotelyClause clause => ClauseNode(clause),
+            MotelyClause clause => ClauseNode(clause),
             Enum e => EnumName(e),
             string s => s,
             bool b => b,

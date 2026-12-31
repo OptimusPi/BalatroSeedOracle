@@ -314,7 +314,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         }
 
         private FilterItem CreateFilterItemFromClause(
-            IMotelyClause clause,
+            MotelyClause clause,
             FilterItemStatus status,
             string category,
             SpriteService spriteService

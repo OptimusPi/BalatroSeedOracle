@@ -51,7 +51,7 @@ public static class FilterCheck
         Scan(config.MustNot, "mustNot");
         return warnings;
 
-        void Scan(IEnumerable<IMotelyClause> clauses, string section)
+        void Scan(IEnumerable<MotelyClause> clauses, string section)
         {
             foreach (var clause in clauses)
             {

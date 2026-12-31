@@ -242,7 +242,7 @@ public static class FilterVocabulary
                 || candidate.IsPrimitive
                 || candidate.IsEnum
                 || ClauseTypes.Contains(candidate)
-                || typeof(IMotelyClause).IsAssignableFrom(candidate))
+                || typeof(MotelyClause).IsAssignableFrom(candidate))
                 continue;
             yield return candidate;
         }

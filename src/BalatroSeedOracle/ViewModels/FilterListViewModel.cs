@@ -400,7 +400,7 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         private void LoadItemsFromConfig(
-            List<IMotelyClause> items,
+            List<MotelyClause> items,
             ObservableCollection<FilterItemViewModel> collection,
             SpriteService? spriteService
         )
@@ -502,7 +502,7 @@ namespace BalatroSeedOracle.ViewModels
                 FilterItems.Clear();
 
                 // Get the items list for the selected tab
-                List<IMotelyClause>? items = tabType switch
+                List<MotelyClause>? items = tabType switch
                 {
                     "must_have" => config.Must,
                     "should_have" => config.Should,
