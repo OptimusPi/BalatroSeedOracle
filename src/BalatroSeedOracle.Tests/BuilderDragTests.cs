@@ -229,6 +229,16 @@ public sealed class BuilderDragTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void NoTwoCardsOnTheShelf_AreTheSameFavorite() =>
+        WithDesigner(Two, d =>
+        {
+            var c = d.Cards;
+            var all = new[] { c.AllJokers, c.AllVouchers, c.AllTarots, c.AllPlanets, c.AllSpectrals, c.AllTags, c.AllBosses, c.AllWildcards, c.AllStandardCards }.SelectMany(g => g).ToList();
+            Assert.True(all.Count > 500, $"{all.Count} cards");
+            Assert.Empty(all.GroupBy(i => i.ItemKey, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key));
+        });
+
+    [Fact]
     public void BannedCards_GoToMustOnly_AndShareOneGroup() =>
         WithDesigner(Two, d =>
         {

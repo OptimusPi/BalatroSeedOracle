@@ -75,7 +75,7 @@ public class FavoritesService
             return;
         lock (_sync)
         {
-            EnsureLoaded();
+            ReadAgain();
             if (!_favorites.Add(itemKey))
                 return;
             _ordered.Add(itemKey);
@@ -89,12 +89,20 @@ public class FavoritesService
             return;
         lock (_sync)
         {
-            EnsureLoaded();
+            ReadAgain();
             if (!_favorites.Remove(itemKey))
                 return;
             _ordered.RemoveAll(k => string.Equals(k, itemKey, StringComparison.OrdinalIgnoreCase));
             Save();
         }
+    }
+
+    /// <summary>Before a change: the app can be open twice, and the other copy's favorites stay too.</summary>
+    private void ReadAgain()
+    {
+        if (System.IO.File.Exists(_filePath) && !_fileWasUnreadable)
+            _loaded = false;
+        EnsureLoaded();
     }
 
     private void EnsureLoaded()

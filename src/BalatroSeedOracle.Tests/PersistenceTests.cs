@@ -115,6 +115,60 @@ public class UserProfileServiceTests
     }
 
     [Fact]
+    public void A_profile_with_a_wrong_value_is_replaced_whole_and_kept_beside()
+    {
+        var path = WriteProfile("""{ "authorName": "Nat", "musicVolume": "loud" }""");
+        new UserProfileService(path).SetAuthorName("Again");
+
+        var reloaded = new UserProfileService(path);
+        Assert.Equal("Again", reloaded.GetAuthorName());
+        Assert.Contains("loud", File.ReadAllText(Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!, "*.bak"))));
+    }
+
+    private static SearchResumeState Stopped(string filter, ulong batch) =>
+        new() { ConfigPath = filter, Signature = "1", LastCompletedBatch = batch };
+
+    [Fact]
+    public void The_app_open_twice_keeps_what_each_saved()
+    {
+        var path = WriteProfile(ExistingProfile);
+        var first = new UserProfileService(path);
+        var second = new UserProfileService(path);
+
+        first.SaveSearchState(Stopped("a.yaml", 7));
+        first.GetProfile().MusicVolume = 0.25f;
+        first.SaveProfile();
+        second.SetAuthorName("Second");
+        second.FlushProfile(); // as when it closes
+
+        var reloaded = new UserProfileService(path);
+        Assert.Equal("Second", reloaded.GetAuthorName());
+        Assert.Equal(0.25f, reloaded.GetProfile().MusicVolume);
+        Assert.Equal(7ul, reloaded.GetSearchState()?.LastCompletedBatch);
+    }
+
+    [Fact]
+    public void Searches_stopped_in_two_windows_are_both_remembered()
+    {
+        var path = WriteProfile(ExistingProfile);
+        var first = new UserProfileService(path);
+        var second = new UserProfileService(path);
+
+        first.SaveSearchState(Stopped("a.yaml", 7));
+        second.SaveSearchState(Stopped("b.yaml", 8));
+        first.SaveSearchState(Stopped("a.yaml", 9));
+
+        var reloaded = new UserProfileService(path);
+        Assert.Equal(9ul, Assert.Single(reloaded.GetSearchStates("a.yaml")).LastCompletedBatch);
+        Assert.Equal(8ul, Assert.Single(reloaded.GetSearchStates("b.yaml")).LastCompletedBatch);
+
+        second.ClearSearchState("b.yaml", "1");
+        reloaded = new UserProfileService(path);
+        Assert.Single(reloaded.GetSearchStates("a.yaml"));
+        Assert.Empty(reloaded.GetSearchStates("b.yaml"));
+    }
+
+    [Fact]
     public void Cleared_search_state_is_removed_from_the_file()
     {
         var path = WriteProfile(ExistingProfile);
@@ -145,6 +199,21 @@ public class UserProfileServiceTests
 
 public class FavoritesServiceTests
 {
+    [Fact]
+    public void The_app_open_twice_keeps_the_favorites_of_both()
+    {
+        var path = WriteFavorites(ExistingFavorites);
+        var first = new FavoritesService(path);
+        var second = new FavoritesService(path);
+        Assert.Equal(first.FavoriteItems, second.FavoriteItems); // both have read it
+
+        first.Add("Joker_Baron");
+        second.Add("Joker_Blueprint");
+        first.Remove("Jokers:Perkeo#10");
+
+        Assert.Equal(["Tags:NegativeTag#11", "Joker_Baron", "Joker_Blueprint"], new FavoritesService(path).FavoriteItems);
+    }
+
     // Same shape as a real favorites.json (PascalCase, legacy keys, CommonSets, computed HasZoneInfo).
     private const string ExistingFavorites = """
         {
