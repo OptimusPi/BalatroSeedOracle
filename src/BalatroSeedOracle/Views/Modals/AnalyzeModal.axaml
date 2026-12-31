@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              xmlns:components="using:BalatroSeedOracle.Components"
              xmlns:vm="using:BalatroSeedOracle.ViewModels"
@@ -415,7 +416,7 @@
                                                            Text="{Binding Where}"
                                                            FontSize="18"
                                                            Foreground="{StaticResource White}"
-                                                           TextTrimming="CharacterEllipsis"
+                                                           TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                                            VerticalAlignment="Center"/>
                                                 <TextBlock Grid.Column="2"
                                                            Text="{Binding Item}"

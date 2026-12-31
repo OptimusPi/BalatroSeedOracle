@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:AvaloniaEdit="clr-namespace:AvaloniaEdit;assembly=AvaloniaEdit"
              xmlns:vm="using:BalatroSeedOracle.ViewModels.FilterTabs"
              xmlns:components="using:BalatroSeedOracle.Components"
@@ -42,7 +43,7 @@
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="{Binding FilterFileName}"
-                                    Foreground="{StaticResource EditorTextGrey}"
+                                    Foreground="{StaticResource VeryLightGrey}"
                                     FontFamily="{StaticResource BalatroFont}"
                                     FontSize="18"
                                     VerticalAlignment="Center"/>
@@ -111,7 +112,7 @@
                 <Grid RowDefinitions="Auto,*">
                     <TextBlock Grid.Row="0" 
                                Text="PREVIEW" 
-                               Foreground="{StaticResource EditorTextGrey}"
+                               Foreground="{StaticResource VeryLightGrey}"
                                FontSize="18"
                                Margin="8,4"
                                HorizontalAlignment="Center"
@@ -183,7 +184,7 @@
                                Foreground="{StaticResource Red}"
                                FontSize="18"
                                Margin="16,0"
-                               TextTrimming="CharacterEllipsis"
+                               TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                VerticalAlignment="Center"
                                IsVisible="{Binding HasError}"/>
                 </Grid>

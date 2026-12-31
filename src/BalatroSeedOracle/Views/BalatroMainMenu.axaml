@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:controls="using:BalatroSeedOracle.Controls"
@@ -146,7 +147,7 @@
                                                        FontFamily="{StaticResource BalatroFont}"
                                                        FontSize="16"
                                                        Foreground="{StaticResource White}"
-                                                       TextTrimming="CharacterEllipsis"
+                                                       TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                                        MaxWidth="150"/>
                                         </StackPanel>
                                         <ProgressBar Minimum="0" Maximum="100"
@@ -156,11 +157,11 @@
                                         <StackPanel Orientation="Horizontal" Spacing="8">
                                             <TextBlock Text="{Binding ProgressText}"
                                                        FontFamily="{StaticResource BalatroFont}"
-                                                       FontSize="13"
+                                                       FontSize="14"
                                                        Foreground="{StaticResource VeryLightGrey}"/>
                                             <TextBlock Text="{Binding ResultsText}"
                                                        FontFamily="{StaticResource BalatroFont}"
-                                                       FontSize="13"
+                                                       FontSize="14"
                                                        Foreground="{StaticResource Gold}"/>
                                         </StackPanel>
                                     </StackPanel>

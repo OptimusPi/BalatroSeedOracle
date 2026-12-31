@@ -39,7 +39,7 @@
         <Style Selector="TextBlock.stat-label">
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}"/>
             <Setter Property="FontSize" Value="18"/>
-            <Setter Property="Foreground" Value="{StaticResource MediumGrey}"/>
+            <Setter Property="Foreground" Value="{StaticResource VeryLightGrey}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,0,2"/>
         </Style>

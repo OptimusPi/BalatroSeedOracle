@@ -22,7 +22,7 @@
                                Foreground="{StaticResource Gold}"/>
                     <TextBlock Text="{Binding StatsText}" 
                                FontSize="18"
-                               Foreground="{StaticResource LightGrey}"
+                               Foreground="{StaticResource VeryLightGrey}"
                                VerticalAlignment="Center"
                                Margin="0,2,0,0"/>
                     <TextBlock Text="{Binding SelectedCountText}" 

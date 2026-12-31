@@ -60,7 +60,7 @@
     <Grid VerticalAlignment="Stretch" ClipToBounds="False">
         <Grid Margin="16,0,16,16" VerticalAlignment="Stretch" ClipToBounds="False">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="135"/>   <!-- Left: Category Buttons -->
+                <ColumnDefinition Width="150"/>   <!-- Left: Category Buttons -->
                 <ColumnDefinition Width="1.1*"/>  <!-- Center: Grouped Items (balanced spacing) -->
                 <ColumnDefinition Width="1.1*"/>  <!-- Right: Drop Zones (balanced spacing) -->
             </Grid.ColumnDefinitions>
@@ -276,8 +276,8 @@
                                  Background="Transparent"
                                  BorderThickness="0"
                                  FontFamily="{StaticResource BalatroFont}"
-                                 FontSize="12"
-                                 Foreground="{StaticResource LightGrey}"/>
+                                 FontSize="14"
+                                 Foreground="{StaticResource VeryLightGrey}"/>
                     </Border>
                 </Grid>
 
@@ -657,7 +657,7 @@
                                     Padding="8,4">
                                 <TextBlock Text="{Binding UnifiedOperator.OperatorType}"
                                            FontFamily="{StaticResource BalatroFont}"
-                                           FontSize="12"
+                                           FontSize="14"
                                           
                                            Foreground="{StaticResource White}"
                                            HorizontalAlignment="Center"
@@ -691,7 +691,7 @@
                                                     <Button Content="✕"
                                                             Width="18" Height="18"
                                                             Padding="0"
-                                                            FontSize="11"
+                                                            FontSize="14"
                                                             HorizontalAlignment="Right"
                                                             VerticalAlignment="Top"
                                                             ZIndex="200"

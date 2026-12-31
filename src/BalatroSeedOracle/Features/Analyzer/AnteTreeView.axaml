@@ -38,7 +38,7 @@
                                 <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                                     <TextBlock Text="BOSS:"
                                                FontSize="18"
-                                               Foreground="{StaticResource LightGrey}"/>
+                                               Foreground="{StaticResource VeryLightGrey}"/>
                                     <TextBlock Text="{Binding BossName}"
                                                FontSize="18"
                                                Foreground="{StaticResource White}"
@@ -49,7 +49,7 @@
                                 <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                                     <TextBlock Text="VOUCHER:"
                                                FontSize="18"
-                                               Foreground="{StaticResource LightGrey}"/>
+                                               Foreground="{StaticResource VeryLightGrey}"/>
                                     <TextBlock Text="{Binding VoucherName}"
                                                FontSize="18"
                                                Foreground="{StaticResource White}"/>

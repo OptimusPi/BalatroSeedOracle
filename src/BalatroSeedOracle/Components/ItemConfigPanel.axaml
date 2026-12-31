@@ -28,7 +28,7 @@
                             Command="{Binding CloseCommand}"
                             Background="Transparent"
                             BorderThickness="0"
-                            Foreground="{StaticResource LightGrey}"
+                            Foreground="{StaticResource VeryLightGrey}"
                             Width="32"
                             Height="32"
                             Padding="0"
@@ -223,14 +223,14 @@
                             Command="{Binding CancelCommand}"
                             Classes="btn-cancel"
                             Height="32"
-                            FontSize="12"
+                            FontSize="14"
                             Width="100"/>
                     <Button Grid.Column="2"
                             Content="Apply"
                             Command="{Binding ApplyCommand}"
                             Classes="btn-blue"
                             Height="32"
-                            FontSize="12"
+                            FontSize="14"
                             Width="100"/>
                 </Grid>
             </Border>

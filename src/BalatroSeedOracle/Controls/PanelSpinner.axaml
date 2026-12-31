@@ -1,5 +1,6 @@
 ﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:helpers="using:BalatroSeedOracle.Helpers"
              xmlns:controls="using:BalatroSeedOracle.Controls"
              x:Class="BalatroSeedOracle.Controls.PanelSpinner"
              x:DataType="controls:PanelSpinner">
@@ -72,7 +73,7 @@
             <Setter Property="Foreground" Value="{StaticResource White}"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,6,0,2"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="TextTrimming" Value="{x:Static helpers:PixelText.Ellipsis}"/>
         </Style>
         
         <!-- Description text style -->
@@ -83,7 +84,7 @@
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="TextWrapping" Value="Wrap"/>
-            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+            <Setter Property="TextTrimming" Value="{x:Static helpers:PixelText.Ellipsis}"/>
             <Setter Property="MaxLines" Value="3"/>
             <Setter Property="Margin" Value="12,4,12,6"/>
             <Setter Property="LineHeight" Value="17"/>
@@ -111,7 +112,7 @@
         
         <!-- Inactive dot -->
         <Style Selector="TextBlock.position-dot:not(.active)">
-            <Setter Property="Foreground" Value="{StaticResource MediumGrey}"/>
+            <Setter Property="Foreground" Value="{StaticResource LightGrey}"/>
         </Style>
         
         <!-- Compact dots for many items -->
@@ -186,7 +187,7 @@
                     <TextBlock Name="DescriptionText"
                                Classes="panel-description"
                                VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
+                               TextTrimming="{x:Static helpers:PixelText.Ellipsis}"
                                MaxLines="3"/>
                 </Border>
                 

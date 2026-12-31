@@ -447,6 +447,11 @@
             <Setter Property="SelectionBrush" Value="{StaticResource Blue}" />
             <Setter Property="CaretBrush" Value="{StaticResource White}" />
         </Style>
+        <!-- The theme fades hints to half strength, too faint on the dark panels. A template's own
+             values beat a plain style, so this one needs the condition. -->
+        <Style Selector="TextBox:not(:disabled) /template/ TextBlock#PART_Placeholder">
+            <Setter Property="Opacity" Value="0.75" />
+        </Style>
         <!-- Single-line boxes get no internal scrollbars: sub-pixel text overflow
              otherwise summons the 12px red scrollbar pill inside the box, which
              reads as a giant second caret next to the real one. -->
@@ -468,7 +473,7 @@
             <Setter Property="FontSize" Value="18" />
         </Style>
 
-        <Style Selector="CheckBox /template/ Border#NormalRectangle">
+        <Style Selector="CheckBox:not(:disabled) /template/ Border#NormalRectangle">
             <Setter Property="Background" Value="{StaticResource DarkBackground}" />
             <Setter Property="BorderBrush" Value="{StaticResource ModalBorder}" />
             <Setter Property="BorderThickness" Value="2" />
@@ -1037,7 +1042,7 @@
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="FontFamily" Value="{StaticResource BalatroFont}" />
-            <Setter Property="Foreground" Value="{StaticResource LightGrey}" />
+            <Setter Property="Foreground" Value="{StaticResource VeryLightGrey}" />
             <Setter Property="Focusable" Value="False" />
             <Setter Property="Cursor" Value="Hand" />
         </Style>
