@@ -106,9 +106,9 @@
                     <StackPanel Spacing="2" IsVisible="{Binding HasStickers}">
                         <TextBlock Text="Stickers" Classes="setting"/>
                         <WrapPanel>
-                            <CheckBox Content="Eternal" IsChecked="{Binding IsEternal}" Margin="0,0,12,0"/>
-                            <CheckBox Content="Perishable" IsChecked="{Binding IsPerishable}" Margin="0,0,12,0"/>
-                            <CheckBox Content="Rental" IsChecked="{Binding IsRental}"/>
+                            <CheckBox Content="Eternal" ToolTip.Tip="Black Stake or higher" IsChecked="{Binding IsEternal}" Margin="0,0,12,0"/>
+                            <CheckBox Content="Perishable" ToolTip.Tip="Orange Stake or higher" IsChecked="{Binding IsPerishable}" Margin="0,0,12,0"/>
+                            <CheckBox Content="Rental" ToolTip.Tip="Gold Stake" IsChecked="{Binding IsRental}"/>
                         </WrapPanel>
                     </StackPanel>
 

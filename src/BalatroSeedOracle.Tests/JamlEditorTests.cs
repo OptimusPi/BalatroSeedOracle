@@ -407,6 +407,38 @@ public class JamlConfigTextTests
         var warnings = FilterCheck.Warnings(config);
         Assert.Single(warnings);
         Assert.Contains("TheEye", warnings[0]);
+        Assert.DoesNotContain("the filter can never match", warnings[0]); // Blueprint still can
+    }
+
+    [Theory]
+    [InlineData("White", "joker: Blueprint", "Eternal", "Black Stake or higher")]
+    [InlineData("Purple", "rareJoker: Blueprint", "Perishable", "Orange Stake or higher")]
+    [InlineData("Orange", "joker: Blueprint", "Rental", "Gold Stake")]
+    [InlineData("Gold", "joker: Ramen", "Eternal", "Ramen can't be Eternal")]
+    [InlineData("Gold", "joker: Blueprint", "Eternal, Perishable", "never both")]
+    [InlineData("Black", "joker: Blueprint", "Eternal", null)]
+    [InlineData("Orange", "joker: Ramen", "Perishable", null)]
+    [InlineData("Gold", "joker: [Ramen, Blueprint]", "Eternal, Rental", null)]
+    public void Warnings_CatchAStickerThatNeverComes(string stake, string clause, string stickers, string? reason)
+    {
+        var text = $"name: t\nstake: {stake}\nmust:\n  - {clause}\n    stickers: [{stickers}]\n";
+        var found = JamlLanguage.Diagnose(text);
+        if (reason is null)
+        {
+            Assert.Empty(found);
+            return;
+        }
+        var warning = Assert.Single(found);
+        Assert.Contains(reason, warning.Message);
+        Assert.Contains("the filter can never match", warning.Message);
+        Assert.Equal(5, warning.Line);
+    }
+
+    [Fact]
+    public void Warnings_CatchANegativePlayingCard()
+    {
+        var warning = Assert.Single(JamlLanguage.Diagnose("name: t\nshould:\n  - standardCard: Any\n    edition: Negative\n"));
+        Assert.Contains("a playing card is never Negative; this clause never counts", warning.Message);
     }
 
     private static string ShippedYamlFiltersDir()

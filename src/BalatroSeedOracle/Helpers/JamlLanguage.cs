@@ -427,7 +427,7 @@ public static class JamlLanguage
     /// </summary>
     private static JamlDiagnostic PlaceWarning(string warning, string[] lines)
     {
-        var match = Regex.Match(warning, @"^(?<section>must|should|mustNot) boss (?<name>\w+):");
+        var match = Regex.Match(warning, @"^(?<section>must|should|mustNot) (boss|sticker|edition) (?<name>\w+):");
         if (match.Success)
         {
             var (from, to) = SectionRange(lines, match.Groups["section"].Value);

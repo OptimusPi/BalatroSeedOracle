@@ -1690,13 +1690,6 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 Decorate(card);
         }
 
-        /// <summary>Jokers that end or sell themselves: the game never makes them Eternal.</summary>
-        private static readonly HashSet<string> NeverEternal = new(StringComparer.OrdinalIgnoreCase)
-        {
-            "Cavendish", "DietCola", "GrosMichel", "IceCream", "InvisibleJoker", "Luchador",
-            "MrBones", "Popcorn", "Ramen", "Seltzer", "TurtleBean",
-        };
-
         /// <summary>
         /// Give a card on the shelf the edition, stickers and seal the buttons are set to. What the
         /// card shows there is what it has when it is dropped; cards in the filter are left alone.
@@ -1715,7 +1708,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                 {
                     if (StickerPerishable)
                         stickers.Add("perishable");
-                    else if (StickerEternal && !NeverEternal.Contains(card.Name))
+                    else if (StickerEternal && FilterCheck.CanBeEternal(card.Name))
                         stickers.Add("eternal");
                     if (StickerRental)
                         stickers.Add("rental");
