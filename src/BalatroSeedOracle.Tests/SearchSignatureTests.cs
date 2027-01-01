@@ -149,6 +149,53 @@ public sealed class SearchSignatureTests(HeadlessAvaloniaFixture avalonia)
     }
 
     [Fact]
+    public void ClearedBeforeTheCountCaughtUp_TheCountIsNotShort()
+    {
+        const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        var id = "bso-test-" + Guid.NewGuid().ToString("N");
+        Directory.CreateDirectory("SearchResults");
+        var lake = SeedLakeSink.SeedFilePath(null, id);
+        File.WriteAllLines(lake, ["SEED1,1", "SEED2,2", "SEED3,3"]);
+        try
+        {
+            avalonia.Run(() =>
+            {
+                LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
+                using var vm = new SearchModalViewModel(new UserProfileService());
+                typeof(SearchModalViewModel).GetField("_lakeId", hidden)!.SetValue(vm, id);
+                vm.ReconnectFromLake();
+                // Results reach the screen before the engine reports how many it has.
+                Assert.Equal(3, vm.FoundCount);
+
+                vm.ClearResultsCommand.Execute(null);
+                Progress(3);
+                Assert.Equal(0, vm.FoundCount);
+                Assert.Empty(vm.ResultsToExport());
+
+                File.AppendAllLines(lake, ["SEED4,1"]);
+                Progress(4);
+                Assert.Equal(1, vm.FoundCount);
+                vm.ReconnectFromLake();
+                Assert.Equal(["SEED4"], vm.SearchResults.Select(r => r.Seed));
+                Assert.Equal(["SEED4"], vm.ResultsToExport().Select(r => r.Seed));
+
+                Thread.Sleep(150);
+                vm.StartSearchCommand.Execute(null); // no filter: only a line, which brings the console up to date
+                Assert.DoesNotContain("Found 3 new seeds", vm.ConsoleText);
+                return 0;
+
+                void Progress(long found) =>
+                    typeof(SearchModalViewModel).GetMethod("OnProgressUpdated", hidden)!
+                        .Invoke(vm, [new MotelyProgress { MatchingSeeds = found, SeedsSearched = 1000 }]);
+            });
+        }
+        finally
+        {
+            File.Delete(lake);
+        }
+    }
+
+    [Fact]
     public void ClearedResults_StayCleared_WhileTheSearchGoesOn()
     {
         const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
