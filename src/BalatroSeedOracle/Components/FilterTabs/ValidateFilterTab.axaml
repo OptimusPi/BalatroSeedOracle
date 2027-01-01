@@ -9,7 +9,7 @@
         <StackPanel Spacing="10" MaxWidth="500" HorizontalAlignment="Center">
             
             <!-- Header -->
-            <TextBlock Text="Finish"
+            <TextBlock Text="Validate Filter"
                        FontSize="18"
                        FontFamily="{StaticResource BalatroFont}"
                        Foreground="{StaticResource Gold}"

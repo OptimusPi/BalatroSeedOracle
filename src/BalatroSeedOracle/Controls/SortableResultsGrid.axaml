@@ -46,28 +46,40 @@
                             Classes="btn-blue"
                             Padding="8,4"
                             IsEnabled="{Binding HasSelection}">
-                        <PathIcon Data="{StaticResource ContentCopyIconData}" Width="14" Height="14"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource ContentCopyIconData}" Width="14" Height="14"/>
+                            <TextBlock Text="Copy" FontSize="18" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
                     <Button Command="{Binding AnalyzeSelectedCommand}"
                             ToolTip.Tip="Analyze the selected seed (or double-click it)"
                             AutomationProperties.Name="Analyze selected seed"
                             Classes="btn-orange"
                             Padding="8,4">
-                        <PathIcon Data="{StaticResource MagnifyIconData}" Width="14" Height="14"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource MagnifyIconData}" Width="14" Height="14"/>
+                            <TextBlock Text="Analyze" FontSize="18" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
                     <Button Command="{Binding PopOutCommand}"
                             ToolTip.Tip="Open in new window"
                             AutomationProperties.Name="Open in new window"
                             Classes="btn-blue"
                             Padding="8,4">
-                        <PathIcon Data="{StaticResource OpenInNewIconData}" Width="14" Height="14"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource OpenInNewIconData}" Width="14" Height="14"/>
+                            <TextBlock Text="New window" FontSize="18" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
                     <Button Command="{Binding ExportAllCommand}"
                             ToolTip.Tip="Export every seed found, with its scores"
                             AutomationProperties.Name="Export all results"
                             Classes="btn-green"
                             Padding="8,4">
-                        <PathIcon Data="{StaticResource FileExportIconData}" Width="14" Height="14"/>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource FileExportIconData}" Width="14" Height="14"/>
+                            <TextBlock Text="Export" FontSize="18" VerticalAlignment="Center"/>
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
