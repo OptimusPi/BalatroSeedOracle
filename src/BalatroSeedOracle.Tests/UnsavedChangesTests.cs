@@ -149,6 +149,25 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void EveryFiltersStoppedSearch_IsRemembered()
+    {
+        var dir = TestDataRoot.NewDir();
+        var paths = new[] { "one.yaml", "two.yaml" }.Select(n => Path.Combine(dir, n)).ToArray();
+        avalonia.Run(() =>
+        {
+            var profile = new UserProfileService();
+            foreach (var path in paths)
+                profile.SaveSearchState(new SearchResumeState { ConfigPath = path, LastActiveTime = DateTime.UtcNow });
+            var stopped = profile.GetStoppedSearches().Select(s => s.ConfigPath).ToList();
+            foreach (var path in paths)
+                profile.ClearSearchState(path, null);
+            Assert.Contains(paths[0], stopped);
+            Assert.Contains(paths[1], stopped);
+            return true;
+        });
+    }
+
+    [Fact]
     public void AnEmptiedDescription_LeavesTheFile() =>
         Opened(Text.Replace("author:", "description: Old\nauthor:"), (designer, _) =>
         {

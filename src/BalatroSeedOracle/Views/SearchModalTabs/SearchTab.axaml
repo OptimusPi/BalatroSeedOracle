@@ -6,6 +6,9 @@
              x:DataType="vm:SearchModalViewModel">
 
     <UserControl.Styles>
+        <Style Selector="StackPanel.stats.idle">
+            <Setter Property="Opacity" Value="0.35"/>
+        </Style>
 
         <!-- Terminal style for console -->
         <Style Selector="TextBox.terminal">
@@ -376,7 +379,7 @@
             <Border Grid.Column="2"
                     Classes="modal-content-box"
                     Margin="6,0,0,0">
-                <StackPanel Spacing="0">
+                <StackPanel Spacing="0" Classes="stats" Classes.idle="{Binding NothingToReport}">
                     <TextBlock Text="Search Progress"
                                FontFamily="{StaticResource BalatroFont}"
                                FontSize="18"

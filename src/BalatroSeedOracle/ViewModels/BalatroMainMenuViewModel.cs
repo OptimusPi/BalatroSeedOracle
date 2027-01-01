@@ -483,6 +483,14 @@ namespace BalatroSeedOracle.ViewModels
         {
             try
             {
+                // The search stopped last is seen to below; these are the other filters', a few.
+                var latest = _userProfileService.GetSearchState()?.ConfigPath;
+                var others = _userProfileService.GetStoppedSearches()
+                    .Where(s => s.ConfigPath != latest && File.Exists(s.ConfigPath))
+                    .Take(4);
+                foreach (var other in others)
+                    showIconCallback(Guid.NewGuid().ToString(), other.ConfigPath);
+
                 if (_userProfileService.GetSearchState() is { } resumeState)
                 {
                     // User will close searches they don't want - no need for auto-cleanup!

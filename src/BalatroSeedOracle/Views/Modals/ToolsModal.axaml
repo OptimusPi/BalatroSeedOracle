@@ -95,20 +95,6 @@
             </Button>
 
             <!-- Web App – BSO in WebView (use web app instead of re-creating) -->
-            <Button Command="{Binding OpenWebAppCommand}"
-                   Classes="btn-blue"
-                   MinWidth="250"
-                   MinHeight="60"
-                   HorizontalAlignment="Center">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <PathIcon Data="{StaticResource ApplicationIconData}" Width="20" Height="20" VerticalAlignment="Center"/>
-                    <TextBlock Text="Web App"
-                               FontSize="18"
-                               FontFamily="{StaticResource BalatroFont}"
-                               IsHitTestVisible="False"
-                               VerticalAlignment="Center"/>
-                </StackPanel>
-            </Button>
 
             <!-- Audio Visualizer Settings Button -->
             <Button Command="{Binding ShowAudioVisualizerSettingsCommand}"

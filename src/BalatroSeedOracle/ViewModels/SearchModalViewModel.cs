@@ -279,12 +279,16 @@ namespace BalatroSeedOracle.ViewModels
 
         public bool HasFound => FoundCount > 0;
 
+        public bool NothingToReport => !IsSearching && LatestProgress is null;
+
         public SearchModalViewModel(UserProfileService userProfileService)
         {
             PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(FoundCount))
                     OnPropertyChanged(nameof(HasFound));
+                if (e.PropertyName is nameof(IsSearching) or nameof(LatestProgress) or nameof(FoundCount))
+                    OnPropertyChanged(nameof(NothingToReport));
             };
             _userProfileService = userProfileService;
 

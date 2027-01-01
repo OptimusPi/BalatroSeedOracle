@@ -24,6 +24,9 @@ namespace BalatroSeedOracle.ViewModels
         }
 
         [RelayCommand]
+        private void OpenTools() => App.GetService<Views.BalatroMainMenu>()?.ShowToolsModal();
+
+        [RelayCommand]
         private void OpenCredits()
         {
             App.GetService<Views.BalatroMainMenu>()?.ShowCreditsModal();

@@ -91,6 +91,18 @@ public class UserProfileService
         ];
     }
 
+    /// <summary>The newest stopped search of each filter, newest filter first.</summary>
+    public IReadOnlyList<SearchResumeState> GetStoppedSearches()
+    {
+        TakeSearchStatesFromFile();
+        return
+        [
+            .. (_profile.LastSearchState is { } last ? [last] : Array.Empty<SearchResumeState>())
+                .Concat(_profile.EarlierSearchStates)
+                .DistinctBy(s => s.ConfigPath, StringComparer.OrdinalIgnoreCase),
+        ];
+    }
+
     /// <summary>Know of the searches another copy of the app stopped or finished since.</summary>
     private void TakeSearchStatesFromFile()
     {

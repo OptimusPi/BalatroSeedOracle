@@ -29,6 +29,9 @@ public sealed class ScreenLayoutTests(HeadlessAvaloniaFixture avalonia)
         {
             LifecycleAndRegressionTests.EnsureAppResourcesLoaded();
             var profile = new UserProfileService();
+            // Searches other tests stopped would put their icons on this menu.
+            foreach (var left in profile.GetStoppedSearches())
+                profile.ClearSearchState(left.ConfigPath, left.Signature);
             FiltersModalViewModel designer = null!;
             designer = new FiltersModalViewModel(profile, () => new ValidateFilterTabViewModel(designer));
             var menu = new Views.BalatroMainMenu(
