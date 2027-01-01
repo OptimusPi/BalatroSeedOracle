@@ -174,6 +174,26 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
+        private string? _lastSeen;
+
+        /// <summary>
+        /// Called every so often: saves once what is in the designer has stopped changing. Code
+        /// that doesn't load yet is left alone, and said nothing about.
+        /// </summary>
+        public void SaveWhenSettled()
+        {
+            var now = SelectedTabIndex == 2 && YAMLEditorTab is FilterTabs.JamlEditorTabViewModel code
+                ? code.YamlContent
+                : CurrentText();
+            if (now != _lastSeen)
+            {
+                _lastSeen = now;
+                return;
+            }
+            if (HasUnsavedChanges() && UnreadableCode is null)
+                SaveCurrentFilterCommand.Execute(null);
+        }
+
         public FiltersModalViewModel(
             UserProfileService? userProfileService = null,
             Func<ValidateFilterTabViewModel>? validateTabFactory = null

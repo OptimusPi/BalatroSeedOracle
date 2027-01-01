@@ -17,6 +17,10 @@ namespace BalatroSeedOracle.Views.Modals
 
         public FiltersModalViewModel? ViewModel => _viewModel ?? DataContext as FiltersModalViewModel;
 
+        private readonly Avalonia.Threading.DispatcherTimer _autoSave = new() { Interval = System.TimeSpan.FromSeconds(1.5) };
+
+        private void OnAutoSaveTick(object? sender, System.EventArgs e) => ViewModel?.SaveWhenSettled();
+
         /// <summary>Parameterless ctor for XAML loader only. Throws at runtime. Creator must pass ViewModel.</summary>
         public FiltersModal()
             : this(throwForDesignTimeOnly: true) { }
@@ -92,6 +96,9 @@ namespace BalatroSeedOracle.Views.Modals
         protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
         {
             base.OnAttachedToVisualTree(e);
+            _autoSave.Tick -= OnAutoSaveTick;
+            _autoSave.Tick += OnAutoSaveTick;
+            _autoSave.Start();
             if (_viewModel != null && DataContext == null)
             {
                 AttachToViewModel();
@@ -100,6 +107,7 @@ namespace BalatroSeedOracle.Views.Modals
 
         protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
         {
+            _autoSave.Stop();
             base.OnDetachedFromVisualTree(e);
             DetachFromViewModel();
         }

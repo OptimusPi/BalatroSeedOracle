@@ -136,6 +136,19 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
+    public void ANameTyped_IsSavedOnceItStopsChanging() =>
+        Opened(Text, (designer, _) =>
+        {
+            var finish = Finish(designer);
+            finish.FilterName = "Typed";
+            designer.SaveWhenSettled();
+            Assert.DoesNotContain("Typed", File.ReadAllText(designer.CurrentFilterPath!)); // still typing
+            designer.SaveWhenSettled();
+            Assert.Contains("name: Typed", File.ReadAllText(designer.CurrentFilterPath!));
+            return true;
+        });
+
+    [Fact]
     public void AnEmptiedDescription_LeavesTheFile() =>
         Opened(Text.Replace("author:", "description: Old\nauthor:"), (designer, _) =>
         {
