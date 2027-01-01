@@ -76,6 +76,14 @@
                                                        HorizontalAlignment="Center"
                                                        TextWrapping="Wrap"
                                                        MaxWidth="100"/>
+                                            <TextBlock Text="Searches count this as bought, so later finds can differ"
+                                                       IsVisible="{Binding SearchDiffers}"
+                                                       FontSize="14"
+                                                       Foreground="{StaticResource VeryLightGrey}"
+                                                       HorizontalAlignment="Center"
+                                                       TextAlignment="Center"
+                                                       TextWrapping="Wrap"
+                                                       MaxWidth="160"/>
                                         </StackPanel>
                                     </Border>
                                 </WrapPanel>

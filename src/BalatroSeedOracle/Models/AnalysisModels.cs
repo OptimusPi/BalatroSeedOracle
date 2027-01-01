@@ -51,6 +51,10 @@ public class AnteAnalysisModel
 
     public bool HasVoucher => Voucher.ToString() != "None";
 
+    /// <summary>A search takes a voucher as bought and this screen doesn't, which only shows for
+    /// the two that send the run back an ante.</summary>
+    public bool SearchDiffers => Voucher is MotelyVoucher.Hieroglyph or MotelyVoucher.Petroglyph;
+
     public string VoucherName => HasVoucher ? FormatUtils.FormatVoucher(Voucher) : string.Empty;
 
     public TagModel SmallBlindTag { get; set; } = new();
