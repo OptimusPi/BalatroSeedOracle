@@ -28,6 +28,7 @@ public class ShelfTests(HeadlessAvaloniaFixture avalonia)
     private static Dictionary<string, List<FilterItem>> Page(VisualBuilderTabViewModel shelf, string category)
     {
         shelf.SetCategory(category);
+        Dispatcher.UIThread.RunJobs(); // a long page fills in when the screen is free
         return shelf.GroupedItems.ToDictionary(g => g.GroupName, g => g.Items.ToList());
     }
 

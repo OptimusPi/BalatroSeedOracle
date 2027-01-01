@@ -333,12 +333,14 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     break;
 
                 case "StandardCard":
+                    // Hundreds of cards: the plain suits show at once, the rest as there is time.
                     foreach (var suit in CardSuits)
                         AddGroup(suit, AllStandardCards.Where(c => c.Category == suit));
-                    foreach (var enhancement in SuitedEnhancements)
-                        foreach (var suit in CardSuits)
-                            AddGroup($"{enhancement} Cards - {suit}", AllStandardCards.Where(c => c.Category == $"{enhancement}_{suit}"));
-                    AddGroup("Stone Card", AllStandardCards.Where(c => c.Category == "Stone"));
+                    var later = SuitedEnhancements
+                        .SelectMany(e => CardSuits.Select(s => (Name: $"{e} Cards - {s}", Category: $"{e}_{s}")))
+                        .Append((Name: "Stone Card", Category: "Stone"))
+                        .ToList();
+                    AddWhenFree(later, 0, GroupedItems[0]);
                     break;
             }
         }
@@ -346,6 +348,20 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
         private static bool IsFinisher(FilterItem boss) =>
             Enum.TryParse<MotelyBossBlind>(boss.Name, ignoreCase: true, out var blind)
             && blind.GetBossType() == MotelyBossBlindType.Finisher;
+
+        /// <summary>One group each time the screen has nothing else to do.</summary>
+        private void AddWhenFree(List<(string Name, string Category)> groups, int next, ItemGroup first) =>
+            Dispatcher.UIThread.Post(
+                () =>
+                {
+                    // Another category or search took over since.
+                    if (next >= groups.Count || GroupedItems.Count == 0 || GroupedItems[0] != first)
+                        return;
+                    AddGroup(groups[next].Name, AllStandardCards.Where(c => c.Category == groups[next].Category));
+                    AddWhenFree(groups, next + 1, first);
+                },
+                DispatcherPriority.Background
+            );
 
         private void AddGroup(string groupName, IEnumerable<FilterItem> items) =>
             GroupedItems.Add(new ItemGroup { GroupName = groupName, Items = new ObservableCollection<FilterItem>(items) });
