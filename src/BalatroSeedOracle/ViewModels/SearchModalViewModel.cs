@@ -277,8 +277,15 @@ namespace BalatroSeedOracle.ViewModels
             }
         }
 
+        public bool HasFound => FoundCount > 0;
+
         public SearchModalViewModel(UserProfileService userProfileService)
         {
+            PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(FoundCount))
+                    OnPropertyChanged(nameof(HasFound));
+            };
             _userProfileService = userProfileService;
 
             SearchResults = new ObservableCollection<Models.SearchResult>();

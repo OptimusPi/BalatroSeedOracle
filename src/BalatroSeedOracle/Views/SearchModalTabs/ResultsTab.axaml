@@ -102,6 +102,7 @@
                 <Button Grid.Column="1"
                         Content="Clear Results"
                         Command="{Binding ClearResultsCommand}"
+                        IsEnabled="{Binding HasFound}"
                         Background="{StaticResource Red}"
                         Foreground="White"
                         FontFamily="{StaticResource BalatroFont}"

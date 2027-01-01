@@ -360,6 +360,7 @@ namespace BalatroSeedOracle.Views
                 enableAnalyze: false
             );
             filterSelectionVM.FilterDeleted += (s, path) => ViewModel.OnFilterDeleted(path);
+            filterSelectionVM.FilterRenamed += (_, _) => ViewModel.TakeFilterNames();
             var filterSelectionModal = new FilterSelectionModal(filterSelectionVM);
 
             filterSelectionVM.ModalCloseRequested += async (s, e) =>
@@ -541,6 +542,31 @@ namespace BalatroSeedOracle.Views
                         return false;
                 }
             }
+        }
+
+        /// <summary>Press Back on the screen that is open; false when none is.</summary>
+        public bool GoBack()
+        {
+            if (!ViewModel.IsModalVisible || _activeModalContent is not StandardModal modal)
+                return false;
+            modal.GoBack();
+            return true;
+        }
+
+        /// <summary>For closing: the designer's filter and any word list being edited.</summary>
+        public void SaveEverything()
+        {
+            if (OpenDesigner() is { } designer && designer.HasUnsavedChanges())
+                designer.SaveCurrentFilterCommand.Execute(null);
+
+            static void Lists(UserControl? content)
+            {
+                if ((content as StandardModal)?.GetContent() is Modals.WordListsModal { DataContext: WordListsModalViewModel lists })
+                    lists.SaveChanges();
+            }
+            Lists(_activeModalContent);
+            for (var screen = _behind; screen is not null; screen = screen.Behind)
+                Lists(screen.Content);
         }
 
         /// <summary>The designer, on show or behind the screen that is.</summary>

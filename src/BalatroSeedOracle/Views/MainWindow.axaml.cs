@@ -116,6 +116,8 @@ public partial class MainWindow : Window
             menu.ToggleVibeOutModeCommand.Execute(null);
             e.Handled = true;
         }
+        else if (e.Key == Key.Escape && _mainMenu.GoBack())
+            e.Handled = true;
     }
 
     private void OnBuyBalatroClick(object? sender, PointerPressedEventArgs e)
@@ -170,6 +172,16 @@ public partial class MainWindow : Window
             DebugLogger.Log("MainWindow", "Starting cleanup");
 
             DebugLogger.Log("MainWindow", "Starting main menu disposal");
+
+            // No questions here: what can be written is written, Windows shutting down included.
+            try
+            {
+                _mainMenu?.SaveEverything();
+            }
+            catch (Exception ex)
+            {
+                DebugLogger.LogError("MainWindow", $"Couldn't save on the way out: {ex.Message}");
+            }
 
             // This stops a running search and saves how far it got.
             try

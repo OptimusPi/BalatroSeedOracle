@@ -219,7 +219,7 @@
 
                         <!-- SMART Auto Mode Checkbox -->
                         <CheckBox Name="SmartAutoModeCheckBox"
-                                  Content="SMART Auto Mode"
+                                  Content="Use all CPU cores"
                                   IsChecked="{Binding IsSmartAutoMode}"
                                   IsVisible="{Binding IsSmartAutoVisible}"
                                   Foreground="{StaticResource White}"

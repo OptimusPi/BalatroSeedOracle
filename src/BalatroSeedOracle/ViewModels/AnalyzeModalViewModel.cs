@@ -85,7 +85,7 @@ namespace BalatroSeedOracle.ViewModels
         [ObservableProperty]
         [NotifyPropertyChangedFor(nameof(SettingsTabVisible))]
         [NotifyPropertyChangedFor(nameof(AnalyzerTabVisible))]
-        private AnalyzeModalTab _activeTab = AnalyzeModalTab.Settings;
+        private AnalyzeModalTab _activeTab = AnalyzeModalTab.Analyzer;
 
         [ObservableProperty]
         private bool _showPlaceholder = true;

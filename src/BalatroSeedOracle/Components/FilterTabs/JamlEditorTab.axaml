@@ -60,17 +60,6 @@
                                 BorderThickness="0"
                                 CornerRadius="4"
                                 Foreground="{StaticResource BrightGold}"/>
-                        <Button Content="Sync to Visual"
-                                ToolTip.Tip="Apply changes to the Visual Builder"
-                                Command="{Binding SyncToVisualCommand}"
-                                IsEnabled="{Binding !HasError}"
-                                Height="24"
-                                Padding="8,4"
-                                FontSize="18"
-                                Background="{StaticResource EditorButtonBg}"
-                                BorderThickness="0"
-                                CornerRadius="4"
-                                Foreground="{StaticResource BrightGreenEditor}"/>
                         <Button ToolTip.Tip="Copy JAML to clipboard"
                                 Command="{Binding CopyYAMLCommand}"
                                 Height="24"

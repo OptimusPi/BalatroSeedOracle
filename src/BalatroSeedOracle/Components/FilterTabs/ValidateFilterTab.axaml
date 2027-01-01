@@ -103,17 +103,6 @@
                                 Margin="0,0,0,8"
                                 IsEnabled="{Binding FilterName, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
 
-                        <!-- Row 3: Finish & Close (Full Width) -->
-                        <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2"
-                                HorizontalAlignment="Stretch"
-                                HorizontalContentAlignment="Center"
-                                Content="FINISH &amp; CLOSE"
-                                Command="{Binding FinishAndCloseCommand}"
-                                Classes="btn-red"
-                                Foreground="{StaticResource White}"
-                                Height="36"
-                                FontSize="14"
-                                Margin="0"/>
                     </Grid>
                 </StackPanel>
 

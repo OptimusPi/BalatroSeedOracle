@@ -461,6 +461,22 @@ namespace BalatroSeedOracle.Components.FilterTabs
 
         // No pagination - categories are now directly clickable in left nav
 
+        private async void OnClearMustClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (DataContext is VisualBuilderTabViewModel vm && await MayClearAsync("Must", vm.SelectedMust.Count))
+                vm.ClearMustCommand.Execute(null);
+        }
+
+        private async void OnClearShouldClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+        {
+            if (DataContext is VisualBuilderTabViewModel vm && await MayClearAsync("Should", vm.SelectedShould.Count))
+                vm.ClearShouldCommand.Execute(null);
+        }
+
+        private static async Task<bool> MayClearAsync(string column, int cards) =>
+            cards > 0
+            && await Helpers.ModalHelper.ShowConfirmationAsync($"Clear {column}?", $"Remove everything in {column}?", "Clear");
+
         private async void OnStartOverClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         {
             if (DataContext is not VisualBuilderTabViewModel vm)

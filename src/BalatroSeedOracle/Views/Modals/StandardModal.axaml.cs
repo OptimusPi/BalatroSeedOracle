@@ -101,6 +101,9 @@ namespace BalatroSeedOracle.Views.Modals
         // No SetBackButtonText. The bottom button of every modal reads "Back", in orange,
         // full width, and nothing else. Never "Exit", "Home", "Close" or "Done".
 
+        /// <summary>What the Back button does.</summary>
+        public void GoBack() => OnBackButtonClick(this, new RoutedEventArgs());
+
         private void OnBackButtonClick(object? sender, RoutedEventArgs e)
         {
             if (!TryNavigateBackWithinModal())

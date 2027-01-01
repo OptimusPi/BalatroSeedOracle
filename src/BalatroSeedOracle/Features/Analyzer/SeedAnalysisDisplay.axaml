@@ -14,17 +14,6 @@
     </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,Auto, *">
-        <!-- Header -->
-        <TextBlock Grid.Row="0"
-                   Text="{Binding Seed, StringFormat='Seed: {0}'}"
-                   Classes="balatro-modal-title"
-                   Margin="0,0,0,6"/>
-        <TextBlock Grid.Row="1"
-                   Text="{Binding DeckStakeText}"
-                   Classes="info-display"
-                   HorizontalAlignment="Center"
-                   Margin="0,0,0,12"/>
-
         <!-- Ante Results -->
         <ScrollViewer Grid.Row="2">
             <ItemsControl ItemsSource="{Binding Antes}">

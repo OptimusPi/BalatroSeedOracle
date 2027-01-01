@@ -271,6 +271,9 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
             if (string.IsNullOrWhiteSpace(YamlContent))
                 return;
 
+            // Writing it anew drops what the author wrote beside the filter: say how to get it back.
+            var commented = YamlContent.Split('\n').Any(line => line.TrimStart().StartsWith('#') || line.Contains(" #"));
+
             try
             {
                 if (JamlConfigLoader.TryLoad(YamlContent, out var config, out _) && config is not null)
@@ -278,7 +281,7 @@ namespace BalatroSeedOracle.ViewModels.FilterTabs
                     var text = JamlConfigText.ToJaml(config);
                     Formatted?.Invoke(text);
                     YamlContent = text;
-                    ValidationStatus = "✓ Formatted";
+                    ValidationStatus = commented ? "✓ Formatted. Ctrl+Z brings your comments back" : "✓ Formatted";
                     ValidationStatusColor = Brushes.LightGreen;
                 }
                 else

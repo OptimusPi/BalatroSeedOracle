@@ -272,6 +272,9 @@ namespace BalatroSeedOracle.ViewModels
         /// </summary>
         public event EventHandler<string>? RenameRequested;
 
+        /// <summary>A filter's new name is in its file.</summary>
+        public event EventHandler<string>? FilterRenamed;
+
         [RelayCommand]
         private void Rename()
         {
@@ -326,6 +329,7 @@ namespace BalatroSeedOracle.ViewModels
 
             if (!Services.FilterFiles.SaveAs(path, config, newName, path))
                 return $"Couldn't write {System.IO.Path.GetFileName(path)}.";
+            FilterRenamed?.Invoke(this, path);
 
             FilterList.RefreshFilters();
 
