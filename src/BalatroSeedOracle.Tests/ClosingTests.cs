@@ -79,11 +79,8 @@ public sealed class ClosingTests(HeadlessAvaloniaFixture avalonia)
         }
     }
 
-    [Theory]
-    [InlineData("Keep editing", 0, false)]
-    [InlineData("Don't save", 1, false)]
-    [InlineData("Save", 1, true)]
-    public void UnsavedChanges_AreAskedAboutFirst(string answer, int ends, bool saved) =>
+    [Fact]
+    public void Closing_SavesTheFilterBeingEdited() =>
         InApp("must:\n  - joker: Blueprint\n", (window, path, _, ended) =>
         {
             var opening = window.MainMenu!.ShowFiltersModalDirectAsync(Path.GetFileName(path));
@@ -93,16 +90,10 @@ public sealed class ClosingTests(HeadlessAvaloniaFixture avalonia)
             ((VisualBuilderTabViewModel)designer.VisualBuilderTab!).SelectedMust.Add(new FilterItem { Type = "Joker", Name = "Showman" });
 
             window.Close();
-            Pump(5);
-            Assert.Equal(0, ended());
-            window.Close(); // closing again while it asks doesn't ask twice
-            Pump(5);
-            window.OwnedWindows.Single().GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, answer))
-                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Pump(10);
 
-            Assert.Equal(ends, ended());
-            Assert.Equal(saved, File.ReadAllText(path).Contains("Showman"));
+            Assert.Equal(1, ended());
+            Assert.Contains("Showman", File.ReadAllText(path));
         });
 
     [Fact]

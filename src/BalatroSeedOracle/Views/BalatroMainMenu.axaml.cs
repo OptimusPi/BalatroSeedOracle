@@ -517,26 +517,29 @@ namespace BalatroSeedOracle.Views
         }
 
         /// <summary>
-        /// True when no designer is open, or nothing in it would be lost, or the person chose to
-        /// save (and it was saved) or not to.
+        /// True when no designer is open, or what is in it is saved: it saves by itself. Only a
+        /// filter that can't be saved is asked about.
         /// </summary>
         public async Task<bool> MayLeaveDesignerAsync()
         {
             if (OpenDesigner() is not { } designer || !designer.HasUnsavedChanges())
                 return true;
 
-            switch (await ModalHelper.AskToSaveAsync("Save your changes?", $"\"{designer.FilterName}\" has changes that aren't saved.", TopLevel.GetTopLevel(this) as Window))
+            while (true)
             {
-                case UnsavedChoice.Discard:
+                designer.SaveCurrentFilterCommand.Execute(null);
+                if (designer.SaveError is not { } error)
                     return true;
-                case UnsavedChoice.Save:
-                    designer.SaveCurrentFilterCommand.Execute(null);
-                    if (designer.SaveError is not { } error)
+
+                switch (await ModalHelper.AskToSaveAsync("Not saved", $"\"{designer.FilterName}\" can't be saved: {error}", TopLevel.GetTopLevel(this) as Window))
+                {
+                    case UnsavedChoice.Discard:
                         return true;
-                    await ModalHelper.ShowMessageAsync("Not saved", error);
-                    return false;
-                default:
-                    return false;
+                    case UnsavedChoice.Save:
+                        continue;
+                    default:
+                        return false;
+                }
             }
         }
 

@@ -152,7 +152,7 @@ public sealed class MainMenuTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Fact]
-    public void UnsavedChanges_AreAskedAbout_BehindTheAnalyzerToo()
+    public void Closing_SavesTheDesignerBehindTheAnalyzerToo()
     {
         Directory.CreateDirectory(FilterFiles.Dir);
         var path = Path.Combine(FilterFiles.Dir, "bso-test-" + Guid.NewGuid().ToString("N") + ".yaml");
@@ -172,10 +172,7 @@ public sealed class MainMenuTests(HeadlessAvaloniaFixture avalonia)
                 window.Close();
                 Pump(5);
 
-                Assert.Equal(0, ended());
-                window.OwnedWindows.Single().GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Save"))
-                    .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                Pump(10);
+                Pump(5);
                 Assert.Equal(1, ended());
                 Assert.Contains("Showman", File.ReadAllText(path));
             });

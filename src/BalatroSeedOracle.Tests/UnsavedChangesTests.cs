@@ -9,7 +9,7 @@ using Xunit;
 
 namespace BalatroSeedOracle.Tests;
 
-/// <summary>Leaving the designer asks about changes that would be lost, and only about those.</summary>
+/// <summary>Leaving the designer saves the changes, and asks only when they can't be saved.</summary>
 [Collection(HeadlessAvaloniaCollection.Name)]
 public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
 {
@@ -209,12 +209,9 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
         });
 
     [Theory]
-    [InlineData("Back", "Keep editing", true, false)]
-    [InlineData("Back", "Don't save", false, false)]
-    [InlineData("Back", "Save", false, true)]
-    [InlineData("Finish & Close", "Keep editing", true, false)]
-    [InlineData("Finish & Close", "Save", false, true)]
-    public void Leaving_AsksFirst_AndDoesWhatIsChosen(string leave, string button, bool staysOpen, bool saved)
+    [InlineData("Back")]
+    [InlineData("Finish & Close")]
+    public void Leaving_SavesByItself_AndKeepsTheFileAsItWasOpened(string leave)
     {
         Directory.CreateDirectory(FilterFiles.Dir);
         var path = Path.Combine(FilterFiles.Dir, "bso-test-" + Guid.NewGuid().ToString("N") + ".yaml");
@@ -250,13 +247,13 @@ public sealed class UnsavedChangesTests(HeadlessAvaloniaFixture avalonia)
                         Press(modal, "Back");
                     else
                         new ValidateFilterTabViewModel(designer).FinishAndCloseCommand.Execute(null);
-                    Pump(() => window.OwnedWindows.Count > 0);
-                    Press(window.OwnedWindows.Single(), button);
-                    Pump(() => window.OwnedWindows.Count == 0);
                     Pump(() => !menu.ViewModel.IsModalVisible);
 
-                    Assert.Equal(staysOpen, menu.ViewModel.IsModalVisible);
-                    Assert.Equal(saved, File.ReadAllText(path).Contains("Showman"));
+                    Assert.Empty(window.OwnedWindows);
+                    Assert.False(menu.ViewModel.IsModalVisible);
+                    Assert.Contains("Showman", File.ReadAllText(path));
+                    var opened = Path.Combine(FilterFiles.Dir, ".history", Path.GetFileName(path) + ".opened");
+                    Assert.Equal(Text, File.ReadAllText(opened));
                 }
                 finally
                 {

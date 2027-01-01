@@ -118,9 +118,11 @@ namespace BalatroSeedOracle.ViewModels
         /// to a path built from the filter's name, from the builder's state, which drops each
         /// clause's antes, sources and score: opening a filter whose file name differed from its
         /// name (waterbear.yaml, "The Waterbear") left a lossy duplicate that sorted first and got
-        /// searched, and one whose name matched was overwritten. So: a filter opened from a file is
-        /// never auto-saved (Save writes it), and a new one only to a file that doesn't exist yet
+        /// searched, and one whose name matched was overwritten. So a new one is written only to a
+        /// file that doesn't exist yet
         /// or that this session's auto-save made.
+        /// A filter opened from a file is saved to that file, and the file as it was first is kept
+        /// beside it as <c>.history/&lt;file&gt;.opened</c>.
         /// </summary>
         public string? AutoSaveTarget(out string reason)
         {
@@ -130,8 +132,10 @@ namespace BalatroSeedOracle.ViewModels
                 && !Path.GetFileName(CurrentFilterPath).StartsWith("_UNSAVED_", StringComparison.OrdinalIgnoreCase)
             )
             {
-                reason = CardsChanged ? "Not saved yet: Save Filter is on the Validate Filter tab." : "";
-                return null;
+                if (!CardsChanged)
+                    return null;
+                KeepAsOpened(CurrentFilterPath);
+                return CurrentFilterPath;
             }
             if (string.IsNullOrWhiteSpace(FilterName))
                 return null;
@@ -147,6 +151,27 @@ namespace BalatroSeedOracle.ViewModels
             }
             _autoSavedPath = Path.GetFullPath(candidate);
             return candidate;
+        }
+
+        private string? _keptAsOpened;
+
+        /// <summary>Once for each file this designer opens, before it is first saved over.</summary>
+        private void KeepAsOpened(string path)
+        {
+            if (_keptAsOpened == path || !File.Exists(path))
+                return;
+            try
+            {
+                var history = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, ".history");
+                Directory.CreateDirectory(history);
+                // Not a timestamp, so the ten newest never push it out.
+                File.Copy(path, Path.Combine(history, Path.GetFileName(path) + ".opened"), overwrite: true);
+                _keptAsOpened = path;
+            }
+            catch (Exception ex)
+            {
+                BsoLogger.LogError("FiltersModalViewModel", $"Couldn't keep {path} as it was: {ex.Message}");
+            }
         }
 
         public FiltersModalViewModel(
@@ -253,6 +278,7 @@ namespace BalatroSeedOracle.ViewModels
 
             var originalPath = CurrentFilterPath;
             CurrentFilterPath = SaveTarget();
+            KeepAsOpened(CurrentFilterPath);
 
             if (!FilterFiles.SaveText(() => TextOf(config), CurrentFilterPath))
             {
